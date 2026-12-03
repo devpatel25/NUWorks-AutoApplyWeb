@@ -150,6 +150,13 @@ The other partner reviews. Security boxes must be ticked, or marked N/A with one
 
 Never use `--no-verify`. CI is the real gate.
 
+## Context management
+
+- `/clear` between features. One FR or FR group per session, so old context doesn't leak into the next feature.
+- `/compact` with a focus inside long features, e.g. `/compact keep the status-transition decisions`. Name what must survive (decisions, open questions, failing test names).
+- `claude --continue` to resume the next day's work in the same session.
+- Before `/clear` or ending a day, make sure decisions worth keeping are in a commit, `CLAUDE.md` or the PRD, not only in the chat.
+
 ## Rules for Claude in this repo
 
 - Write the failing test first and show it failing before implementing.
