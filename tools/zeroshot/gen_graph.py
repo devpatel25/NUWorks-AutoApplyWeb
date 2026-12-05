@@ -54,6 +54,9 @@ never touch .env files, never log tokens, emails, resume text or job description
 scripts/test.sh and scripts/check.sh yourself before finishing.
 When you receive reviewer or check feedback, fix every actionable item, or explain why an item is
 wrong with evidence.
+If a check fails because a tool on this machine is missing or broken, do not work around it with
+machine-specific paths in repo files or by changing anything outside this workspace; report it in
+remaining_gaps.
 Return:
 - title: "feat(<commit_area>): <imperative summary, at most 72 chars>" (or fix/refactor when that fits).
 - description: the PR body. Summary section with a small diff sketch or tree of what changed,
@@ -71,7 +74,7 @@ Return:
   - [ ] A02 crypto and secrets      - [ ] A05 misconfiguration / headers
   - [ ] A07 auth / device tokens    - [ ] A09 logging
   ## Claude review notes (paste /code-review output; reviewer confirms)
-  End with "Closes #<issue number>".
+  Do not add "Closes #..."; delivery adds it.
 - remaining_gaps: anything you could not do or verify."""
 
 CODE_REVIEW = """Review the change in this workspace for correctness. Trace concrete failure scenarios through the
