@@ -13,7 +13,7 @@ Pre-code: only `docs/` exists and `agent/` is an empty placeholder. No build, li
 
 ## What it is
 
-CS6983 P3 project (due Dec 16, 2026). A local Python agent scrapes NUworks, tailors a resume with `claude -p`, and uploads it. The student approves on their phone, then the agent submits. Always call it **"approval-gated auto-submit"** in README, proposal and video, never "student clicks final submit".
+CS6983 P3 project (due Dec 16, 2026). A local Python agent scrapes NUworks and ranks matches. When the student taps Tailor, it generates every required document (resume, cover letter, work sample) with `claude -p` and uploads them. The student reviews and approves on their phone, then the agent submits. Always call it **"approval-gated auto-submit"** in README, proposal and video, never "student clicks final submit".
 
 ## Tech stack (locked)
 
@@ -21,7 +21,7 @@ CS6983 P3 project (due Dec 16, 2026). A local Python agent scrapes NUworks, tail
 | --- | --- |
 | Web | Next.js App Router + TypeScript, Tailwind + shadcn/ui, installable PWA, Vercel Hobby |
 | Data | Supabase Free: Postgres + RLS on every table, Storage (private `resumes` bucket), Realtime |
-| Auth | Supabase Auth, Azure (Microsoft Entra) provider, @northeastern.edu only (UI and DB check) |
+| Auth | Supabase Auth email OTP (6-digit code), free custom SMTP sender, @northeastern.edu only (UI and DB check) |
 | ORM / validation | Drizzle (or supabase-js), migrations committed; Zod shared schemas exported as JSON Schema |
 | Push / jobs | Web Push (VAPID, `web-push`); Vercel Cron once a day |
 | Agent | Python 3, Playwright (Python library), `supabase-py`, `claude -p`, LaTeX or HTML-to-PDF |
@@ -33,11 +33,12 @@ Hard constraint: **$0 to keep live**. Respect 1 GB storage, 500 MB DB, once-dail
 ## Architecture decisions
 
 - **Local agent + web control panel.** The agent (laptop) does everything needing NUworks or Claude: login, scrape, filter, tailor, render, submit. The web app (Vercel) only handles profile, approvals, analytics, pairing and push. NUworks credentials, SSO/Duo sessions and Claude logins never leave the laptop.
-- **Supabase is the join.** Realtime delivers approval events to the agent. If the subscription drops, the agent polls `/approvals` every 30–60s. Time-sensitive work is driven by the agent, not cron.
-- **Contract-first.** Agent talks to the app only through versioned REST `/api/agent/v1` with `Authorization: Bearer <device token>`. Zod schemas live in `packages/contract/` and are exported as JSON Schema that Python validates against. The server maps token to `user_id` and ignores any client-sent `user_id`. The agent never holds the service role key. Breaking changes go to `/v2`.
+- **Supabase is the join.** Realtime delivers Tailor, Redo, Edit and Approve events to the agent. If the subscription drops, the agent polls `/work` every 30–60s. Time-sensitive work is driven by the agent, not cron.
+- **Contract-first.** Agent talks to the app only through versioned REST `/api/agent/v1` with `Authorization: Bearer <device token>`. Zod schemas live in `packages/contract/` and are exported as JSON Schema that Python validates against. The server maps token to `user_id`; request schemas have no `user_id` and reject unknown keys. The agent never holds the service role key. Breaking changes go to `/v2`.
 - **Playwright MCP vs library split.** Playwright MCP is dev-time only, inside Claude Code, to map NUworks (search, detail, Apply form, document cap, JSON endpoints). Findings become fixtures and fixed selectors. The production agent uses the Playwright Python library with tested selectors and never an LLM driving the browser. Scrape by intercepting the Symplicity JSON, not by parsing HTML.
-- **Status machine.** `pending_approval → approved | skipped | expired`. The agent may only do `approved → submitting → submitted | failed`. Enforce in a Postgres function or check, not only in app code. Unique (`user_id`, `job_id`) makes submission idempotent.
-- **Tailoring safety.** Output is schema-validated JSON, then a deterministic no-fabrication check against the profile (FR-TLR-5) runs before PDF render. Job descriptions are untrusted input.
+- **Status machine.** `new_match → tailoring → pending_approval → approved → submitting → submitted | failed`, plus `skipped` and `expired`. Full actor table (web / agent / system) in `docs/superpowers/plans/2026-12-04-foundation-data-model-and-contract.md`. Enforce in Postgres (trigger + `security definer` function), not only in app code. Unique (`user_id`, `job_id`) makes submission idempotent.
+- **Tailoring safety.** Each generator's output is schema-validated JSON, then a deterministic no-fabrication check against the profile, ticked GitHub projects and manual entries (FR-TLR-5) runs before PDF render. Student edits warn, not block. Job descriptions are untrusted input.
+- **Designs.** Approved specs live in `docs/superpowers/specs/`; plans in `docs/superpowers/plans/`.
 - **Polite automation.** One student's own account, no parallel NUworks sessions, randomized delays, configurable interval.
 
 ## Repo layout
@@ -83,7 +84,7 @@ docs/              PRD.md, api-contract.md
 - Use the service role key outside server code (cron, pairing). Never in the browser or the agent.
 - Log resume content, job descriptions tied to a student, tokens or emails.
 - Auto-apply by score, timeout or rule. Every submission needs an explicit Approve on that application (FR-APR-3).
-- Delete a student's NUworks documents silently to get past a limit. Report `failed` with the reason.
+- Delete any NUworks document the agent did not upload itself. The cap reset deletes only the agent's own tracked uploads; if there is still no room, report `failed` with the reason.
 
 ## OWASP Top 10 (2021)
 
@@ -97,10 +98,10 @@ Mapped to concrete controls. The 2025 edition adds supply-chain and exceptional-
 | A04 | Insecure Design | Approval-gated flow, DB-enforced status transitions, idempotent submit, 10-minute single-use pairing codes |
 | A05 | Security Misconfiguration | CSP, HSTS, frame-ancestors in Next config; service role key only in Vercel server env; no service role in the agent |
 | A06 | Vulnerable Components | `npm audit` and `pip-audit` (fail on high), Semgrep or CodeQL in CI |
-| A07 | Identification and Authentication Failures | Microsoft SSO limited to @northeastern.edu (UI and DB), revocable devices, 401 on revoked tokens, per-device rate limit |
+| A07 | Identification and Authentication Failures | Email OTP limited to @northeastern.edu (UI and DB), Supabase OTP rate limits, revocable devices, 401 on revoked tokens, per-device rate limit |
 | A08 | Software and Data Integrity Failures | No-fabrication check against the profile, contract schemas shared by both halves, migrations committed, CI gates before prod deploy |
 | A09 | Logging and Monitoring Failures | `agent_events` for heartbeats and errors, logs never contain PII, resume text or tokens, gitleaks pre-commit and CI |
-| A10 | Server-Side Request Forgery | The agent only visits NUworks; the server never fetches client-supplied URLs; Playwright runs only on the laptop |
+| A10 | Server-Side Request Forgery | The agent only visits NUworks and `api.github.com` (username as a path segment); the server never fetches client-supplied URLs; Playwright runs only on the laptop |
 
 ## Git workflow
 
