@@ -4,7 +4,7 @@ Dec 3, 2026 · @Dev Patel
 
 ## 1. Overview and goals
 
-NUworks Auto-Apply lets any Northeastern student apply to NUworks postings within hours of them going live. A local agent on the student's laptop scrapes NUworks, tailors a resume with Claude, and waits. The student approves each application from their phone, then the agent submits. This is the CS6983 AI Coding Project 3 (pair project, 200 pts, due Dec 16, 2026). It generalizes Dev's personal `nuworks-autoapply` pipeline into a product another student can set up and use.
+NUworks Auto-Apply lets any Northeastern student apply to NUworks postings within hours of them going live. A local agent on the student's laptop scrapes NUworks and ranks matching postings. When the student taps Tailor, it prepares every document the posting asks for with Claude, and waits. The student approves each application from their phone, then the agent submits. This is the CS6983 AI Coding Project 3 (pair project, 200 pts, due Dec 16, 2026). It generalizes Dev's personal `nuworks-autoapply` pipeline into a product another student can set up and use.
 
 **Problem.** Good co-op postings on NUworks fill fast. Applying well takes a tailored resume per posting, which takes time, so students either apply late or apply with a generic resume. NUworks has no public API, so a student can't automate any of this without browser automation.
 
@@ -41,24 +41,25 @@ The only user role is a Northeastern student with a NUworks account and a univer
 
 **User stories**
 
-- As a student, I sign in with my Northeastern Microsoft account, and only @northeastern.edu accounts can sign in.
+- As a student, I sign in with a 6-digit code emailed to my @northeastern.edu address; no other address can sign in.
 - As a student, I build my structured profile once (education, experience, projects, skills) so every resume is tailored from clean data.
-- As a student, I set my job search config (keywords, majors, co-op cycle, locations, exclusions) so the agent only surfaces relevant postings.
+- As a student, I set my filters once (NUworks' own filters plus excluded keywords and companies, a posted-within window, check interval and quiet hours) and the app remembers them.
 - As a student, I install the local agent, pair it with my account, and log in to NUworks once with SSO and Duo.
-- As a student, I get a push notification on my phone within minutes of a matching posting, with a tailored resume ready.
-- As a student, I review the posting next to the tailored resume and tap Approve or Skip.
+- As a student, I see matching postings in a feed sorted by how well they match my profile, and get a push within minutes of a new one going live.
+- As a student, I tap Tailor on a posting worth it, and the agent prepares every document it requires: resume, cover letter, work sample from my real projects, and my transcript.
+- As a student, I review the posting next to the tailored documents, redo any with a short note or edit its text, then tap Approve or Skip.
 - As a student, I see each application move from approved to submitted (or failed, with the reason).
 - As a student, I get a nudge about 7–10 days after applying and mark the outcome in one tap: interview, reject or ghosted.
 - As a student, I see my speed, interview rate, time saved and tracking coverage on an analytics page.
 
 **End-to-end flow**
 
-1. Student signs in on the web app, completes the profile and search config, and installs the PWA on their phone.
-2. Student installs the local agent on their laptop, pairs it with a one-time code from the web app, and logs in to NUworks (SSO + Duo) in the agent's browser. The agent saves the session locally.
-3. On its schedule, the agent opens NUworks, reads postings from the intercepted Symplicity JSON, and filters them against the search config.
-4. For each new match, the agent tailors a resume from the structured profile with `claude -p`, renders the PDF, and uploads the job and the PDF to the app.
-5. The app sends a web push notification to the student's phone.
-6. Student opens the approval screen, compares the posting and the tailored resume, and taps Approve or Skip.
+1. Student signs in on the web app with a 6-digit code emailed to their @northeastern.edu address, completes the profile, installs the PWA and enables push.
+2. Student installs the local agent on their laptop, pairs it with a one-time code from the web app, and logs in to NUworks (SSO + Duo) in the agent's browser. The agent saves the session locally, fetches NUworks' filter options and the student's public GitHub projects.
+3. Student picks filters (NUworks' filters plus our extras) and ticks which GitHub projects count. The first scrape covers postings from the last 30 days and fills the feed without notifications.
+4. On its schedule, the agent reads new postings from the intercepted Symplicity JSON, filters them, scores them by keyword overlap with the profile, and uploads them. The app pushes each new match.
+5. Student taps Tailor or Skip. On Tailor, the agent generates each required document with `claude -p`, renders the PDFs and uploads them to the app.
+6. Student reviews the documents, redoes or edits any, and taps Approve.
 7. The agent receives the approval (Supabase Realtime, with polling as a fallback), submits the application on NUworks, and reports submitted or failed.
 8. About 7–10 days later the app nudges the student to mark the outcome. Analytics update.
 
@@ -69,8 +70,8 @@ The system has two halves joined by Supabase. The **local agent** runs on each s
 | Component | Runs on | Responsibility | Talks to |
 | --- | --- | --- | --- |
 | Web app (Next.js) | Vercel Hobby | Auth, profile editor, search config, approval screen, analytics, agent pairing, push subscriptions | Supabase (DB, Auth, Storage, Realtime) |
-| Supabase | Supabase Free | Postgres + RLS, Microsoft auth, resume PDF storage, realtime approval events | Web app, local agent |
-| Local agent (Python) | Student's laptop | NUworks login + scrape, match filtering, tailoring via `claude -p`, PDF render, submit | NUworks (Playwright), Claude Code CLI, Supabase |
+| Supabase | Supabase Free | Postgres + RLS, email-code auth, document PDF storage, realtime events to the agent | Web app, local agent |
+| Local agent (Python) | Student's laptop | NUworks login + scrape, filtering and scoring, GitHub project fetch, document generation via `claude -p`, PDF render, document cap, submit | NUworks (Playwright), GitHub public API, Claude Code CLI, Supabase |
 | Vercel Cron | Vercel | Daily outcome nudges, old-PDF cleanup | Supabase, Web Push |
 | Web Push | Browser push services | Phone alerts for new matches and nudges | Web app service worker |
 
@@ -81,7 +82,7 @@ The system has two halves joined by Supabase. The **local agent** runs on each s
 | Web framework | Next.js (App Router) + TypeScript |
 | UI | Tailwind CSS + shadcn/ui; installable PWA with a service worker |
 | Database | Supabase Postgres with Row Level Security on every table |
-| Auth | Supabase Auth, Azure (Microsoft Entra ID) provider, limited to @northeastern.edu |
+| Auth | Supabase Auth email OTP (6-digit code) through a free custom SMTP sender, limited to @northeastern.edu |
 | File storage | Supabase Storage, private bucket for resume PDFs |
 | Realtime | Supabase Realtime for approval events to the agent |
 | Data access | Drizzle ORM for schema and migrations (or supabase-js); migrations committed to git |
@@ -102,6 +103,7 @@ The system has two halves joined by Supabase. The **local agent** runs on each s
 - Storage is the tightest limit. A daily cleanup job deletes PDFs for skipped jobs and jobs older than a set age.
 - Vercel Hobby is non-commercial only, and Hobby cron jobs run at most once a day. Anything time-sensitive is driven by the agent, not cron.
 - Tailoring costs nothing to the project: each student's agent uses their own university Claude account through `claude -p`.
+- Login codes need a custom SMTP sender: Supabase's built-in one mails only the project's team members, 2 emails an hour. Use a free sender; credentials live only in the Supabase dashboard.
 - GitHub Actions on a public repo is free. No other paid services.
 
 ## 4. Functional requirements
@@ -110,31 +112,36 @@ Requirements are numbered so tests, issues and PRs can reference them (for examp
 
 **Onboarding and settings (ONB)**
 
-- FR-ONB-1 (P0): Sign in with Microsoft through Supabase Auth. Reject any account not ending in @northeastern.edu, both in the UI and in a database check.
-- FR-ONB-2 (P0): Guided setup wizard: profile, search config, install the PWA and enable push, pair the agent. Progress persists between sessions.
+- FR-ONB-1 (P0): Sign in with a 6-digit code emailed through Supabase Auth (email OTP, custom SMTP). Refuse any address not ending in @northeastern.edu, both in the UI before a code is sent and in a database check.
+- FR-ONB-2 (P0): Guided setup: profile, install the PWA and enable push, pair the agent, NUworks login on the laptop, GitHub projects, filters. Progress persists between sessions; after setup the app opens on the feed.
 - FR-ONB-3 (P0): Agent pairing. The web app shows a short-lived one-time code (10 minutes, single use). The agent exchanges it for a device token. Students can see and revoke their devices.
-- FR-ONB-4 (P0): Search config: keywords, excluded keywords and companies, majors, co-op cycle, locations, remote allowed, schedule (how often the agent checks), quiet hours for push.
+- FR-ONB-4 (P0): Filters: NUworks' own filter options (fetched by the agent after NUworks login), plus posted within N days (7, 14, 30 or 60; default 30), excluded keywords and companies, check interval and quiet hours. Saved once and editable in Settings; a change triggers a silent re-scan of the posted-within window.
 - FR-ONB-5 (P1): Delete account, which removes all rows and stored files for that student.
+- FR-ONB-6 (P0): When the saved co-op cycle's term has passed, the daily cron sends a push and the app shows a banner asking the student to update the filter.
 
 **Tailoring (TLR)**
 
-- FR-TLR-1 (P0): Structured profile editor: contact, education, experience, projects, skills, links. Validated with Zod. This is the only resume source for P0.
+- FR-TLR-1 (P0): Structured profile editor: contact, education, experience, projects, skills, links. Validated with Zod. This is the base resume for scoring and generation.
 - FR-TLR-2 (P1, beta): Upload a PDF resume; parse it into a draft structured profile the student reviews and confirms.
 - FR-TLR-3 (P1, beta): Upload LaTeX resume source; parse it into a draft structured profile the student reviews and confirms.
-- FR-TLR-4 (P0): The agent tailors a resume per job from the structured profile and the job description with `claude -p`. Output is structured JSON validated against a schema, then rendered to PDF.
-- FR-TLR-5 (P0): No fabrication. Tailoring may reorder, select and rephrase content from the profile, but never invent employers, titles, dates, degrees, skills or metrics. A deterministic check compares the output against the profile and blocks anything not traceable to it.
-- FR-TLR-6 (P0): Each tailored resume stores a short match summary (which requirements it addresses) and its PDF in Supabase Storage.
-- FR-TLR-7 (P1): Student can edit the tailored resume text before approving, and the agent re-renders.
+- FR-TLR-4 (P0): On Tailor, the agent generates every document the posting requires with independent generators (resume, cover letter, work sample). Each has its own `claude -p` prompt and JSON output schema and renders to PDF. Generators run one at a time.
+- FR-TLR-5 (P0): No fabrication. Generated content may only use the profile, ticked GitHub projects and manual project entries; a deterministic check blocks anything not traceable to them. Student edits are not blocked; the app warns about claims not found in the profile.
+- FR-TLR-6 (P0): Each generated document stores its structured content and its PDF in Supabase Storage. Only the latest version is kept.
+- FR-TLR-7 (P0): On the review screen the student can redo any document with a one-line note, or edit its text; the agent regenerates or re-renders it.
+- FR-TLR-8 (P0): Work-sample sources: the student's public GitHub repos (read by username; the student ticks which count) plus manual entries for work not on GitHub.
+- FR-TLR-9 (P0): Transcript: the student adds it once; the agent uploads it to NUworks once as the student's own document and reuses it for every job that needs it. The app stores only a flag, never the file.
+- FR-TLR-10 (P0): A posting's "Other: See Job Description" requirement is mapped to a known document type when the description clearly asks for one. Otherwise, or when a required document can't be supplied or online applying isn't offered, the card shows Open on NUworks instead of Tailor.
 
 **Approvals (APR)**
 
-- FR-APR-1 (P0): When a tailored resume is ready, the app sends a web push to the student's subscribed devices, respecting quiet hours.
-- FR-APR-2 (P0): Approval screen, mobile-first: posting details (title, employer, location, deadline, description) next to the tailored resume preview and match summary. Actions: Approve, Skip.
-- FR-APR-3 (P0): Every submission requires an explicit Approve on that specific application. No auto-apply by score, timeout or rule.
-- FR-APR-4 (P0): On Approve, the agent receives the event through Supabase Realtime, or by polling every 30–60 seconds if Realtime is unavailable, and submits on NUworks.
-- FR-APR-5 (P0): Application status moves through `pending_approval → approved → submitting → submitted | failed`, or `skipped` / `expired`. A failure stores a readable reason and offers retry.
-- FR-APR-6 (P0): Submission is idempotent: one job can be submitted at most once per student, enforced by a unique constraint and checked by the agent before clicking submit.
+- FR-APR-1 (P0): One web push per new matching posting, only after setup and the first scrape are done. First-scrape and re-scan matches are silent. Pushes during quiet hours are held and sent when they end, as one summary if several piled up.
+- FR-APR-2 (P0): Feed and review screen, mobile-first. Each card shows title, employer, location, deadline, keyword score and matched terms, with Tailor and Skip, sorted by score; the score never hides a job. Skipped jobs move to a Skipped tab and can be restored until the deadline. The review screen shows the posting next to every generated document.
+- FR-APR-3 (P0): Every submission requires an explicit Approve on that specific application, covering exactly the document versions on screen. Approve is disabled while any document is regenerating. No auto-apply by score, timeout or rule.
+- FR-APR-4 (P0): The agent receives Tailor, Redo, Edit and Approve events through Supabase Realtime, or by polling every 30–60 seconds if Realtime is unavailable, and acts on them.
+- FR-APR-5 (P0): Application status moves through `new_match → tailoring → pending_approval → approved → submitting → submitted | failed`, or `skipped` / `expired`. Redo and Edit return to `tailoring`. Retry returns a failed submit to `approved` and a failed generation to `tailoring`. Enforced in Postgres.
+- FR-APR-6 (P0): Submission is idempotent: one job can be submitted at most once per student, enforced by a unique constraint and checked by the agent (NUworks `applied` flag) before clicking submit.
 - FR-APR-7 (P0): If the posting deadline passes before approval, the item becomes `expired` and cannot be approved.
+- FR-APR-8 (P0): Failures: one quiet automatic retry for transient errors; on NUworks session expiry, wait for the student to log in again, then continue; otherwise `failed` with a readable reason and a Retry button. Documents already uploaded are reused on retry.
 
 **Analytics and tracking (ANL)**
 
@@ -147,41 +154,45 @@ Requirements are numbered so tests, issues and PRs can reference them (for examp
 **Local agent (AGT)**
 
 - FR-AGT-1 (P0): One-command install and `agent pair <code>` command. Config and tokens are stored only on the laptop.
-- FR-AGT-2 (P0): NUworks login in a visible Playwright browser so the student completes SSO and Duo themselves. Session state is saved locally and reused until it expires, then the student is asked to log in again.
-- FR-AGT-3 (P0): Scrape by intercepting the Symplicity jobs JSON responses, not by reading the page HTML. De-duplicate by NUworks job ID.
-- FR-AGT-4 (P0): Filter against the search config, then tailor and upload only new matches.
-- FR-AGT-5 (P0): Submit using fixed selectors mapped during research. Respect NUworks limits such as the document cap; if a limit blocks submission, report `failed` with the reason instead of deleting the student's documents silently.
+- FR-AGT-2 (P0): NUworks login in a visible Playwright browser so the student completes SSO and Duo themselves. Session state is saved locally and reused until it expires. The agent checks the session before each run and reports expiry through the heartbeat so the app can ask the student to log in again.
+- FR-AGT-3 (P0): Scrape by intercepting the Symplicity jobs JSON responses, not by reading the page HTML. The first scrape stops at the posted-within window; later runs stop at the newest posting already seen. De-duplicate by NUworks job ID. Hide postings NUworks marks Not Qualified.
+- FR-AGT-4 (P0): Filter against the saved filters (list fields first, then one detail call only for postings that pass), score by keyword overlap with the profile, and upload new matches. Tailor only when the student asks.
+- FR-AGT-5 (P0): Submit using fixed selectors mapped during research. Document cap: the agent tracks every NUworks document it uploads; when the cap is reached it deletes all of its own tracked uploads (except those of the application being submitted), never the student's own documents or transcript. If there is still no room, report `failed` with the reason.
 - FR-AGT-6 (P0): Heartbeat to the app so the UI shows whether the agent is online and when it last checked.
 - FR-AGT-7 (P0): Check at startup that `claude -p` works on the student's account and show a clear error if their seat lacks Claude Code access.
 - FR-AGT-8 (P0): Polite automation: a configurable check interval, randomized delays and no parallel sessions against NUworks.
 
 ## 5. Data model, RLS and storage
 
-Every table is owned by one student through `user_id` and protected by Row Level Security. Starting schema (Claude Code may refine names and types, but must keep ownership and RLS on every table):
+Every table is owned by one student through `user_id` and protected by Row Level Security. Exact columns live in the migrations under `supabase/migrations/` (see the foundation plan, `docs/superpowers/plans/2026-12-04-foundation-data-model-and-contract.md`).
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| `profiles` | `user_id` (PK, = `auth.users.id`), `email`, `display_name`, `profile_json` (jsonb), `profile_version`, `updated_at` | Structured profile; validated by the shared Zod schema |
-| `search_configs` | `user_id` (PK), `keywords[]`, `exclude_keywords[]`, `exclude_companies[]`, `majors[]`, `coop_cycle`, `locations[]`, `remote_ok`, `check_interval_min`, `quiet_hours` | One per student |
-| `devices` | `id`, `user_id`, `name`, `token_hash`, `created_at`, `last_seen_at`, `revoked_at` | Paired local agents; only a hash of the token is stored |
+| `profiles` | `user_id` (PK), `email` (@northeastern.edu check), `display_name`, `profile_json`, `profile_version`, `github_username`, `transcript_added`, `setup_step`, `first_scrape_done_at` | Structured profile and setup progress |
+| `search_configs` | `user_id` (PK), `nuworks_filters`, `filter_version`, `posted_within_days`, `exclude_keywords[]`, `exclude_companies[]`, `coop_cycle`, `check_interval_min`, `quiet_hours`, `cycle_nudged_at` | One per student |
+| `nuworks_filter_snapshots` | `user_id` (PK), `definitions`, `fetched_at` | NUworks filter options, uploaded by the agent |
+| `devices` | `id`, `user_id`, `name`, `token_hash`, `created_at`, `last_seen_at`, `revoked_at` | Only a hash of the token is stored |
 | `pairing_codes` | `code_hash`, `user_id`, `expires_at`, `used_at` | 10-minute, single-use |
-| `jobs` | `id`, `user_id`, `nuworks_job_id`, `title`, `employer`, `location`, `deadline`, `description`, `url`, `first_seen_at` | Unique (`user_id`, `nuworks_job_id`) |
-| `tailored_resumes` | `id`, `user_id`, `job_id`, `resume_json`, `match_summary`, `pdf_path`, `profile_version`, `created_at` | `pdf_path` points to Storage |
-| `applications` | `id`, `user_id`, `job_id`, `resume_id`, `status`, `approved_at`, `submitted_at`, `failure_reason`, `outcome`, `outcome_at`, `nudged_at` | Unique (`user_id`, `job_id`); `status` and `outcome` are enums |
+| `jobs` | `id`, `user_id`, `nuworks_job_id`, `title`, `employer`, `location`, `deadline`, `postdate`, `description`, `url`, `first_seen_at`, `score`, `matched_terms[]`, `required_docs[]`, `manual_reason` | Unique (`user_id`, `nuworks_job_id`) |
+| `applications` | `id`, `user_id`, `job_id`, `status`, `approved_at`, `submitted_at`, `failure_reason`, `outcome`, `outcome_at`, `nudged_at` | Unique (`user_id`, `job_id`); a row exists from `new_match` on |
+| `tailored_documents` | `id`, `user_id`, `application_id`, `doc_type`, `content_json`, `pdf_path`, `version`, `redo_note`, `pending_request`, `profile_version` | One row per document type per application; latest version only |
+| `project_sources` | `id`, `user_id`, `source` (github / manual), `repo_full_name`, `title`, `summary`, `ticked` | Work-sample and project sources |
+| `agent_uploads` | `id`, `user_id`, `nuworks_document_id`, `application_id`, `is_transcript`, `uploaded_at`, `deleted_at` | NUworks documents the agent uploaded; ids only, never names |
 | `push_subscriptions` | `id`, `user_id`, `endpoint`, `p256dh`, `auth`, `created_at` | Web Push subscriptions per device |
+| `held_pushes` | `id`, `user_id`, `kind`, `payload`, `created_at` | Pushes held during quiet hours |
 | `agent_events` | `id`, `user_id`, `device_id`, `type`, `detail`, `created_at` | Heartbeats, scrape runs, errors; trimmed by cleanup |
 
-**Enums.** `application_status`: `pending_approval`, `approved`, `submitting`, `submitted`, `failed`, `skipped`, `expired`. `outcome`: `interview`, `reject`, `ghosted`.
+**Enums.** `application_status`: `new_match`, `tailoring`, `pending_approval`, `approved`, `submitting`, `submitted`, `failed`, `skipped`, `expired`. `doc_type`: `resume`, `cover_letter`, `work_sample`, `transcript`. `outcome`: `interview`, `reject`, `ghosted`.
 
 **RLS rules**
 
 - Default deny on every table. Students can select, insert and update only rows where `user_id = auth.uid()`.
-- Status changes are restricted: the web app may only move `pending_approval → approved | skipped` and set outcomes; the agent may only move `approved → submitting → submitted | failed`. Enforce in a Postgres function or check, not only in app code.
+- Status changes are restricted to the transition table in the foundation plan: the web app may only do Tailor, Skip, Redo, Edit, Approve and Retry and set outcomes; the agent may only move `tailoring → pending_approval | failed` and `approved → submitting → submitted | failed`; the daily cron only expires. Enforced by a Postgres trigger plus a `security definer` function for agent moves, not only in app code.
 - The agent authenticates with its device token through a server route or a Supabase edge function that maps the token to `user_id`. The agent never gets the service role key.
 - The service role key exists only in Vercel server environment variables, used by cron and pairing.
 - Each RLS policy has an automated test proving another student's rows and files are not readable or writable.
 
-**Storage.** One private bucket, `resumes`, with paths `{user_id}/{resume_id}.pdf` and storage policies matching the table RLS. The web app serves PDFs through short-lived signed URLs. Daily cleanup deletes PDFs for skipped and expired items and for jobs older than a configurable number of days, keeping the 1 GB free limit safe.
+**Storage.** One private bucket, `resumes`, with paths `{user_id}/{document_id}.pdf` (overwritten on each regenerate) and storage policies matching the table RLS. The web app serves PDFs through short-lived signed URLs. Daily cleanup deletes PDFs for skipped and expired items and for jobs older than a configurable number of days, keeping the 1 GB free limit safe.
 
 **Seed data.** A seed script creates a demo student with a realistic but fictional profile, jobs with fictional employers, and applications across every status and outcome. No real employer names or personal details in seed data. Production stays separate from staging seed data.
 
@@ -191,21 +202,26 @@ The agent talks to the web app through versioned REST routes under `/api/agent/v
 
 | Method and route | Purpose | Body / response |
 | --- | --- | --- |
-| `POST /api/agent/v1/pair` | Exchange a one-time code for a device token | `{code, device_name}` → `{device_id, token}` (token shown once) |
-| `POST /api/agent/v1/session` | Get a short-lived Supabase access token scoped to the student, for Realtime and Storage uploads | → `{access_token, expires_at}` |
-| `GET /api/agent/v1/config` | Fetch search config and the current profile | → `{search_config, profile, profile_version}` |
-| `POST /api/agent/v1/jobs` | Upload new matched jobs (batch) | `{jobs:[…]}` → `{created:[ids], duplicates:[nuworks_job_ids]}` |
-| `POST /api/agent/v1/resumes` | Register a tailored resume after uploading its PDF to Storage | `{job_id, resume_json, match_summary, pdf_path, profile_version}` → `{resume_id, application_id}`; triggers push |
-| `GET /api/agent/v1/approvals?since=` | Polling fallback: approved applications waiting to submit | → `{applications:[…]}` |
-| `POST /api/agent/v1/applications/{id}/status` | Report `submitting`, `submitted` or `failed` | `{status, failure_reason?, submitted_at?}` → `{ok}`; rejects illegal transitions with 409 |
-| `POST /api/agent/v1/heartbeat` | Agent online status and last check time | `{last_scrape_at, version}` → `{ok}` |
+| `POST /api/agent/v1/pair` | Exchange a one-time code for a device token | `PairRequest` → `PairResponse` (token shown once) |
+| `POST /api/agent/v1/session` | Short-lived Supabase access token scoped to the student, for Realtime and Storage uploads | → `SessionResponse` |
+| `GET /api/agent/v1/config` | Filters, profile, ticked projects, transcript flag | → `ConfigResponse` |
+| `POST /api/agent/v1/filters` | Upload NUworks filter options | `FiltersUploadRequest` → `OkResponse` |
+| `POST /api/agent/v1/projects` | Upload public GitHub repo summaries | `ProjectsUploadRequest` → `OkResponse` |
+| `POST /api/agent/v1/jobs` | Upload new matched jobs (batch), with score and required documents | `JobsUploadRequest` → `JobsUploadResponse`; pushes unless `silent` |
+| `GET /api/agent/v1/work?since=` | Polling fallback: applications in `tailoring` or `approved`, with pending Redo/Edit requests | → `WorkResponse` |
+| `POST /api/agent/v1/documents` | Register a generated document after uploading its PDF to Storage | `DocumentRegisterRequest` → `DocumentRegisterResponse` |
+| `POST /api/agent/v1/applications/{id}/status` | Report `pending_approval`, `submitting`, `submitted` or `failed` | `StatusUpdateRequest` → `OkResponse`; illegal transitions return 409 |
+| `POST /api/agent/v1/uploads` | Record NUworks documents the agent uploaded or deleted | `UploadsRecordRequest` → `OkResponse` |
+| `POST /api/agent/v1/heartbeat` | Agent online status, last check time, NUworks session state | `HeartbeatRequest` → `OkResponse` |
 
-**Realtime.** With the short-lived token from `/session`, the agent subscribes to changes on `applications` where `status = approved` for its own `user_id`. RLS applies to Realtime too. If the subscription drops, the agent falls back to polling `/approvals` every 30–60 seconds until it reconnects.
+Schema fields are defined in `packages/contract/src/agent-v1.ts` and summarised in [api-contract.md](api-contract.md).
+
+**Realtime.** With the short-lived token from `/session`, the agent subscribes to changes on `applications` entering `tailoring` or `approved` for its own `user_id`. RLS applies to Realtime too. If the subscription drops, the agent falls back to polling `/work` every 30–60 seconds until it reconnects.
 
 **Rules for every route**
 
 - Validate every body with the shared Zod schema; return 400 with field errors on failure.
-- Map the device token to `user_id` on the server and ignore any `user_id` sent by the client.
+- Map the device token to `user_id` on the server. Request schemas have no `user_id` field and reject unknown keys.
 - Revoked or unknown tokens return 401; the agent then asks the student to pair again.
 - Rate limit per device (for example 60 requests a minute) to protect free-tier quotas.
 - Version the contract: breaking changes go to `/v2`, and the agent sends its version in the heartbeat.
@@ -319,7 +335,8 @@ Contribution should stay balanced, since P3 grades can shift by up to ±10% base
 
 - [ ] Do NUworks / Symplicity terms and Northeastern co-op policy allow automated applying? Check before the proposal if possible.
 - [ ] Does every student's university Claude seat include Claude Code for `claude -p`? Have a classmate run `claude -p "hi"`.
-- [ ] Will Northeastern's Microsoft tenant allow sign-in to a third-party app without admin consent? Fallback: Supabase email magic link limited to @northeastern.edu.
+- [ ] Verify once that deleting an uploaded NUworks document leaves an already-submitted application intact, before the document-cap reset ships.
+- [ ] Capture NUworks' filter definitions (`/api/v2/jobs/filters/students`) and typed-search parameters; confirm co-op cycle is one of the filters.
 - [ ] Exact NUworks Apply flow: form fields, attachments, document cap, confirmation, and the JSON endpoints. Answered by the Playwright MCP research.
 - [ ] Map every P3 rubric item (security gates, required Claude Code features, coverage, video length) to a section of this PRD.
-- [ ] Confirm the work split with the partner.
+- [x] Work split: Dev owns the backend (agent, schema and RLS, agent-facing routes, push, cron); the partner owns the frontend plus the web-facing routes, E2E tests, README and seeded deploy.
