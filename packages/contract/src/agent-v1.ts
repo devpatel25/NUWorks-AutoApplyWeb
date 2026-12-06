@@ -1,0 +1,144 @@
+// FR-AGT-3 / FR-ONB-3 agent contract, /api/agent/v1. Plan Task 3 table and docs/api-contract.md.
+// snake_case everywhere so the Python agent shares the names. Breaking changes go to /v2.
+import { z } from "zod";
+
+const datetime = z.iso.datetime({ offset: true });
+const id = z.uuid();
+const jsonObject = z.record(z.string(), z.unknown());
+
+export const DocType = z.enum([
+  "resume",
+  "cover_letter",
+  "work_sample",
+  "transcript",
+]);
+export const NuworksSessionState = z.enum(["ok", "expired"]);
+
+const Project = z.object({
+  repo_full_name: z.string(),
+  title: z.string(),
+  description: z.string(),
+  readme_excerpt: z.string(),
+  languages: z.array(z.string()),
+  topics: z.array(z.string()),
+  first_commit_at: datetime,
+  last_commit_at: datetime,
+});
+
+const Job = z.object({
+  nuworks_job_id: z.string(),
+  title: z.string(),
+  employer: z.string(),
+  location: z.string(),
+  deadline: datetime.optional(),
+  postdate: datetime,
+  description: z.string(),
+  url: z.url(),
+  score: z.number(),
+  matched_terms: z.array(z.string()),
+  required_docs: z.array(z.string()),
+  manual_reason: z.string().optional(),
+});
+
+// --- requests (agent -> app) ---
+export const PairRequest = z.object({
+  code: z.string().length(8),
+  device_name: z.string().min(1),
+});
+export const FiltersUploadRequest = z.object({
+  definitions: jsonObject,
+  fetched_at: datetime,
+});
+export const ProjectsUploadRequest = z.object({ projects: z.array(Project) });
+export const JobsUploadRequest = z.object({
+  jobs: z.array(Job),
+  silent: z.boolean(),
+});
+export const DocumentRegisterRequest = z.object({
+  application_id: id,
+  doc_type: DocType,
+  content_json: jsonObject,
+  pdf_path: z.string(),
+  version: z.int().min(1),
+  profile_version: z.int().min(0),
+});
+export const StatusUpdateRequest = z.object({
+  status: z.string(),
+  failure_reason: z.string().optional(),
+});
+export const UploadsRecordRequest = z.object({
+  uploads: z.array(
+    z.object({
+      nuworks_document_id: z.string(),
+      application_id: id.optional(),
+      is_transcript: z.boolean(),
+    }),
+  ),
+  deleted_ids: z.array(z.string()),
+});
+export const HeartbeatRequest = z.object({
+  last_scrape_at: datetime.nullable(),
+  version: z.string(),
+  nuworks_session: NuworksSessionState,
+});
+
+// --- responses (app -> agent) ---
+export const PairResponse = z.object({ device_id: id, token: z.string() });
+export const SessionResponse = z.object({
+  access_token: z.string(),
+  expires_at: datetime,
+});
+export const ConfigResponse = z.object({
+  search_config: z.object({
+    nuworks_filters: jsonObject,
+    filter_version: z.int().min(0),
+    posted_within_days: z.union([
+      z.literal(7),
+      z.literal(14),
+      z.literal(30),
+      z.literal(60),
+    ]),
+    exclude_keywords: z.array(z.string()),
+    exclude_companies: z.array(z.string()),
+    coop_cycle: z.string().nullable(),
+    check_interval_min: z.int().min(1),
+    quiet_hours: z
+      .object({
+        start: z.string().regex(/^\d{2}:\d{2}$/),
+        end: z.string().regex(/^\d{2}:\d{2}$/),
+      })
+      .nullable(),
+  }),
+  // ponytail: open object until FR-TLR-1 defines the profile editor schema.
+  profile: jsonObject,
+  profile_version: z.int().min(0),
+  projects: z.array(Project),
+  transcript_added: z.boolean(),
+});
+export const JobsUploadResponse = z.object({
+  created: z.array(id),
+  duplicates: z.array(z.string()),
+});
+export const WorkResponse = z.object({
+  applications: z.array(
+    z.object({
+      id,
+      job_id: id,
+      nuworks_job_id: z.string(),
+      status: z.enum(["tailoring", "approved"]),
+      updated_at: datetime,
+      documents: z.array(
+        z.object({
+          id,
+          doc_type: DocType,
+          version: z.int().min(1),
+          pending_request: z.enum(["none", "redo", "edit"]),
+          redo_note: z.string().optional(),
+          content_json: jsonObject.optional(),
+        }),
+      ),
+    }),
+  ),
+});
+export const DocumentRegisterResponse = z.object({ document_id: id });
+export const OkResponse = z.object({ ok: z.literal(true) });
