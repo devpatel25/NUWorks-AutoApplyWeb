@@ -21,7 +21,7 @@ const Project = z.strictObject({
   repo_full_name: z.string(),
   title: z.string(),
   description: z.string(),
-  readme_excerpt: z.string(),
+  readme_excerpt: z.string().max(8000),
   languages: z.array(z.string()),
   topics: z.array(z.string()),
   first_commit_at: datetime,
@@ -61,7 +61,8 @@ export const JobsUploadRequest = z.strictObject({
 });
 export const DocumentRegisterRequest = z.strictObject({
   application_id: id,
-  doc_type: DocType,
+  // The transcript is the student's own NUworks upload, never registered (FR-TLR-9).
+  doc_type: DocType.exclude(["transcript"]),
   content_json: jsonObject,
   pdf_path: z.string(),
   version: z.int().min(1),
