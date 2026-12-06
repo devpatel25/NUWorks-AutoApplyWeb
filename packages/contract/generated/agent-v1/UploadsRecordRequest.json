@@ -3,12 +3,14 @@
   "type": "object",
   "properties": {
     "uploads": {
+      "maxItems": 100,
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "nuworks_document_id": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100
           },
           "application_id": {
             "anyOf": [
@@ -34,9 +36,11 @@
       }
     },
     "deleted_ids": {
+      "maxItems": 100,
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "string",
+        "maxLength": 100
       }
     }
   },

@@ -15,7 +15,8 @@
       ]
     },
     "version": {
-      "type": "string"
+      "type": "string",
+      "maxLength": 50
     },
     "nuworks_session": {
       "type": "string",

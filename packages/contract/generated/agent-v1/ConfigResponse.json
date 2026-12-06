@@ -116,28 +116,35 @@
         "type": "object",
         "properties": {
           "repo_full_name": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 500
           },
           "title": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 500
           },
           "description": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 2000
           },
           "readme_excerpt": {
             "type": "string",
             "maxLength": 8000
           },
           "languages": {
+            "maxItems": 100,
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 100
             }
           },
           "topics": {
+            "maxItems": 100,
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 100
             }
           },
           "first_commit_at": {

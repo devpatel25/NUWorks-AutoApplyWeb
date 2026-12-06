@@ -8,6 +8,9 @@ const id = z.uuid();
 const jsonObject = z.record(z.string(), z.unknown());
 // NUworks job ids are 32 lowercase hex chars (Symplicity).
 const nuworksJobId = z.string().regex(/^[0-9a-f]{32}$/);
+// ponytail: size caps protect the 500 MB free-tier DB; raise them if real data needs it.
+const short = z.string().max(500);
+const tags = z.array(z.string().max(100)).max(100);
 
 export const DocType = z.enum([
   "resume",
@@ -18,47 +21,47 @@ export const DocType = z.enum([
 export const NuworksSessionState = z.enum(["ok", "expired"]);
 
 const Project = z.strictObject({
-  repo_full_name: z.string(),
-  title: z.string(),
-  description: z.string(),
+  repo_full_name: short,
+  title: short,
+  description: z.string().max(2000),
   readme_excerpt: z.string().max(8000),
-  languages: z.array(z.string()),
-  topics: z.array(z.string()),
+  languages: tags,
+  topics: tags,
   first_commit_at: datetime,
   last_commit_at: datetime,
 });
 
 const Job = z.strictObject({
   nuworks_job_id: nuworksJobId,
-  title: z.string(),
-  employer: z.string(),
-  location: z.string(),
+  title: short,
+  employer: short,
+  location: short,
   deadline: datetime.nullish(),
   postdate: datetime,
-  description: z.string(),
+  description: z.string().max(50000),
   // Job data is untrusted and the feed renders this as a link: https only (A03).
   // .meta pattern: `format: uri` alone is not enforced by Python jsonschema.
   url: z.url({ protocol: /^https$/ }).meta({ pattern: "^https://\\S+$" }),
   score: z.int().min(0).max(100),
-  matched_terms: z.array(z.string()),
-  required_docs: z.array(DocType),
-  manual_reason: z.string().nullish(),
+  matched_terms: tags,
+  required_docs: z.array(DocType).max(4),
+  manual_reason: short.nullish(),
 });
 
 // --- requests (agent -> app) ---
 export const PairRequest = z.strictObject({
   code: z.string().length(8),
-  device_name: z.string().min(1),
+  device_name: short.min(1),
 });
 export const FiltersUploadRequest = z.strictObject({
   definitions: jsonObject,
   fetched_at: datetime,
 });
 export const ProjectsUploadRequest = z.strictObject({
-  projects: z.array(Project),
+  projects: z.array(Project).max(100),
 });
 export const JobsUploadRequest = z.strictObject({
-  jobs: z.array(Job),
+  jobs: z.array(Job).max(200),
   silent: z.boolean(),
 });
 export const DocumentRegisterRequest = z.strictObject({
@@ -92,22 +95,24 @@ export const StatusUpdateRequest = z.discriminatedUnion("status", [
   z.strictObject({ status: AgentTarget.exclude(["failed"]) }),
   z.strictObject({
     status: z.literal("failed"),
-    failure_reason: z.string().min(1),
+    failure_reason: z.string().min(1).max(1000),
   }),
 ]);
 export const UploadsRecordRequest = z.strictObject({
-  uploads: z.array(
-    z.strictObject({
-      nuworks_document_id: z.string(),
-      application_id: id.nullish(),
-      is_transcript: z.boolean(),
-    }),
-  ),
-  deleted_ids: z.array(z.string()),
+  uploads: z
+    .array(
+      z.strictObject({
+        nuworks_document_id: z.string().max(100),
+        application_id: id.nullish(),
+        is_transcript: z.boolean(),
+      }),
+    )
+    .max(100),
+  deleted_ids: z.array(z.string().max(100)).max(100),
 });
 export const HeartbeatRequest = z.strictObject({
   last_scrape_at: datetime.nullable(),
-  version: z.string(),
+  version: z.string().max(50),
   nuworks_session: NuworksSessionState,
 });
 
