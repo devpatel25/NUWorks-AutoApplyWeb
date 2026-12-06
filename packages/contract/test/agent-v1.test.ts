@@ -201,3 +201,55 @@ describe("review: optional fields accept null (Python None, Postgres NULL)", () 
     ).toBe(true);
   });
 });
+
+describe("review: request sizes are bounded (500 MB free-tier DB)", () => {
+  const ok = (name: keyof typeof requestFixtures, body: unknown) =>
+    contract[name].safeParse(body).success;
+
+  test("FR-AGT-3 JobsUploadRequest takes at most 200 jobs per batch", () => {
+    expect(
+      ok("JobsUploadRequest", {
+        jobs: Array(200).fill(validJob),
+        silent: true,
+      }),
+    ).toBe(true);
+    expect(
+      ok("JobsUploadRequest", {
+        jobs: Array(201).fill(validJob),
+        silent: true,
+      }),
+    ).toBe(false);
+  });
+  test("FR-AGT-3 job description is at most 50000 chars", () =>
+    expect(
+      ok("JobsUploadRequest", {
+        jobs: [{ ...validJob, description: "a".repeat(50001) }],
+        silent: false,
+      }),
+    ).toBe(false));
+  test("FR-AGT-3 job title is at most 500 chars", () =>
+    expect(
+      ok("JobsUploadRequest", {
+        jobs: [{ ...validJob, title: "a".repeat(501) }],
+        silent: false,
+      }),
+    ).toBe(false));
+  test("FR-AGT-3 ProjectsUploadRequest takes at most 100 projects", () =>
+    expect(
+      ok("ProjectsUploadRequest", { projects: Array(101).fill(validProject) }),
+    ).toBe(false));
+  test("FR-AGT-3 UploadsRecordRequest takes at most 100 deleted ids", () =>
+    expect(
+      ok("UploadsRecordRequest", {
+        uploads: [],
+        deleted_ids: Array(101).fill("doc-1"),
+      }),
+    ).toBe(false));
+  test("FR-AGT-3 failure_reason is at most 1000 chars", () =>
+    expect(
+      ok("StatusUpdateRequest", {
+        status: "failed",
+        failure_reason: "a".repeat(1001),
+      }),
+    ).toBe(false));
+});
