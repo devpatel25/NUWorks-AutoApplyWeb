@@ -65,7 +65,13 @@ export const DocumentRegisterRequest = z.strictObject({
   // The transcript is the student's own NUworks upload, never registered (FR-TLR-9).
   doc_type: DocType.exclude(["transcript"]),
   content_json: jsonObject,
-  pdf_path: z.string(),
+  // {user_id}/{document_id}.pdf in the private resumes bucket. The route must
+  // still check the prefix equals the token's user_id (A01).
+  pdf_path: z
+    .string()
+    .regex(
+      /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.pdf$/,
+    ),
   version: z.int().min(1),
   profile_version: z.int().min(0),
 });

@@ -23,7 +23,8 @@
       "additionalProperties": {}
     },
     "pdf_path": {
-      "type": "string"
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.pdf$"
     },
     "version": {
       "type": "integer",
