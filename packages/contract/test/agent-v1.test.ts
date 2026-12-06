@@ -76,3 +76,27 @@ describe("AC-3 JobsUploadRequest field rules", () => {
     expect(withJob({ score: 100 })).toBe(true);
   });
 });
+
+describe("AC-4 StatusUpdateRequest allows only agent targets", () => {
+  const parse = (body: Record<string, unknown>) =>
+    contract.StatusUpdateRequest.safeParse(body).success;
+
+  test.each(["pending_approval", "submitting", "submitted"])(
+    "FR-AGT-3 accepts agent target %s",
+    (status) => expect(parse({ status })).toBe(true),
+  );
+  test("FR-AGT-3 accepts failed with a reason", () =>
+    expect(parse({ status: "failed", failure_reason: "Session expired" })).toBe(
+      true,
+    ));
+  test.each(["approved", "tailoring", "skipped", "expired", "new_match"])(
+    "FR-AGT-3 rejects non-agent target %s",
+    (status) => expect(parse({ status })).toBe(false),
+  );
+  test("FR-AGT-3 rejects failed without a reason", () =>
+    expect(parse({ status: "failed" })).toBe(false));
+  test("FR-AGT-3 rejects failed with an empty reason", () =>
+    expect(parse({ status: "failed", failure_reason: "" })).toBe(false));
+  test("FR-AGT-3 rejects a reason on a non-failed status", () =>
+    expect(parse({ status: "submitted", failure_reason: "x" })).toBe(false));
+});
