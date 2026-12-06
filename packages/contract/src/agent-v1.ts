@@ -14,7 +14,7 @@ export const DocType = z.enum([
 ]);
 export const NuworksSessionState = z.enum(["ok", "expired"]);
 
-const Project = z.object({
+const Project = z.strictObject({
   repo_full_name: z.string(),
   title: z.string(),
   description: z.string(),
@@ -25,7 +25,7 @@ const Project = z.object({
   last_commit_at: datetime,
 });
 
-const Job = z.object({
+const Job = z.strictObject({
   nuworks_job_id: z.string(),
   title: z.string(),
   employer: z.string(),
@@ -41,20 +41,22 @@ const Job = z.object({
 });
 
 // --- requests (agent -> app) ---
-export const PairRequest = z.object({
+export const PairRequest = z.strictObject({
   code: z.string().length(8),
   device_name: z.string().min(1),
 });
-export const FiltersUploadRequest = z.object({
+export const FiltersUploadRequest = z.strictObject({
   definitions: jsonObject,
   fetched_at: datetime,
 });
-export const ProjectsUploadRequest = z.object({ projects: z.array(Project) });
-export const JobsUploadRequest = z.object({
+export const ProjectsUploadRequest = z.strictObject({
+  projects: z.array(Project),
+});
+export const JobsUploadRequest = z.strictObject({
   jobs: z.array(Job),
   silent: z.boolean(),
 });
-export const DocumentRegisterRequest = z.object({
+export const DocumentRegisterRequest = z.strictObject({
   application_id: id,
   doc_type: DocType,
   content_json: jsonObject,
@@ -62,13 +64,13 @@ export const DocumentRegisterRequest = z.object({
   version: z.int().min(1),
   profile_version: z.int().min(0),
 });
-export const StatusUpdateRequest = z.object({
+export const StatusUpdateRequest = z.strictObject({
   status: z.string(),
   failure_reason: z.string().optional(),
 });
-export const UploadsRecordRequest = z.object({
+export const UploadsRecordRequest = z.strictObject({
   uploads: z.array(
-    z.object({
+    z.strictObject({
       nuworks_document_id: z.string(),
       application_id: id.optional(),
       is_transcript: z.boolean(),
@@ -76,20 +78,23 @@ export const UploadsRecordRequest = z.object({
   ),
   deleted_ids: z.array(z.string()),
 });
-export const HeartbeatRequest = z.object({
+export const HeartbeatRequest = z.strictObject({
   last_scrape_at: datetime.nullable(),
   version: z.string(),
   nuworks_session: NuworksSessionState,
 });
 
 // --- responses (app -> agent) ---
-export const PairResponse = z.object({ device_id: id, token: z.string() });
-export const SessionResponse = z.object({
+export const PairResponse = z.strictObject({
+  device_id: id,
+  token: z.string(),
+});
+export const SessionResponse = z.strictObject({
   access_token: z.string(),
   expires_at: datetime,
 });
-export const ConfigResponse = z.object({
-  search_config: z.object({
+export const ConfigResponse = z.strictObject({
+  search_config: z.strictObject({
     nuworks_filters: jsonObject,
     filter_version: z.int().min(0),
     posted_within_days: z.union([
@@ -115,20 +120,20 @@ export const ConfigResponse = z.object({
   projects: z.array(Project),
   transcript_added: z.boolean(),
 });
-export const JobsUploadResponse = z.object({
+export const JobsUploadResponse = z.strictObject({
   created: z.array(id),
   duplicates: z.array(z.string()),
 });
-export const WorkResponse = z.object({
+export const WorkResponse = z.strictObject({
   applications: z.array(
-    z.object({
+    z.strictObject({
       id,
       job_id: id,
       nuworks_job_id: z.string(),
       status: z.enum(["tailoring", "approved"]),
       updated_at: datetime,
       documents: z.array(
-        z.object({
+        z.strictObject({
           id,
           doc_type: DocType,
           version: z.int().min(1),
@@ -140,5 +145,5 @@ export const WorkResponse = z.object({
     }),
   ),
 });
-export const DocumentRegisterResponse = z.object({ document_id: id });
-export const OkResponse = z.object({ ok: z.literal(true) });
+export const DocumentRegisterResponse = z.strictObject({ document_id: id });
+export const OkResponse = z.strictObject({ ok: z.literal(true) });
