@@ -37,7 +37,8 @@ const Job = z.strictObject({
   postdate: datetime,
   description: z.string(),
   // Job data is untrusted and the feed renders this as a link: https only (A03).
-  url: z.url({ protocol: /^https$/ }),
+  // .meta pattern: `format: uri` alone is not enforced by Python jsonschema.
+  url: z.url({ protocol: /^https$/ }).meta({ pattern: "^https://\\S+$" }),
   score: z.int().min(0).max(100),
   matched_terms: z.array(z.string()),
   required_docs: z.array(DocType),
