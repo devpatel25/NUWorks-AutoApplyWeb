@@ -66,10 +66,17 @@ export const DocumentRegisterRequest = z.strictObject({
   version: z.int().min(1),
   profile_version: z.int().min(0),
 });
-export const StatusUpdateRequest = z.strictObject({
-  status: z.string(),
-  failure_reason: z.string().optional(),
-});
+// A union, not .refine(): refinements are dropped by z.toJSONSchema, and the
+// Python agent must enforce "failure_reason required when failed" too.
+export const StatusUpdateRequest = z.discriminatedUnion("status", [
+  z.strictObject({
+    status: z.enum(["pending_approval", "submitting", "submitted"]),
+  }),
+  z.strictObject({
+    status: z.literal("failed"),
+    failure_reason: z.string().min(1),
+  }),
+]);
 export const UploadsRecordRequest = z.strictObject({
   uploads: z.array(
     z.strictObject({
