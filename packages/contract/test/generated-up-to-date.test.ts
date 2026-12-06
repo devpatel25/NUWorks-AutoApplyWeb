@@ -28,3 +28,41 @@ test("FR-AGT-3 StatusUpdateRequest export keeps the failed-needs-reason rule", (
   expect(JSON.stringify(generated.StatusUpdateRequest)).toContain(
     '"required":["status","failure_reason"]',
   ));
+
+// Draft 2020-12 treats `format` as an annotation: Python jsonschema skips it
+// without a FormatChecker. Every format must also carry a pattern.
+const formatsWithoutPattern = (node: unknown, path = ""): string[] => {
+  if (node === null || typeof node !== "object") return [];
+  const obj = node as Record<string, unknown>;
+  const here =
+    typeof obj.format === "string" && typeof obj.pattern !== "string"
+      ? [`${path} (${obj.format})`]
+      : [];
+  return here.concat(
+    Object.entries(obj).flatMap(([k, v]) =>
+      formatsWithoutPattern(v, `${path}/${k}`),
+    ),
+  );
+};
+
+test.each(Object.keys(generated))(
+  "FR-AGT-3 %s: every format also has a pattern for Python validators",
+  (name) => expect(formatsWithoutPattern(generated[name])).toEqual([]),
+);
+
+test("FR-AGT-3 exported date-time pattern rejects a bare date", () => {
+  const json = JSON.stringify(generated.JobsUploadRequest);
+  const pattern = /"format":"date-time","pattern":"((?:[^"\\]|\\.)*)"/.exec(
+    json,
+  )?.[1];
+  expect(pattern).toBeDefined();
+  const re = new RegExp(JSON.parse(`"${pattern}"`) as string);
+  expect(re.test("2026-12-06T15:00:00Z")).toBe(true);
+  expect(re.test("2026-12-06T15:00:00+02:00")).toBe(true);
+  expect(re.test("2026-12-06")).toBe(false);
+});
+
+test("FR-AGT-3 exported job url pattern requires https", () =>
+  expect(JSON.stringify(generated.JobsUploadRequest)).toContain(
+    '"format":"uri","pattern":"^https://',
+  ));
