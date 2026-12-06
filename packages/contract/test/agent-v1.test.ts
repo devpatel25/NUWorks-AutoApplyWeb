@@ -162,3 +162,42 @@ describe("review: pdf_path stays inside {user_id}/{document_id}.pdf (A01)", () =
       ),
     ).toBe(false));
 });
+
+describe("review: optional fields accept null (Python None, Postgres NULL)", () => {
+  test("FR-AGT-3 JobsUploadRequest accepts null deadline and manual_reason", () =>
+    expect(
+      contract.JobsUploadRequest.safeParse({
+        jobs: [{ ...validJob, deadline: null, manual_reason: null }],
+        silent: false,
+      }).success,
+    ).toBe(true));
+
+  test("FR-AGT-3 UploadsRecordRequest accepts a null application_id", () =>
+    expect(
+      contract.UploadsRecordRequest.safeParse({
+        uploads: [
+          {
+            nuworks_document_id: "doc-1",
+            application_id: null,
+            is_transcript: true,
+          },
+        ],
+        deleted_ids: [],
+      }).success,
+    ).toBe(true));
+
+  test("FR-AGT-3 WorkResponse accepts null redo_note and content_json", () => {
+    const [app] = responseFixtures.WorkResponse.applications;
+    const [doc] = app.documents;
+    expect(
+      contract.WorkResponse.safeParse({
+        applications: [
+          {
+            ...app,
+            documents: [{ ...doc, redo_note: null, content_json: null }],
+          },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+});
