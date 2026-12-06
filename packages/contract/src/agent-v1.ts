@@ -33,7 +33,7 @@ const Job = z.strictObject({
   title: z.string(),
   employer: z.string(),
   location: z.string(),
-  deadline: datetime.optional(),
+  deadline: datetime.nullish(),
   postdate: datetime,
   description: z.string(),
   // Job data is untrusted and the feed renders this as a link: https only (A03).
@@ -41,7 +41,7 @@ const Job = z.strictObject({
   score: z.int().min(0).max(100),
   matched_terms: z.array(z.string()),
   required_docs: z.array(DocType),
-  manual_reason: z.string().optional(),
+  manual_reason: z.string().nullish(),
 });
 
 // --- requests (agent -> app) ---
@@ -98,7 +98,7 @@ export const UploadsRecordRequest = z.strictObject({
   uploads: z.array(
     z.strictObject({
       nuworks_document_id: z.string(),
-      application_id: id.optional(),
+      application_id: id.nullish(),
       is_transcript: z.boolean(),
     }),
   ),
@@ -164,8 +164,8 @@ export const WorkResponse = z.strictObject({
           doc_type: DocType,
           version: z.int().min(1),
           pending_request: z.enum(["none", "redo", "edit"]),
-          redo_note: z.string().optional(),
-          content_json: jsonObject.optional(),
+          redo_note: z.string().nullish(),
+          content_json: jsonObject.nullish(),
         }),
       ),
     }),
