@@ -1,7 +1,12 @@
 // FR-AGT-3 agent v1 contract schemas (plan Task 3, issue #3).
 import { describe, expect, test } from "vitest";
 import * as contract from "../src/agent-v1";
-import { requestFixtures, responseFixtures, validJob } from "./fixtures";
+import {
+  requestFixtures,
+  responseFixtures,
+  validJob,
+  validProject,
+} from "./fixtures";
 
 const fixtures = { ...requestFixtures, ...responseFixtures };
 type Name = keyof typeof fixtures;
@@ -99,4 +104,24 @@ describe("AC-4 StatusUpdateRequest allows only agent targets", () => {
     expect(parse({ status: "failed", failure_reason: "" })).toBe(false));
   test("FR-AGT-3 rejects a reason on a non-failed status", () =>
     expect(parse({ status: "submitted", failure_reason: "x" })).toBe(false));
+});
+
+describe("AC-5 document type and README limits", () => {
+  test("FR-AGT-3 DocumentRegisterRequest rejects doc_type transcript", () =>
+    expect(
+      contract.DocumentRegisterRequest.safeParse({
+        ...requestFixtures.DocumentRegisterRequest,
+        doc_type: "transcript",
+      }).success,
+    ).toBe(false));
+
+  const withReadme = (readme_excerpt: string) =>
+    contract.ProjectsUploadRequest.safeParse({
+      projects: [{ ...validProject, readme_excerpt }],
+    }).success;
+
+  test("FR-AGT-3 ProjectsUploadRequest rejects a README over 8000 chars", () =>
+    expect(withReadme("a".repeat(8001))).toBe(false));
+  test("FR-AGT-3 ProjectsUploadRequest accepts exactly 8000 chars", () =>
+    expect(withReadme("a".repeat(8000))).toBe(true));
 });
