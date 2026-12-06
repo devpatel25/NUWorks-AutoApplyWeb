@@ -10,7 +10,7 @@ are cut. `[...]` marks cuts. Times are UTC.
 | `85af407e` | Dec 3 | `/init`, then CLAUDE.md iterated from the PRD |
 | `5a46cb04` | Dec 4–5 | Brainstorm → **plan mode** → designs → foundation plan → issues → PR #14; auto-compacted |
 | `efcfa5e6` | Dec 5–6 | Continuation after compaction (`--continue`): zeroshot run for issue #2 → PR #15, pnpm/PATH fix |
-| `b69c9ce1` | Dec 6 | This HW4 session: Step A cleanup, issue #3 E→P→I→C with TDD (PR #16), Part 1 fixes |
+| `b69c9ce1` | Dec 6 | This HW4 session: Step A cleanup, issue #3 E→P→I→C with TDD (PR #16), Part 1 fixes, `/code-review` round |
 
 ---
 
@@ -140,7 +140,56 @@ before committing caught this failure, which tests alone would have missed.
 > `git push -u origin feat/agt-3-agent-v1-contract`
 > `gh pr create --base feat/apr-5-workspace-and-pure-status-transition ...` → PR #16 (body via `/mattpocock-skills:pr`)
 
-## 5. What went wrong (evidence for the reflection)
+## 5. Review round: `/code-review` → fixes with TDD
+
+**[REVIEW]** `b69c9ce1`
+
+> User: "Yes, review it"
+> Claude: `gh pr diff 16`, then four review angles (line-by-line, removed behavior, cross-file, CLAUDE.md conventions)
+> Claude (check before reporting): `z.url().safeParse("javascript:alert(1)").success` → `true`
+> Result: 7 findings: 4 important (job `url` accepts `javascript:`, `pdf_path` unconstrained, optional fields
+> reject `null`, `format` not enforced by Python) and 3 nits (no size caps, export maps over every module export,
+> PR over ~400 lines). The notes were pasted into the PR body's "Claude review notes".
+
+*Annotation:* The review found real problems that the tests had never covered: the first TDD pass only
+checked the ACs as written. Claude ran one finding in Node before reporting it. CLAUDE.md says to ask before
+changing the API contract, so Claude asked "Fix the 4 important findings with red→green commits on
+PR #16?" and waited.
+
+**[RED → GREEN] important findings** `b69c9ce1`
+
+> User: "Yes, fix all 4"
+
+| Finding | RED (failing run shown) | GREEN |
+| --- | --- | --- |
+| Job `url` https only (A03) | `1a0a74c`: `Tests 2 failed` (`× rejects a javascript: url`) | `b998f8d` |
+| `pdf_path` = `<uuid>/<uuid>.pdf` (A01) | `383da4f`: `Tests 3 failed` (`× rejects a traversal path`) | `9f25fd9` |
+| Optional fields accept `null` | `5ae27d6`: `Tests 3 failed` | `0b256c5` |
+| Every exported `format` carries a `pattern` | `69275fc`: `Tests 2 failed` | `86261b3` |
+
+> Claude, on the fourth red run: "Zod already emits a `pattern` for `date-time`, since that test passed on the
+> red run. So finding 4 was half wrong: only the `uri` format is missing a pattern."
+> `grep -rho '"format": "[a-z-]*"' generated | sort | uniq -c` → `10 date-time`, `1 uri`, `8 uuid`
+
+*Annotation:* The red run also checked the review itself. The `date-time` test passed when Claude expected it
+to fail, which showed the finding was partly wrong. The fix was narrowed to the one field that really lacked a
+pattern, and the correction went into the PR body instead of a fix for a problem that wasn't there. The fixes
+use `fix(agt)` commits, since they correct code that was already committed.
+
+**[RED → GREEN → REFACTOR] nits** `b69c9ce1`
+
+> User: "fix the 3 nits too"
+
+| Nit | Commits |
+| --- | --- |
+| Size caps (200 jobs, 50,000-char descriptions, ...) | red `3d9ee5f` (`Tests 6 failed`) → green `35ba736` |
+| Export iterates an explicit `SCHEMAS` record | refactor `d607d40` (tests and generated files unchanged: `tests+generated unchanged`) |
+| PR over ~400 lines | not split. HANDOFF puts the HW4 docs on this branch and issue #3 is one FR; a "Size" note in the PR explains it |
+
+*Annotation:* End state `Tests 128 passed (128)`, `CHECK=0`. Claude re-reported each finding as fixed or
+skipped, so the review UI shows them resolved.
+
+## 6. What went wrong (evidence for the reflection)
 
 **[DEBUG] zeroshot PATH hack** `efcfa5e6` · 2026-12-05 05:21
 
