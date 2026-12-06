@@ -36,7 +36,8 @@ const Job = z.strictObject({
   deadline: datetime.optional(),
   postdate: datetime,
   description: z.string(),
-  url: z.url(),
+  // Job data is untrusted and the feed renders this as a link: https only (A03).
+  url: z.url({ protocol: /^https$/ }),
   score: z.int().min(0).max(100),
   matched_terms: z.array(z.string()),
   required_docs: z.array(DocType),
