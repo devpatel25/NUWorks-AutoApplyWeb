@@ -1,7 +1,7 @@
 // FR-AGT-3 agent v1 contract schemas (plan Task 3, issue #3).
 import { describe, expect, test } from "vitest";
 import * as contract from "../src/agent-v1";
-import { requestFixtures, responseFixtures } from "./fixtures";
+import { requestFixtures, responseFixtures, validJob } from "./fixtures";
 
 const fixtures = { ...requestFixtures, ...responseFixtures };
 type Name = keyof typeof fixtures;
@@ -23,4 +23,31 @@ describe("AC-1 every named schema exists and accepts a valid fixture", () => {
 
   test("FR-AGT-3 NuworksSessionState is ok | expired", () =>
     expect(contract.NuworksSessionState.options).toEqual(["ok", "expired"]));
+});
+
+describe("AC-2 request schemas are strict and never accept user_id", () => {
+  const requestNames = Object.keys(
+    requestFixtures,
+  ) as (keyof typeof requestFixtures)[];
+
+  test.each(requestNames)("FR-AGT-3 %s rejects user_id", (name) =>
+    expect(
+      contract[name].safeParse({ ...requestFixtures[name], user_id: "u1" })
+        .success,
+    ).toBe(false),
+  );
+
+  test.each(requestNames)("FR-AGT-3 %s rejects an unknown key", (name) =>
+    expect(
+      contract[name].safeParse({ ...requestFixtures[name], extra: 1 }).success,
+    ).toBe(false),
+  );
+
+  test("FR-AGT-3 nested job objects reject unknown keys", () =>
+    expect(
+      contract.JobsUploadRequest.safeParse({
+        jobs: [{ ...validJob, user_id: "u1" }],
+        silent: false,
+      }).success,
+    ).toBe(false));
 });
