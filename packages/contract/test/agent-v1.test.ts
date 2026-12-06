@@ -138,3 +138,27 @@ describe("review: job url must be https (untrusted job data, A03)", () => {
   test("FR-AGT-3 rejects a plain http url", () =>
     expect(withUrl("http://nuworks.example.test/jobs/1")).toBe(false));
 });
+
+describe("review: pdf_path stays inside {user_id}/{document_id}.pdf (A01)", () => {
+  const withPath = (pdf_path: string) =>
+    contract.DocumentRegisterRequest.safeParse({
+      ...requestFixtures.DocumentRegisterRequest,
+      pdf_path,
+    }).success;
+
+  test("FR-AGT-3 rejects a traversal path", () =>
+    expect(withPath("../other/doc.pdf")).toBe(false));
+  test("FR-AGT-3 rejects a nested path", () =>
+    expect(
+      withPath(`${requestFixtures.DocumentRegisterRequest.pdf_path}/x.pdf`),
+    ).toBe(false));
+  test("FR-AGT-3 rejects a non-pdf file", () =>
+    expect(
+      withPath(
+        requestFixtures.DocumentRegisterRequest.pdf_path.replace(
+          ".pdf",
+          ".html",
+        ),
+      ),
+    ).toBe(false));
+});
