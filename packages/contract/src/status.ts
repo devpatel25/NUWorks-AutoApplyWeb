@@ -28,6 +28,9 @@ export interface TransitionContext {
   manualReason: string | null;
 }
 
+// Statuses the daily cron may expire (deadline passed before a submit was approved).
+const EXPIRABLE = ["new_match", "tailoring", "pending_approval"] as const;
+
 export const TRANSITIONS = [
   // web: Tailor, Skip, Redo/Edit, Approve, Retry
   { actor: "web", from: "new_match", to: "tailoring" },
@@ -44,9 +47,9 @@ export const TRANSITIONS = [
   { actor: "agent", from: "submitting", to: "submitted" },
   { actor: "agent", from: "submitting", to: "failed" },
   // system: daily cron expiry
-  { actor: "system", from: "new_match", to: "expired" },
-  { actor: "system", from: "tailoring", to: "expired" },
-  { actor: "system", from: "pending_approval", to: "expired" },
+  ...EXPIRABLE.map(
+    (from) => ({ actor: "system", from, to: "expired" }) as const,
+  ),
 ] as const satisfies readonly Transition[];
 
 /** Pure check: is `actor` allowed to move an application from `from` to `to` given `ctx`? */
@@ -61,9 +64,9 @@ export function canTransition(
   );
   if (!inTable) return false;
 
-  // FR-APR-7: no human or agent move into approved after the deadline (includes Retry).
-  if (to === "approved" && actor !== "system" && ctx.deadlinePassed)
-    return false;
+  // FR-APR-7: nothing moves into approved after the deadline (includes Retry).
+  // Only web rows target approved, so no actor check is needed.
+  if (to === "approved" && ctx.deadlinePassed) return false;
   if (to === "expired") return ctx.deadlinePassed;
   // Manual-only postings show "Open on NUworks" instead of Tailor (FR-TLR-10).
   if (from === "new_match" && to === "tailoring")
