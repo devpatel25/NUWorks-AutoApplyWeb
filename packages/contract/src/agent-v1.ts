@@ -5,6 +5,8 @@ import { z } from "zod";
 const datetime = z.iso.datetime({ offset: true });
 const id = z.uuid();
 const jsonObject = z.record(z.string(), z.unknown());
+// NUworks job ids are 32 lowercase hex chars (Symplicity).
+const nuworksJobId = z.string().regex(/^[0-9a-f]{32}$/);
 
 export const DocType = z.enum([
   "resume",
@@ -26,7 +28,7 @@ const Project = z.strictObject({
 });
 
 const Job = z.strictObject({
-  nuworks_job_id: z.string(),
+  nuworks_job_id: nuworksJobId,
   title: z.string(),
   employer: z.string(),
   location: z.string(),
@@ -34,9 +36,9 @@ const Job = z.strictObject({
   postdate: datetime,
   description: z.string(),
   url: z.url(),
-  score: z.number(),
+  score: z.int().min(0).max(100),
   matched_terms: z.array(z.string()),
-  required_docs: z.array(z.string()),
+  required_docs: z.array(DocType),
   manual_reason: z.string().optional(),
 });
 
@@ -129,7 +131,7 @@ export const WorkResponse = z.strictObject({
     z.strictObject({
       id,
       job_id: id,
-      nuworks_job_id: z.string(),
+      nuworks_job_id: nuworksJobId,
       status: z.enum(["tailoring", "approved"]),
       updated_at: datetime,
       documents: z.array(
