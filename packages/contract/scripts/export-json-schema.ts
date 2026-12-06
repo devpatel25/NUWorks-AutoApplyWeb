@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import * as contract from "../src/agent-v1.ts";
+import { SCHEMAS } from "../src/agent-v1.ts";
 
 export const OUT_DIR = fileURLToPath(
   new URL("../generated/agent-v1", import.meta.url),
@@ -12,7 +12,7 @@ export const OUT_DIR = fileURLToPath(
 
 export function generateJsonSchemas(): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(contract).map(([name, schema]) => [
+    Object.entries(SCHEMAS).map(([name, schema]) => [
       name,
       z.toJSONSchema(schema, { target: "draft-2020-12" }),
     ]),

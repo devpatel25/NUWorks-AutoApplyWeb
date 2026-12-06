@@ -179,3 +179,24 @@ export const WorkResponse = z.strictObject({
 });
 export const DocumentRegisterResponse = z.strictObject({ document_id: id });
 export const OkResponse = z.strictObject({ ok: z.literal(true) });
+
+/** Every exported schema by name: the JSON Schema export iterates this, not the module. */
+export const SCHEMAS = {
+  DocType,
+  NuworksSessionState,
+  PairRequest,
+  FiltersUploadRequest,
+  ProjectsUploadRequest,
+  JobsUploadRequest,
+  DocumentRegisterRequest,
+  StatusUpdateRequest,
+  UploadsRecordRequest,
+  HeartbeatRequest,
+  PairResponse,
+  SessionResponse,
+  ConfigResponse,
+  JobsUploadResponse,
+  WorkResponse,
+  DocumentRegisterResponse,
+  OkResponse,
+} as const;
