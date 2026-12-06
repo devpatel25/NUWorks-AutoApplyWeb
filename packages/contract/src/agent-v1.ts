@@ -1,7 +1,7 @@
 // FR-AGT-3 / FR-ONB-3 agent contract, /api/agent/v1. Plan Task 3 table and docs/api-contract.md.
 // snake_case everywhere so the Python agent shares the names. Breaking changes go to /v2.
 import { z } from "zod";
-import { TRANSITIONS } from "./status";
+import { TRANSITIONS } from "./status.ts";
 
 const datetime = z.iso.datetime({ offset: true });
 const id = z.uuid();
