@@ -125,3 +125,16 @@ describe("AC-5 document type and README limits", () => {
   test("FR-AGT-3 ProjectsUploadRequest accepts exactly 8000 chars", () =>
     expect(withReadme("a".repeat(8000))).toBe(true));
 });
+
+describe("review: job url must be https (untrusted job data, A03)", () => {
+  const withUrl = (url: string) =>
+    contract.JobsUploadRequest.safeParse({
+      jobs: [{ ...validJob, url }],
+      silent: false,
+    }).success;
+
+  test("FR-AGT-3 rejects a javascript: url", () =>
+    expect(withUrl("javascript:alert(1)")).toBe(false));
+  test("FR-AGT-3 rejects a plain http url", () =>
+    expect(withUrl("http://nuworks.example.test/jobs/1")).toBe(false));
+});
