@@ -1,6 +1,6 @@
 {
   "permissions": {
-    "allow": ["Bash(npm run test:*)", "Bash(npm run lint)", "Bash(npx tsc --noEmit)", "Bash(git status)", "Bash(git diff:*)", "Bash(pytest:*)"],
+    "allow": ["Bash(pnpm test:*)", "Bash(pnpm --filter:*)", "Bash(pnpm typecheck)", "Bash(pnpm lint)", "Bash(bash scripts/test.sh)", "Bash(bash scripts/check.sh)", "Bash(git status)", "Bash(git diff:*)", "Bash(pytest:*)"],
     "deny": ["Read(./.env)", "Read(./.env.*)", "Bash(rm -rf:*)", "Bash(git push --force:*)"]
   }
 }

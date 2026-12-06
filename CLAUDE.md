@@ -9,7 +9,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Pre-code: only `docs/` exists and `agent/` is an empty placeholder. No build, lint or test commands yet. Add them here when scaffolding lands. `docs/api-contract.md` is a draft stub that Dev owns, and it is defined before any route code.
+pnpm workspace with `packages/contract` (status rules, and the agent v1 Zod schemas once #16 lands). `agent/`, `apps/web/` and `supabase/` don't exist yet. These commands work once #15 merges:
+
+```bash
+pnpm install                          # install workspace dependencies
+bash scripts/test.sh                  # every test suite, non-zero on failure
+bash scripts/check.sh                 # Prettier check + tsc --noEmit
+pnpm --filter @nuworks/contract gen   # regenerate packages/contract/generated/ JSON Schema (after #16)
+```
+
+Dev owns `docs/api-contract.md`. Once `packages/contract/src/agent-v1.ts` exists, those schemas are the source of truth and the doc only summarises them.
 
 ## What it is
 
