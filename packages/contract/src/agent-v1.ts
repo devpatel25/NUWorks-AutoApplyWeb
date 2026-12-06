@@ -1,6 +1,7 @@
 // FR-AGT-3 / FR-ONB-3 agent contract, /api/agent/v1. Plan Task 3 table and docs/api-contract.md.
 // snake_case everywhere so the Python agent shares the names. Breaking changes go to /v2.
 import { z } from "zod";
+import { TRANSITIONS } from "./status";
 
 const datetime = z.iso.datetime({ offset: true });
 const id = z.uuid();
@@ -68,10 +69,18 @@ export const DocumentRegisterRequest = z.strictObject({
 });
 // A union, not .refine(): refinements are dropped by z.toJSONSchema, and the
 // Python agent must enforce "failure_reason required when failed" too.
+type AgentRow = Extract<(typeof TRANSITIONS)[number], { actor: "agent" }>;
+// Statuses the agent may report, read from the FR-APR-5 table so the two cannot drift.
+const AgentTarget = z.enum([
+  ...new Set(
+    TRANSITIONS.filter((t): t is AgentRow => t.actor === "agent").map(
+      (t) => t.to,
+    ),
+  ),
+]);
+
 export const StatusUpdateRequest = z.discriminatedUnion("status", [
-  z.strictObject({
-    status: z.enum(["pending_approval", "submitting", "submitted"]),
-  }),
+  z.strictObject({ status: AgentTarget.exclude(["failed"]) }),
   z.strictObject({
     status: z.literal("failed"),
     failure_reason: z.string().min(1),
