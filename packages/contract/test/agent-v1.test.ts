@@ -51,3 +51,28 @@ describe("AC-2 request schemas are strict and never accept user_id", () => {
       }).success,
     ).toBe(false));
 });
+
+describe("AC-3 JobsUploadRequest field rules", () => {
+  const withJob = (patch: Record<string, unknown>) =>
+    contract.JobsUploadRequest.safeParse({
+      jobs: [{ ...validJob, ...patch }],
+      silent: false,
+    }).success;
+
+  test("FR-AGT-3 rejects a non-hex job id", () =>
+    expect(withJob({ nuworks_job_id: "xyz" })).toBe(false));
+  test("FR-AGT-3 rejects a 31-char hex job id", () =>
+    expect(withJob({ nuworks_job_id: "a".repeat(31) })).toBe(false));
+  test("FR-AGT-3 rejects score 101", () =>
+    expect(withJob({ score: 101 })).toBe(false));
+  test("FR-AGT-3 rejects score -1", () =>
+    expect(withJob({ score: -1 })).toBe(false));
+  test("FR-AGT-3 rejects a fractional score", () =>
+    expect(withJob({ score: 2.5 })).toBe(false));
+  test("FR-AGT-3 rejects an unknown required doc type", () =>
+    expect(withJob({ required_docs: ["cv"] })).toBe(false));
+  test("FR-AGT-3 accepts score bounds 0 and 100", () => {
+    expect(withJob({ score: 0 })).toBe(true);
+    expect(withJob({ score: 100 })).toBe(true);
+  });
+});
