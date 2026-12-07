@@ -62,7 +62,12 @@ test("FR-AGT-3 exported date-time pattern rejects a bare date", () => {
   expect(re.test("2026-12-06")).toBe(false);
 });
 
-test("FR-AGT-3 exported job url pattern requires https", () =>
-  expect(JSON.stringify(generated.JobsUploadRequest)).toContain(
-    '"format":"uri","pattern":"^https://',
-  ));
+test("FR-AGT-3 exported job url pattern pins https and the NUworks host", () => {
+  const json = JSON.stringify(generated.JobsUploadRequest);
+  const pattern = /"url":\{[^}]*?"pattern":"((?:[^"\\]|\\.)*)"/.exec(json)?.[1];
+  expect(pattern).toBeDefined();
+  const re = new RegExp(JSON.parse(`"${pattern}"`) as string);
+  expect(re.test("https://northeastern-csm.symplicity.com/jobs")).toBe(true);
+  expect(re.test("https://x@evil.example/")).toBe(false);
+  expect(re.test("http://northeastern-csm.symplicity.com/jobs")).toBe(false);
+});

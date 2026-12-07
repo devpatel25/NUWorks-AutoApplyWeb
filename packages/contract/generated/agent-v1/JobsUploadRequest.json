@@ -14,15 +14,18 @@
           },
           "title": {
             "type": "string",
-            "maxLength": 500
+            "maxLength": 500,
+            "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
           },
           "employer": {
             "type": "string",
-            "maxLength": 500
+            "maxLength": 500,
+            "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
           },
           "location": {
             "type": "string",
-            "maxLength": 500
+            "maxLength": 500,
+            "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
           },
           "deadline": {
             "anyOf": [
@@ -43,12 +46,14 @@
           },
           "description": {
             "type": "string",
-            "maxLength": 50000
+            "maxLength": 50000,
+            "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
           },
           "url": {
             "type": "string",
-            "format": "uri",
-            "pattern": "^https://\\S+$"
+            "maxLength": 2048,
+            "pattern": "^https:\\/\\/northeastern-csm\\.symplicity\\.com(\\/([-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2})*)?(\\?([-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}|\\?)*)?(#([-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}|\\?)*)?$",
+            "format": "uri"
           },
           "score": {
             "type": "integer",

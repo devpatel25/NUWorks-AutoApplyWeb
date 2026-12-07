@@ -34,17 +34,29 @@ const Project = z.strictObject({
   last_commit_at: datetime,
 });
 
+// Job text is plain text: the agent strips HTML before upload (A03). A bare
+// "<" is fine; "<" followed by a letter, "/" or "!" starts a tag.
+const plain = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .regex(/^(?![\s\S]*<[A-Za-z/!])/, "HTML tags are not allowed");
+// Job data is untrusted and the feed renders the url as a link (A03, A10):
+// https on the NUworks host, no userinfo or port, RFC 3986 characters only.
+const urlChar = "[-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}";
+const JOB_URL = new RegExp(
+  `^https://northeastern-csm\\.symplicity\\.com(/(${urlChar})*)?(\\?(${urlChar}|\\?)*)?(#(${urlChar}|\\?)*)?$`,
+);
+
 const Job = z.strictObject({
   nuworks_job_id: nuworksJobId,
-  title: short,
-  employer: short,
-  location: short,
+  title: plain(500),
+  employer: plain(500),
+  location: plain(500),
   deadline: datetime.nullish(),
   postdate: datetime,
-  description: z.string().max(50000),
-  // Job data is untrusted and the feed renders this as a link: https only (A03).
-  // .meta pattern: `format: uri` alone is not enforced by Python jsonschema.
-  url: z.url({ protocol: /^https$/ }).meta({ pattern: "^https://\\S+$" }),
+  description: plain(50000),
+  url: z.string().max(2048).regex(JOB_URL).meta({ format: "uri" }),
   score: z.int().min(0).max(100),
   matched_terms: tags,
   required_docs: z.array(DocType).max(4),
