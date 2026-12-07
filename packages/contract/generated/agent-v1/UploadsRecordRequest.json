@@ -10,7 +10,8 @@
         "properties": {
           "nuworks_document_id": {
             "type": "string",
-            "maxLength": 100
+            "maxLength": 100,
+            "pattern": "^[^\\u0000]*$"
           },
           "application_id": {
             "anyOf": [
@@ -40,7 +41,8 @@
       "type": "array",
       "items": {
         "type": "string",
-        "maxLength": 100
+        "maxLength": 100,
+        "pattern": "^[^\\u0000]*$"
       }
     }
   },

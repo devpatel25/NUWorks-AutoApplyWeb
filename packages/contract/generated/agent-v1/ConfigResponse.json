@@ -117,27 +117,38 @@
         "properties": {
           "repo_full_name": {
             "type": "string",
-            "maxLength": 500
+            "maxLength": 500,
+            "pattern": "^[^\\u0000]*$"
           },
           "title": {
             "type": "string",
             "maxLength": 500,
-            "pattern": "[^\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]"
+            "allOf": [
+              {
+                "pattern": "^[^\\u0000]*$"
+              },
+              {
+                "pattern": "[^\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]"
+              }
+            ]
           },
           "description": {
             "type": "string",
-            "maxLength": 2000
+            "maxLength": 2000,
+            "pattern": "^[^\\u0000]*$"
           },
           "readme_excerpt": {
             "type": "string",
-            "maxLength": 8000
+            "maxLength": 8000,
+            "pattern": "^[^\\u0000]*$"
           },
           "languages": {
             "maxItems": 100,
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 100
+              "maxLength": 100,
+              "pattern": "^[^\\u0000]*$"
             }
           },
           "topics": {
@@ -145,7 +156,8 @@
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 100
+              "maxLength": 100,
+              "pattern": "^[^\\u0000]*$"
             }
           },
           "first_commit_at": {

@@ -3,7 +3,7 @@
   "type": "object",
   "properties": {
     "jobs": {
-      "maxItems": 200,
+      "maxItems": 10,
       "type": "array",
       "items": {
         "type": "object",
@@ -17,6 +17,9 @@
             "maxLength": 500,
             "allOf": [
               {
+                "pattern": "^[^\\u0000]*$"
+              },
+              {
                 "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
               },
               {
@@ -27,12 +30,26 @@
           "employer": {
             "type": "string",
             "maxLength": 500,
-            "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
+            "allOf": [
+              {
+                "pattern": "^[^\\u0000]*$"
+              },
+              {
+                "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
+              }
+            ]
           },
           "location": {
             "type": "string",
             "maxLength": 500,
-            "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
+            "allOf": [
+              {
+                "pattern": "^[^\\u0000]*$"
+              },
+              {
+                "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
+              }
+            ]
           },
           "deadline": {
             "anyOf": [
@@ -54,7 +71,14 @@
           "description": {
             "type": "string",
             "maxLength": 50000,
-            "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
+            "allOf": [
+              {
+                "pattern": "^[^\\u0000]*$"
+              },
+              {
+                "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
+              }
+            ]
           },
           "url": {
             "type": "string",
@@ -72,7 +96,8 @@
             "type": "array",
             "items": {
               "type": "string",
-              "maxLength": 100
+              "maxLength": 100,
+              "pattern": "^[^\\u0000]*$"
             }
           },
           "required_docs": {
@@ -93,7 +118,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 500
+                "maxLength": 500,
+                "pattern": "^[^\\u0000]*$"
               },
               {
                 "type": "null"

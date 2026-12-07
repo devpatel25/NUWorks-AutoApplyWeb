@@ -20,7 +20,8 @@
       "propertyNames": {
         "type": "string"
       },
-      "additionalProperties": {}
+      "additionalProperties": {},
+      "description": "At most 100000 bytes as UTF-8 JSON. JSON Schema cannot express this; the server checks it."
     },
     "pdf_path": {
       "type": "string",

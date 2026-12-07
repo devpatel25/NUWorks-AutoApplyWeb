@@ -16,7 +16,8 @@
     },
     "version": {
       "type": "string",
-      "maxLength": 50
+      "maxLength": 50,
+      "pattern": "^[^\\u0000]*$"
     },
     "nuworks_session": {
       "type": "string",

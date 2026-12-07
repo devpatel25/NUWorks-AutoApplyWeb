@@ -6,11 +6,30 @@ import { TRANSITIONS } from "./status";
 const datetime = z.iso.datetime({ offset: true });
 const id = z.uuid();
 const jsonObject = z.record(z.string(), z.unknown());
+// Free text never holds NUL: Postgres text and jsonb cannot store it.
+const text = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .regex(/^[^\u0000]*$/, "NUL characters are not allowed");
+// Same rule for every key and value of request JSON. A refinement, so not in
+// the JSON Schema export: the server enforces it.
+const hasNul = (v: unknown): boolean =>
+  typeof v === "string"
+    ? v.includes("\0")
+    : typeof v === "object" &&
+      v !== null &&
+      Object.entries(v).some(([k, x]) => k.includes("\0") || hasNul(x));
+const requestJson = jsonObject.refine(
+  (v) => !hasNul(v),
+  "NUL characters are not allowed",
+);
+const CONTENT_JSON_MAX_BYTES = 100_000;
 // NUworks job ids are 32 lowercase hex chars (Symplicity).
 const nuworksJobId = z.string().regex(/^[0-9a-f]{32}$/);
 // ponytail: size caps protect the 500 MB free-tier DB; raise them if real data needs it.
-const short = z.string().max(500);
-const tags = z.array(z.string().max(100)).max(100);
+const short = text(500);
+const tags = z.array(text(100)).max(100);
 // "Not blank" as one pattern so the JSON Schema export keeps it: any char
 // outside JS's \s set (what String.trim strips), spelled out because
 // Python's \s differs.
@@ -33,8 +52,8 @@ const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const Project = z.strictObject({
   repo_full_name: short,
   title: title(short),
-  description: z.string().max(2000),
-  readme_excerpt: z.string().max(8000),
+  description: text(2000),
+  readme_excerpt: text(8000),
   languages: tags,
   topics: tags,
   first_commit_at: datetime,
@@ -44,10 +63,7 @@ const Project = z.strictObject({
 // Job text is plain text: the agent strips HTML before upload (A03). A bare
 // "<" is fine; "<" followed by a letter, "/" or "!" starts a tag.
 const plain = (max: number) =>
-  z
-    .string()
-    .max(max)
-    .regex(/^(?![\s\S]*<[A-Za-z/!])/, "HTML tags are not allowed");
+  text(max).regex(/^(?![\s\S]*<[A-Za-z/!])/, "HTML tags are not allowed");
 // Job data is untrusted and the feed renders the url as a link (A03, A10):
 // https on the NUworks host, no userinfo or port, RFC 3986 characters only.
 const urlChar = "[-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}";
@@ -80,21 +96,32 @@ export const PairRequest = z.strictObject({
   device_name: short.min(1),
 });
 export const FiltersUploadRequest = z.strictObject({
-  definitions: jsonObject,
+  definitions: requestJson,
   fetched_at: datetime,
 });
 export const ProjectsUploadRequest = z.strictObject({
   projects: z.array(Project).max(100),
 });
 export const JobsUploadRequest = z.strictObject({
-  jobs: z.array(Job).max(200),
+  // 10 worst-case jobs serialize to about 3.8 MB, under Vercel's 4.5 MB body limit.
+  jobs: z.array(Job).max(10),
   silent: z.boolean(),
 });
 export const DocumentRegisterRequest = z
   .strictObject({
     application_id: id,
     doc_type: GeneratedDocType,
-    content_json: jsonObject,
+    // Size is a refinement, so not in the JSON Schema export: the server enforces it.
+    content_json: requestJson
+      .refine(
+        (v) =>
+          new TextEncoder().encode(JSON.stringify(v)).length <=
+          CONTENT_JSON_MAX_BYTES,
+        "content_json is at most 100 KB",
+      )
+      .meta({
+        description: `At most ${CONTENT_JSON_MAX_BYTES} bytes as UTF-8 JSON. JSON Schema cannot express this; the server checks it.`,
+      }),
     // {user_id}/{application_id}/{doc_type}.pdf in the private resumes bucket.
     // The route must still check the prefix equals the token's user_id (A01).
     pdf_path: z
@@ -135,24 +162,24 @@ export const StatusUpdateRequest = z.discriminatedUnion("status", [
   }),
   z.strictObject({
     status: z.literal("failed"),
-    failure_reason: z.string().min(1).max(1000),
+    failure_reason: text(1000).min(1),
   }),
 ]);
 export const UploadsRecordRequest = z.strictObject({
   uploads: z
     .array(
       z.strictObject({
-        nuworks_document_id: z.string().max(100),
+        nuworks_document_id: text(100),
         application_id: id.nullish(),
         is_transcript: z.boolean(),
       }),
     )
     .max(100),
-  deleted_ids: z.array(z.string().max(100)).max(100),
+  deleted_ids: z.array(text(100)).max(100),
 });
 export const HeartbeatRequest = z.strictObject({
   last_scrape_at: datetime.nullable(),
-  version: z.string().max(50),
+  version: text(50),
   nuworks_session: NuworksSessionState,
 });
 
