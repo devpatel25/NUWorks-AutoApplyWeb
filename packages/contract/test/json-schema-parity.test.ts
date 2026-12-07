@@ -137,8 +137,8 @@ const edgeCases: (readonly [Name, string, unknown, boolean])[] = [
   ["JobsUploadRequest", "fractional score", job({ score: 2.5 }), false],
   [
     "JobsUploadRequest",
-    "11 jobs",
-    { jobs: Array(11).fill(validJob), silent: false },
+    "6 jobs",
+    { jobs: Array(6).fill(validJob), silent: false },
     false,
   ],
   ["JobsUploadRequest", "extra top-level key", { ...job({}), extra: 1 }, false],

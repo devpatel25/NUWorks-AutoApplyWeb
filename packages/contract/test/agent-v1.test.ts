@@ -280,17 +280,25 @@ describe("review: request sizes are bounded (500 MB free-tier DB)", () => {
   const ok = (name: keyof typeof requestFixtures, body: unknown) =>
     contract[name].safeParse(body).success;
 
-  test("FR-AGT-3 JobsUploadRequest takes at most 10 jobs per batch", () => {
+  test("FR-AGT-3 JobsUploadRequest takes at most 5 jobs per batch", () => {
     expect(
-      ok("JobsUploadRequest", { jobs: Array(10).fill(validJob), silent: true }),
+      ok("JobsUploadRequest", { jobs: Array(5).fill(validJob), silent: true }),
     ).toBe(true);
     expect(
-      ok("JobsUploadRequest", { jobs: Array(11).fill(validJob), silent: true }),
+      ok("JobsUploadRequest", { jobs: Array(6).fill(validJob), silent: true }),
     ).toBe(false);
   });
   test("FR-AGT-3 a worst-case max batch stays under Vercel's 4.5 MB body limit", () => {
-    // \u0001 serializes to 6 bytes, the most JSON.stringify spends on one character.
-    const c = (n: number) => "\u0001".repeat(n);
+    // The agent is Python: json.dumps (ensure_ascii=True, also what requests
+    // sends) writes every non-ASCII UTF-16 unit as a 6-byte \uXXXX escape, so
+    // one emoji (a surrogate pair, one code point) costs 12 bytes, the most
+    // any character can.
+    const pythonJson = (v: unknown) =>
+      JSON.stringify(v).replace(
+        /[\u0080-\uffff]/g,
+        (u) => `\\u${u.charCodeAt(0).toString(16).padStart(4, "0")}`,
+      );
+    const c = (n: number) => "\u{1F600}".repeat(n);
     const host = "https://northeastern-csm.symplicity.com/";
     const job = {
       ...validJob,
@@ -302,11 +310,9 @@ describe("review: request sizes are bounded (500 MB free-tier DB)", () => {
       matched_terms: Array(100).fill(c(100)),
       manual_reason: c(500),
     };
-    const batch = { jobs: Array(10).fill(job), silent: false };
+    const batch = { jobs: Array(5).fill(job), silent: false };
     expect(ok("JobsUploadRequest", batch)).toBe(true);
-    expect(new TextEncoder().encode(JSON.stringify(batch)).length).toBeLessThan(
-      4_500_000,
-    );
+    expect(pythonJson(batch).length).toBeLessThan(4_500_000);
   });
   test("FR-AGT-3 content_json is at most 100 KB serialized", () => {
     const withContent = (content_json: unknown) =>
