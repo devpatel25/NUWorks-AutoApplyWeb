@@ -25,11 +25,28 @@ export const OUT_DIR = fileURLToPath(
   new URL("../generated/agent-v1", import.meta.url),
 );
 
+// Python's re (jsonschema, Pydantic) reads \d as any Unicode digit and lets a
+// final $ match before a trailing "\n". Both rewrites mean the same in JS, so
+// Zod (JS) and the exported patterns still agree (test/json-schema-parity).
+const portable = (node: unknown): unknown =>
+  Array.isArray(node)
+    ? node.map(portable)
+    : node !== null && typeof node === "object"
+      ? Object.fromEntries(
+          Object.entries(node).map(([k, v]) => [
+            k,
+            k === "pattern" && typeof v === "string"
+              ? v.replaceAll("\\d", "[0-9]").replace(/\$$/, "$(?!\\n)")
+              : portable(v),
+          ]),
+        )
+      : node;
+
 export function generateJsonSchemas(): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(SCHEMAS).map(([name, schema]) => [
       name,
-      z.toJSONSchema(schema, { target: "draft-2020-12" }),
+      portable(z.toJSONSchema(schema, { target: "draft-2020-12" })),
     ]),
   );
 }
