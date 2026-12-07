@@ -16,6 +16,10 @@ test("the manifest opens the app full-screen at the root", () => {
   expect(m.display).toBe("standalone");
 });
 
+test("the installed app can rotate, so the review screen works in landscape", () => {
+  expect(m.orientation).toBeUndefined();
+});
+
 test("theme and background colours are hex colours", () => {
   expect(m.theme_color).toMatch(/^#[0-9a-f]{6}$/i);
   expect(m.background_color).toMatch(/^#[0-9a-f]{6}$/i);

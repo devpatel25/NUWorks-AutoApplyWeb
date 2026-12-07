@@ -59,6 +59,10 @@ describe.each([false, true])("dev=%s", (dev) => {
     expect(hsts).toContain("includeSubDomains");
   });
 
+  test("HSTS does not ask for the browser preload list before a domain is chosen", () => {
+    expect(header(dev, "Strict-Transport-Security")).not.toContain("preload");
+  });
+
   test("legacy framing, sniffing, referrer and device-permission headers are set", () => {
     expect(header(dev, "X-Frame-Options")).toBe("DENY");
     expect(header(dev, "X-Content-Type-Options")).toBe("nosniff");
