@@ -2,7 +2,7 @@
 
 Dec 4, 2026 · Dev Patel (brainstormed with Claude)
 
-Scope: everything after the student taps **Tailor resume** on a job card, until the application is `submitted` or `failed`. Picks up where [2026-12-04-setup-and-job-feed-design.md](2026-12-04-setup-and-job-feed-design.md) stops. Relies on [PRD](../../PRD.md) and [nuworks-research.md](../../nuworks-research.md). Where this conflicts with the PRD, this design wins and the PRD needs updating (section 8).
+Scope: everything after the student taps **Tailor resume** on a job card, until the application is `submitted` or `failed`. Picks up where [2026-12-04-setup-and-job-feed-design.md](2026-12-04-setup-and-job-feed-design.md) stops. Relies on [PRD](../../PRD.md) and on Dev's NUworks research notes (kept locally, not committed). Where this conflicts with the PRD, this design wins and the PRD needs updating (section 8).
 
 ## 1. Intent
 
@@ -109,18 +109,20 @@ Transcript      your file ✓
 - **Redo with note:** one line of guidance; the agent regenerates only that document from the latest version plus the note, then pushes again.
 - **Edit text:** edits the structured content (resume sections and bullets, cover letter paragraphs, sample sections), not the PDF. Save sends it to the agent to re-render.
 - **Student edits are not blocked by the no-fabrication check.** They are the student's own words. The app warns instead: "Not in your profile: 'led a team of 10'. Keep it?" Generated text is still strictly checked.
-- Only the latest version of each document is kept: a regenerated or re-rendered PDF overwrites the same Storage path, so storage stays bounded. Previews are short-lived signed URLs from Supabase Storage.
+- Only the latest version of each document is kept: a regenerated or re-rendered PDF overwrites the same Storage path, `{user_id}/{application_id}/{doc_type}.pdf`, so storage stays bounded. Previews are short-lived signed URLs from Supabase Storage.
 - **Concurrency** (*Claude's call*): Redo and Edit are per document. While a document is regenerating, its own Redo/Edit buttons are disabled; other documents can still be redone or edited, and the agent works through requests one at a time.
 - **Approve all** is disabled while any document is regenerating or re-rendering, and approves exactly the versions on screen. One Approve covers all documents (FR-APR-3).
+- The server enforces this too: Postgres refuses Approve while any document has `pending_request` other than `none`, and at Approve stores each document's version in `applications.approved_versions`.
 - If the laptop is asleep, the screen shows "Waiting for your laptop".
 
 ### 5.6 Submit
 
 On Approve, the agent:
-1. Re-fetches the job detail: confirm `applied` is false, deadline not passed, still qualified, `resume_mode` includes `online`.
-2. Checks the document cap (5.7) and frees slots if needed.
-3. Uploads each generated PDF, records each new NUworks document id locally, and checks each upload is usable (not "Pending Approval"). If one is pending, `failed` with that reason.
-4. Fills the Apply form with the uploaded documents and the transcript, submits, and reports `submitted`.
+1. Checks that the current documents match `approved_versions` (same version per document, none pending). If not, `failed` with "documents changed after approval"; nothing is submitted.
+2. Re-fetches the job detail: confirm `applied` is false, deadline not passed, still qualified, `resume_mode` includes `online`.
+3. Checks the document cap (5.7) and frees slots if needed.
+4. Uploads each generated PDF, records each new NUworks document id locally, and checks each upload is usable (not "Pending Approval"). If one is pending, `failed` with that reason.
+5. Fills the Apply form with the uploaded documents and the transcript, submits, and reports `submitted`.
 
 ### 5.7 Document cap
 
@@ -141,16 +143,19 @@ On Approve, the agent:
 
 ```
 new_match ──Tailor──▶ tailoring ──▶ pending_approval ──Approve──▶ approved ──▶ submitting ──▶ submitted
-   │                     ▲                │                          ▲              │
-   │                     └─Redo / Edit────┘                          └──Retry───────┴──▶ failed
-   └──Skip──▶ skipped ◀──Skip─────────────┘
-   deadline passes before approval ──▶ expired
+   │  ▲                  ▲                │                          ▲              │
+   │  │                  └─Redo / Edit────┤                          └──Retry───────┴──▶ failed
+   │  └─Restore (before deadline)─┐       │
+   └──Skip──────────────────▶ skipped ◀──Skip
+   tailoring ──▶ failed (generation error) ──Retry──▶ tailoring
+   deadline passes before approval (new_match, tailoring, pending_approval, failed) ──▶ expired
 ```
 
 - `tailoring` covers first generation, every Redo and every re-render after an Edit.
-- Retry is the only way back from `failed` (`failed → approved`).
+- Retry is the only way back from `failed`: a failed generation (`approved_at` null) returns to `tailoring`, a failed submit returns to `approved`. Same rule as the foundation plan's transition table.
+- Restore (`skipped → new_match`) is allowed only before the deadline. The daily cron expires `failed` items whose deadline has passed.
 - "Open on NUworks" jobs stay `new_match` with a badge and no Tailor action.
-- Web app may do: Tailor, Skip, Redo, Edit, Approve, Retry. Agent may do: `tailoring → pending_approval`, `approved → submitting → submitted | failed`. Enforced in Postgres, not only in app code.
+- Web app may do: Tailor, Skip, Restore, Redo, Edit, Approve, Retry. Agent may do: `tailoring → pending_approval | failed`, `approved → submitting → submitted | failed`. Enforced in Postgres, not only in app code.
 - **Actor split** (*Claude's call*): the student's session writes through RLS, and an update policy only allows the web-app transitions. The agent never writes to the database directly. Its transitions go through `/api/agent/v1` routes, which call a `security definer` Postgres function that only allows the agent transitions. Both checks live in Postgres.
 - **How the agent hears about work** (*Claude's call*): it subscribes via Realtime to its student's `applications` rows entering `tailoring` or `approved` (not only `approved`, as in the PRD). Redo notes and edited content ride on the `tailored_documents` row that the request marks as pending. Polling `/api/agent/v1` falls back for both.
 - Double-submit guards: unique (`user_id`, `job_id`), plus NUworks' `applied` flag checked before submit.
@@ -181,4 +186,4 @@ new_match ──Tailor──▶ tailoring ──▶ pending_approval ──Appro
 ## 10. Open
 
 - Verify once that deleting an uploaded document leaves a submitted application intact (section 3).
-- The real `POST /api/v3/jobresumes` body and the Apply form for multi-document postings are still unobserved (research section 7).
+- The real `POST /api/v3/jobresumes` body and the Apply form for multi-document postings are still unobserved (open in the local research notes).

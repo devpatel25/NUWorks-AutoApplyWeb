@@ -2,7 +2,7 @@
 
 Dec 4, 2026 · Dev Patel (brainstormed with Claude)
 
-Scope: what a student sees from the first time they open the product until they tap **Tailor resume** or **Skip** on a job. Everything after Tailor (resume review, the NUworks document cap, submit, failures) is a separate design, still to be brainstormed. See [PRD](../../PRD.md) for the whole product and [nuworks-research.md](../../nuworks-research.md) for the NUworks facts this relies on.
+Scope: what a student sees from the first time they open the product until they tap **Tailor resume** or **Skip** on a job. Everything after Tailor (resume review, the NUworks document cap, submit, failures) is a separate design, still to be brainstormed. See [PRD](../../PRD.md) for the whole product. The NUworks facts this relies on come from Dev's Playwright MCP research notes, which are kept locally and not committed (they describe a real account).
 
 ## 1. Intent
 
@@ -62,7 +62,7 @@ Each was a choice put to Dev; the pick is his.
 | NUworks SSO + Duo | Agent's visible Chrome on the laptop | Let the agent act on NUworks | NUworks session expires |
 
 **Email code login details.**
-- The sign-in screen refuses any address not ending in `@northeastern.edu` before sending a code; the database check on `profiles.email` stays as the second guard (FR-ONB-1).
+- The sign-in screen refuses any address not ending in `@northeastern.edu` before sending a code. Server-side, a Supabase "before user created" auth hook refuses to create any other account, so calling Auth directly with the anon key doesn't get around the UI. `profiles.email` is copied from `auth.users.email` by a trigger (never written by the client) and keeps its domain check as a last guard (FR-ONB-1).
 - Supabase Auth email OTP (`signInWithOtp` + `verifyOtp`), with the email template showing the code (`{{ .Token }}`), not a link.
 - **Custom SMTP is required.** Supabase's built-in sender only mails the project's own team members, at 2 emails an hour. *Claude's call:* a free SMTP sender (for example a dedicated project Gmail account with an app password), credentials only in the Supabase dashboard, never in git. Must stay $0.
 - Supabase defaults apply: 60 seconds between code requests per user, codes expire.
@@ -95,7 +95,7 @@ Setup progress persists between sessions (FR-ONB-2). Reopening the app after set
 - Options mirror NUworks' own filter definitions as fetched by the agent. Stored as a per-student snapshot; refreshed by the agent when it changes.
 - Plus our extras (Dev's call), which NUworks lacks or which only we need: **posted within N days** (default **30**, editable 7 / 14 / 30 / 60; *Claude's call* that it is editable), excluded keywords, excluded companies, check interval (FR-AGT-8), quiet hours (FR-APR-1). These replace the PRD's `search_configs` fields that NUworks' own filters don't cover.
 - Saved once, editable later in Settings. *Claude's call* that it is editable rather than locked.
-- NUworks' typed-search query parameters are not yet captured (research section 7). Until they are, the agent lists postings broadly and applies the saved filters locally. Builder's choice to switch to server-side search once captured.
+- NUworks' typed-search query parameters are not yet captured (open in the local research notes). Until they are, the agent lists postings broadly and applies the saved filters locally. Builder's choice to switch to server-side search once captured.
 
 ### 5.4 Scraping
 
@@ -114,6 +114,7 @@ Setup progress persists between sessions (FR-ONB-2). Reopening the app after set
 - Output per job: a score from 0 to 100 and the list of matched terms. The card shows both.
 - Used only to sort the feed, highest first. Never hides a job, never triggers any action.
 - Computed by the agent (it holds the job text and the profile) and uploaded with the job. A pure, unit-tested function.
+- **Job text is plain text** (Dev's call): the agent strips HTML from the scraped title, employer and description before upload, and the web app renders them as text, never as HTML. The job `url` must be https on host `northeastern-csm.symplicity.com`; the contract rejects anything else (see [api-contract.md](../../api-contract.md)).
 - The exact formula, normalization and synonym handling are left to the builder, within those rules.
 
 ### 5.6 Notifications
@@ -134,7 +135,7 @@ Deadline Dec 20
 ```
 
 - **Tailor resume:** hands the job to the agent to tailor. What follows (review the PDF, Approve, submit) is the next design.
-- **Skip:** the job moves to a **Skipped** tab and can be restored until its deadline. A skipped job never returns as a new card on later scrapes. *Claude's call.*
+- **Skip:** the job moves to a **Skipped** tab and can be restored (`skipped → new_match`, a web transition) until its deadline. After the deadline, Postgres refuses the restore. A skipped job never returns as a new card on later scrapes. *Claude's call.*
 
 ### 5.8 Status changes this needs (**approved by Dev**, final version in the post-Tailor design)
 
