@@ -92,7 +92,7 @@
                 "version",
                 "pending_request"
               ],
-              "additionalProperties": false
+              "additionalProperties": {}
             }
           }
         },
@@ -104,12 +104,12 @@
           "updated_at",
           "documents"
         ],
-        "additionalProperties": false
+        "additionalProperties": {}
       }
     }
   },
   "required": [
     "applications"
   ],
-  "additionalProperties": false
+  "additionalProperties": {}
 }

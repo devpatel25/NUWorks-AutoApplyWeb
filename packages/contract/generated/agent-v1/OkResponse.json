@@ -10,5 +10,5 @@
   "required": [
     "ok"
   ],
-  "additionalProperties": false
+  "additionalProperties": {}
 }

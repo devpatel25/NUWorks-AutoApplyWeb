@@ -142,16 +142,17 @@ export const HeartbeatRequest = z.strictObject({
 });
 
 // --- responses (app -> agent) ---
-export const PairResponse = z.strictObject({
+// Loose, not strict: an older agent must still parse a newer server reply (D3).
+export const PairResponse = z.looseObject({
   device_id: id,
   token: z.string(),
 });
-export const SessionResponse = z.strictObject({
+export const SessionResponse = z.looseObject({
   access_token: z.string(),
   expires_at: datetime,
 });
-export const ConfigResponse = z.strictObject({
-  search_config: z.strictObject({
+export const ConfigResponse = z.looseObject({
+  search_config: z.looseObject({
     nuworks_filters: jsonObject,
     filter_version: z.int().min(0),
     posted_within_days: z.union([
@@ -165,7 +166,7 @@ export const ConfigResponse = z.strictObject({
     coop_cycle: z.string().nullable(),
     check_interval_min: z.int().min(1),
     quiet_hours: z
-      .object({
+      .looseObject({
         start: z.string().regex(/^\d{2}:\d{2}$/),
         end: z.string().regex(/^\d{2}:\d{2}$/),
       })
@@ -174,23 +175,23 @@ export const ConfigResponse = z.strictObject({
   // ponytail: open object until FR-TLR-1 defines the profile editor schema.
   profile: jsonObject,
   profile_version: z.int().min(0),
-  projects: z.array(Project),
+  projects: z.array(z.looseObject(Project.shape)),
   transcript_added: z.boolean(),
 });
-export const JobsUploadResponse = z.strictObject({
+export const JobsUploadResponse = z.looseObject({
   created: z.array(id),
   duplicates: z.array(z.string()),
 });
-export const WorkResponse = z.strictObject({
+export const WorkResponse = z.looseObject({
   applications: z.array(
-    z.strictObject({
+    z.looseObject({
       id,
       job_id: id,
       nuworks_job_id: nuworksJobId,
       status: z.enum(["tailoring", "approved"]),
       updated_at: datetime,
       documents: z.array(
-        z.strictObject({
+        z.looseObject({
           id,
           doc_type: DocType,
           version: z.int().min(1),
@@ -202,8 +203,8 @@ export const WorkResponse = z.strictObject({
     }),
   ),
 });
-export const DocumentRegisterResponse = z.strictObject({ document_id: id });
-export const OkResponse = z.strictObject({ ok: z.literal(true) });
+export const DocumentRegisterResponse = z.looseObject({ document_id: id });
+export const OkResponse = z.looseObject({ ok: z.literal(true) });
 
 /** Every exported schema by name: the JSON Schema export iterates this, not the module. */
 export const SCHEMAS = {

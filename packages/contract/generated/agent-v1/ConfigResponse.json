@@ -78,7 +78,7 @@
                 "start",
                 "end"
               ],
-              "additionalProperties": false
+              "additionalProperties": {}
             },
             {
               "type": "null"
@@ -96,7 +96,7 @@
         "check_interval_min",
         "quiet_hours"
       ],
-      "additionalProperties": false
+      "additionalProperties": {}
     },
     "profile": {
       "type": "object",
@@ -168,7 +168,7 @@
           "first_commit_at",
           "last_commit_at"
         ],
-        "additionalProperties": false
+        "additionalProperties": {}
       }
     },
     "transcript_added": {
@@ -182,5 +182,5 @@
     "projects",
     "transcript_added"
   ],
-  "additionalProperties": false
+  "additionalProperties": {}
 }

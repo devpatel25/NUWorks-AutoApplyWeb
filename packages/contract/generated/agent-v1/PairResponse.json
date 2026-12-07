@@ -15,5 +15,5 @@
     "device_id",
     "token"
   ],
-  "additionalProperties": false
+  "additionalProperties": {}
 }

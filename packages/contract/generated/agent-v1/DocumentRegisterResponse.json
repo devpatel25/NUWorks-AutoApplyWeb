@@ -11,5 +11,5 @@
   "required": [
     "document_id"
   ],
-  "additionalProperties": false
+  "additionalProperties": {}
 }
