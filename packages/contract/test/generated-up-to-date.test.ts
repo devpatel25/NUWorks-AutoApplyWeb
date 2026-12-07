@@ -102,3 +102,24 @@ test("FR-AGT-3 required_docs export carries uniqueItems", () =>
   expect(JSON.stringify(generated.JobsUploadRequest)).toContain(
     '"uniqueItems":true',
   ));
+
+// Python's re (jsonschema, Pydantic) reads \d as any Unicode digit and lets a
+// final $ match before a trailing "\n"; JS does neither. Exported patterns
+// must mean the same in both.
+const patterns = (node: unknown): string[] => {
+  if (node === null || typeof node !== "object") return [];
+  const obj = node as Record<string, unknown>;
+  return (typeof obj.pattern === "string" ? [obj.pattern] : []).concat(
+    Object.values(obj).flatMap(patterns),
+  );
+};
+
+test.each(Object.keys(generated))(
+  "FR-AGT-3 %s: exported patterns are Python-safe (no \\d, no bare final $)",
+  (name) =>
+    expect(
+      patterns(generated[name]).filter(
+        (p) => p.includes("\\d") || p.endsWith("$"),
+      ),
+    ).toEqual([]),
+);
