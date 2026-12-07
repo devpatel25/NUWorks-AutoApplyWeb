@@ -67,6 +67,21 @@ test("FR-APR-5 table equals the Global Constraints set exactly", () => {
   expect([...actual].sort()).toEqual([...EXPECTED].sort());
 });
 
+// Every allowed row must pass with a context that satisfies its guard, so dropping any row fails here.
+test("FR-APR-5 every TRANSITIONS row is allowed with a valid context", () => {
+  for (const t of TRANSITIONS) {
+    const valid = {
+      ...ctx,
+      deadlinePassed: t.to === "expired",
+      approvedAt:
+        t.from === "failed" && t.to === "approved"
+          ? "2026-12-10T00:00:00Z"
+          : null,
+    };
+    expect(canTransition(t.actor, t.from, t.to, valid), key(t)).toBe(true);
+  }
+});
+
 // --- plan Task 2 Step 1 examples ---
 test("FR-APR-5 web can Tailor a new match", () =>
   expect(canTransition("web", "new_match", "tailoring", ctx)).toBe(true));
