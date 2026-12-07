@@ -11,7 +11,7 @@ export const validJob = {
   deadline: "2027-01-15T23:59:00Z",
   postdate: AT,
   description: "Build test tooling for warehouse robots.",
-  url: "https://nuworks.example.test/jobs/0123456789abcdef0123456789abcdef",
+  url: "https://northeastern-csm.symplicity.com/students/app/jobs/detail/0123456789abcdef0123456789abcdef",
   score: 72,
   matched_terms: ["python", "testing"],
   required_docs: ["resume", "cover_letter"],

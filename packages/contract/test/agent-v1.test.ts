@@ -139,6 +139,56 @@ describe("review: job url must be https (untrusted job data, A03)", () => {
     expect(withUrl("http://nuworks.example.test/jobs/1")).toBe(false));
 });
 
+describe("D2: job url is https on the NUworks host only (A03, A10)", () => {
+  const withUrl = (url: string) =>
+    contract.JobsUploadRequest.safeParse({
+      jobs: [{ ...validJob, url }],
+      silent: false,
+    }).success;
+  const HOST = "https://northeastern-csm.symplicity.com";
+
+  test.each([
+    "https://nuworks.example.test/jobs/1",
+    "https://x@evil.example/",
+    `${HOST}@evil.example/`,
+    `https://user:pw@northeastern-csm.symplicity.com/`,
+    `${HOST}:99999/jobs`,
+    `${HOST}:443/jobs`,
+    `${HOST}.evil.example/`,
+    "http://northeastern-csm.symplicity.com/jobs",
+    `${HOST}/jobs/a b`,
+  ])("FR-AGT-3 rejects %s", (url) => expect(withUrl(url)).toBe(false));
+
+  test.each([
+    HOST,
+    `${HOST}/students/app/jobs/detail/0123456789abcdef0123456789abcdef`,
+    `${HOST}/students/?mode=list&id=1#top`,
+  ])("FR-AGT-3 accepts %s", (url) => expect(withUrl(url)).toBe(true));
+});
+
+describe("D2: job text fields are plain text, no HTML tags (A03)", () => {
+  const withJob = (patch: Record<string, unknown>) =>
+    contract.JobsUploadRequest.safeParse({
+      jobs: [{ ...validJob, ...patch }],
+      silent: false,
+    }).success;
+
+  test.each([
+    ["title", "<b>Co-op</b>"],
+    ["employer", "<img src=x onerror=alert(1)>"],
+    ["location", "Boston</td>"],
+    ["description", "Intro <!-- hidden --> text"],
+    ["description", "Line one<br/>line two"],
+  ])("FR-AGT-3 rejects a tag in %s: %s", (field, value) =>
+    expect(withJob({ [field]: value })).toBe(false),
+  );
+
+  test.each(["Pay < $30/hr", "We <3 robots", "x <= y and y > z"])(
+    "FR-AGT-3 accepts a bare < in the description: %s",
+    (description) => expect(withJob({ description })).toBe(true),
+  );
+});
+
 describe("D1: pdf_path is {user_id}/{application_id}/{doc_type}.pdf (A01)", () => {
   const body = requestFixtures.DocumentRegisterRequest;
   const withPath = (pdf_path: string) =>
