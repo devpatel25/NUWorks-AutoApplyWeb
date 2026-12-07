@@ -19,6 +19,9 @@ export const DocType = z.enum([
   "transcript",
 ]);
 export const NuworksSessionState = z.enum(["ok", "expired"]);
+// The transcript is the student's own NUworks upload, never generated (FR-TLR-9).
+const GeneratedDocType = DocType.exclude(["transcript"]);
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 const Project = z.strictObject({
   repo_full_name: short,
@@ -64,21 +67,31 @@ export const JobsUploadRequest = z.strictObject({
   jobs: z.array(Job).max(200),
   silent: z.boolean(),
 });
-export const DocumentRegisterRequest = z.strictObject({
-  application_id: id,
-  // The transcript is the student's own NUworks upload, never registered (FR-TLR-9).
-  doc_type: DocType.exclude(["transcript"]),
-  content_json: jsonObject,
-  // {user_id}/{document_id}.pdf in the private resumes bucket. The route must
-  // still check the prefix equals the token's user_id (A01).
-  pdf_path: z
-    .string()
-    .regex(
-      /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.pdf$/,
-    ),
-  version: z.int().min(1),
-  profile_version: z.int().min(0),
-});
+export const DocumentRegisterRequest = z
+  .strictObject({
+    application_id: id,
+    doc_type: GeneratedDocType,
+    content_json: jsonObject,
+    // {user_id}/{application_id}/{doc_type}.pdf in the private resumes bucket.
+    // The route must still check the prefix equals the token's user_id (A01).
+    pdf_path: z
+      .string()
+      .regex(
+        new RegExp(
+          `^${UUID}/${UUID}/(${GeneratedDocType.options.join("|")})\\.pdf$`,
+        ),
+      ),
+    version: z.int().min(1),
+    profile_version: z.int().min(0),
+  })
+  // Not in the JSON Schema export (refinements are dropped): the server checks it.
+  .refine(
+    (b) => b.pdf_path.endsWith(`/${b.application_id}/${b.doc_type}.pdf`),
+    {
+      path: ["pdf_path"],
+      message: "pdf_path must match application_id and doc_type",
+    },
+  );
 // A union, not .refine(): refinements are dropped by z.toJSONSchema, and the
 // Python agent must enforce "failure_reason required when failed" too.
 type AgentRow = Extract<(typeof TRANSITIONS)[number], { actor: "agent" }>;
