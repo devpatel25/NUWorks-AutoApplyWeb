@@ -1,10 +1,25 @@
 // FR-AGT-3: writes generated/agent-v1/<SchemaName>.json for the Python agent.
 // Run: pnpm --filter @nuworks/contract gen. Never hand-edit the output.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { SCHEMAS } from "../src/agent-v1.ts";
+
+const SRC = new URL("../src/", import.meta.url).href;
+// src/ uses extensionless imports so the web app's bundler can read it; plain
+// node (this script) needs the .ts added. Scoped to imports made from src/.
+registerHooks({
+  resolve: (specifier, context, next) =>
+    next(
+      context.parentURL?.startsWith(SRC) && /^\.\.?\/[^.]+$/.test(specifier)
+        ? `${specifier}.ts`
+        : specifier,
+      context,
+    ),
+});
+// Dynamic so the hook is in place before src/ is resolved.
+const { SCHEMAS } = await import("../src/agent-v1.ts");
 
 export const OUT_DIR = fileURLToPath(
   new URL("../generated/agent-v1", import.meta.url),
