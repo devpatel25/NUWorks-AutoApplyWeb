@@ -3,7 +3,7 @@
   "type": "object",
   "properties": {
     "jobs": {
-      "maxItems": 10,
+      "maxItems": 5,
       "type": "array",
       "items": {
         "type": "object",

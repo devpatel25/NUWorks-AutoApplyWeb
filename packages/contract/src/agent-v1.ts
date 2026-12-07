@@ -103,8 +103,9 @@ export const ProjectsUploadRequest = z.strictObject({
   projects: z.array(Project).max(100),
 });
 export const JobsUploadRequest = z.strictObject({
-  // 10 worst-case jobs serialize to about 3.8 MB, under Vercel's 4.5 MB body limit.
-  jobs: z.array(Job).max(10),
+  // Vercel's body limit is 4.5 MB. Worst case is 12 bytes per code point (an
+  // emoji as Python json.dumps escapes it), so 5 max-size jobs are ~3.7 MB.
+  jobs: z.array(Job).max(5),
   silent: z.boolean(),
 });
 export const DocumentRegisterRequest = z

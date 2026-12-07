@@ -11,7 +11,7 @@ Every route takes `Authorization: Bearer <device token>` (except `/pair`). The s
 | `GET /config` | — | `ConfigResponse` | `search_config` (`quiet_hours` `start`/`end` are `00:00`–`23:59`), `profile`, `profile_version`, `projects[]` (ticked only), `transcript_added` |
 | `POST /filters` | `FiltersUploadRequest` | `OkResponse` | `definitions` (object), `fetched_at` |
 | `POST /projects` | `ProjectsUploadRequest` | `OkResponse` | `projects[]` (≤ 100): `repo_full_name`, `title` (not blank), `description`, `readme_excerpt` (≤ 8000 chars), `languages[]`, `topics[]`, `first_commit_at`, `last_commit_at` |
-| `POST /jobs` | `JobsUploadRequest` | `JobsUploadResponse` | `jobs[]` (≤ 10): `nuworks_job_id` (32 hex), `title` (not blank), `employer`, `location`, `deadline?`, `postdate`, `description` (≤ 50,000 chars), `url`, `score` (0–100 int), `matched_terms[]`, `required_docs[]` (no duplicates), `manual_reason?`; `silent` (bool) → `created[]`, `duplicates[]` |
+| `POST /jobs` | `JobsUploadRequest` | `JobsUploadResponse` | `jobs[]` (≤ 5): `nuworks_job_id` (32 hex), `title` (not blank), `employer`, `location`, `deadline?`, `postdate`, `description` (≤ 50,000 chars), `url`, `score` (0–100 int), `matched_terms[]`, `required_docs[]` (no duplicates), `manual_reason?`; `silent` (bool) → `created[]`, `duplicates[]` |
 | `GET /work?since=` | — | `WorkResponse` | `applications[]` in `tailoring` or `approved`, each with `documents[]` (never `transcript`): `pending_request` (`none` / `redo` / `edit`), `redo_note?`, `content_json?` |
 | `POST /documents` | `DocumentRegisterRequest` | `DocumentRegisterResponse` | `application_id`, `doc_type` (not `transcript`), `content_json` (≤ 100 KB as UTF-8 JSON), `pdf_path` (`{user_id}/{application_id}/{doc_type}.pdf`), `version`, `profile_version` → `document_id` |
 | `POST /applications/{id}/status` | `StatusUpdateRequest` | `OkResponse` | `status` ∈ `pending_approval`, `submitting`, `submitted`, `failed`; `failure_reason` required and non-empty when `failed`, otherwise absent or `null` |
@@ -24,7 +24,7 @@ Every route takes `Authorization: Bearer <device token>` (except `/pair`). The s
 - Job `url` is `https://northeastern-csm.symplicity.com` with an optional path, query and fragment (RFC 3986 characters), ≤ 2048 chars. Other hosts, userinfo and ports are rejected.
 - Free-text strings reject NUL (`\u0000`); Postgres `text` and `jsonb` cannot store it.
 - Lengths count Unicode code points, as Python's `len` and JSON Schema do.
-- Batch size: 10 worst-case jobs (every field at its cap, every character a 6-byte JSON escape) serialize to about 3.8 MB, under Vercel's 4.5 MB request body limit.
+- Batch size: at most 5 jobs. With every field at its cap and every character an emoji, Python's default `json.dumps` (`ensure_ascii=True`, also what `requests` sends) writes 12 bytes per character, so 5 jobs are about 3.7 MB, under Vercel's 4.5 MB request body limit.
 
 **Server-only rules.** JSON Schema cannot express these, so the generated files under `packages/contract/generated/agent-v1/` do not check them. The server rejects them with 400; the Python agent checks them itself before sending:
 
