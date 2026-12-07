@@ -97,3 +97,8 @@ test.each(Object.keys(responseFixtures))(
       '"additionalProperties":false',
     ),
 );
+
+test("FR-AGT-3 required_docs export carries uniqueItems", () =>
+  expect(JSON.stringify(generated.JobsUploadRequest)).toContain(
+    '"uniqueItems":true',
+  ));

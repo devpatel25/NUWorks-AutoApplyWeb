@@ -362,3 +362,77 @@ describe("D3: requests are strict, responses are forward-compatible", () => {
     ).toBe(true);
   });
 });
+
+describe("review: field rules", () => {
+  const config = responseFixtures.ConfigResponse;
+  const withQuietHours = (start: string) =>
+    contract.ConfigResponse.safeParse({
+      ...config,
+      search_config: {
+        ...config.search_config,
+        quiet_hours: { start, end: "07:00" },
+      },
+    }).success;
+
+  test.each(["99:99", "24:00", "12:60", "7:00"])(
+    "FR-AGT-3 quiet_hours rejects %s",
+    (time) => expect(withQuietHours(time)).toBe(false),
+  );
+  test.each(["00:00", "23:59"])("FR-AGT-3 quiet_hours accepts %s", (time) =>
+    expect(withQuietHours(time)).toBe(true),
+  );
+
+  test("FR-AGT-3 WorkResponse rejects a transcript document", () => {
+    const [app] = responseFixtures.WorkResponse.applications;
+    expect(
+      contract.WorkResponse.safeParse({
+        applications: [
+          {
+            ...app,
+            documents: [{ ...app.documents[0], doc_type: "transcript" }],
+          },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  test("FR-AGT-3 StatusUpdateRequest accepts a null reason on a non-failed status", () =>
+    expect(
+      contract.StatusUpdateRequest.safeParse({
+        status: "submitted",
+        failure_reason: null,
+      }).success,
+    ).toBe(true));
+  test("FR-AGT-3 StatusUpdateRequest rejects a null reason when failed", () =>
+    expect(
+      contract.StatusUpdateRequest.safeParse({
+        status: "failed",
+        failure_reason: null,
+      }).success,
+    ).toBe(false));
+
+  test.each(["", "   ", "\t\n", "　"])(
+    "FR-AGT-3 rejects a blank job or project title %j",
+    (title) => {
+      expect(
+        contract.JobsUploadRequest.safeParse({
+          jobs: [{ ...validJob, title }],
+          silent: false,
+        }).success,
+      ).toBe(false);
+      expect(
+        contract.ProjectsUploadRequest.safeParse({
+          projects: [{ ...validProject, title }],
+        }).success,
+      ).toBe(false);
+    },
+  );
+
+  test("FR-AGT-3 required_docs rejects duplicates", () =>
+    expect(
+      contract.JobsUploadRequest.safeParse({
+        jobs: [{ ...validJob, required_docs: ["resume", "resume"] }],
+        silent: false,
+      }).success,
+    ).toBe(false));
+});
