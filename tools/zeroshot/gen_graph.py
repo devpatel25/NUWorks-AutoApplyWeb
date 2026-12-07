@@ -1,14 +1,18 @@
-"""Generates graph.json and runtime.json for the nuworks-issue zeroshot profile.
+"""Generates graph.json (committed) and the runtime config for the nuworks-issue zeroshot graph.
 
 The PR delivery node and its state types are copied from the installed software-change
 template, so they always match the installed zeroshot version.
-Run: python3 tools/zeroshot/gen_graph.py
+Run: python3 tools/zeroshot/gen_graph.py                  # rewrite graph.json
+     python3 tools/zeroshot/gen_graph.py --runtime FILE   # write the runtime config to FILE
+The runtime config holds absolute paths to this checkout's gate scripts, so it is never
+committed; run_issue.sh generates it into a temp file on every run.
 """
 
 import copy
 import json
 import os
 import subprocess
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.join(HERE, "scripts")
@@ -279,9 +283,15 @@ def build():
         "root": group("seq", "run", [], children=[advisor, red_loop, red_result]),
     }
 
+    with open(os.path.join(HERE, "graph.json"), "w") as fh:
+        json.dump(graph, fh, indent=2)
+        fh.write("\n")
+
+
+def runtime():
     py = lambda s: {"kind": "script", "command": ["python3", os.path.join(SCRIPTS, s)]}
     opus = "claude-opus-5-5"
-    runtime = {
+    return {
         "harness": "claude", "provider": "anthropic",
         "nodes": {
             "advisor": {"kind": "agent", "model": opus, "effort": "high"},
@@ -298,11 +308,11 @@ def build():
             "deliver": {"kind": "git_delivery"},
         },
     }
-    for name, doc in (("graph.json", graph), ("runtime.json", runtime)):
-        with open(os.path.join(HERE, name), "w") as fh:
-            json.dump(doc, fh, indent=2)
-            fh.write("\n")
 
 
 if __name__ == "__main__":
-    build()
+    if sys.argv[1:2] == ["--runtime"] and len(sys.argv) == 3:
+        with open(sys.argv[2], "w") as fh:
+            json.dump(runtime(), fh, indent=2)
+    else:
+        build()

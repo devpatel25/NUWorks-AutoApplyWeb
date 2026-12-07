@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run one GitHub issue through the nuworks-issue zeroshot profile.
+# Run one GitHub issue through the nuworks-issue zeroshot graph (graph.json here).
 #
 #   tools/zeroshot/run_issue.sh <issue-number> [--validate-only]
 #
@@ -7,6 +7,8 @@
 # (<type>/<fr-id>-<slug>, from the first FR ID in the issue, else issue-<n>),
 # based on origin/$BASE (default main), and runs zeroshot there. The run ends with
 # a PR into $BASE; it never merges. Your own checkout is not touched.
+# The runtime config (absolute paths to the gate scripts in this checkout) is
+# generated into a temp file outside the repo on every run, never committed.
 set -euo pipefail
 
 n="${1:?usage: run_issue.sh <issue-number> [--validate-only]}"
@@ -37,7 +39,11 @@ task = f"GitHub issue #{n}: {title}\n\n{body}"
 json.dump({"task": task, "issueNumber": n, "issueTitle": title}, open(path, "w"))
 PY
 
+runtime="$(mktemp "${TMPDIR:-/tmp}/nuworks-issue-runtime.XXXXXX")"
+trap 'rm -f "$runtime"' EXIT
+python3 "$repo/tools/zeroshot/gen_graph.py" --runtime "$runtime"
+
 echo "issue #$n -> branch $branch"
 echo "worktree $wt"
-exec zeroshot run --title "#$n $title" --profile local:nuworks-issue \
-  --input "$input" --cwd "$wt" "$@"
+zeroshot run --title "#$n $title" --graph "$repo/tools/zeroshot/graph.json" \
+  --runtime-config "$runtime" --input "$input" --cwd "$wt" "$@"
