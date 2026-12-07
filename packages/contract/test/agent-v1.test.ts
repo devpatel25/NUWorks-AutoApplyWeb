@@ -139,12 +139,36 @@ describe("review: job url must be https (untrusted job data, A03)", () => {
     expect(withUrl("http://nuworks.example.test/jobs/1")).toBe(false));
 });
 
-describe("review: pdf_path stays inside {user_id}/{document_id}.pdf (A01)", () => {
+describe("D1: pdf_path is {user_id}/{application_id}/{doc_type}.pdf (A01)", () => {
+  const body = requestFixtures.DocumentRegisterRequest;
   const withPath = (pdf_path: string) =>
-    contract.DocumentRegisterRequest.safeParse({
-      ...requestFixtures.DocumentRegisterRequest,
-      pdf_path,
-    }).success;
+    contract.DocumentRegisterRequest.safeParse({ ...body, pdf_path }).success;
+  const userId = body.pdf_path.split("/")[0];
+
+  test("FR-AGT-3 rejects the old {user_id}/{document_id}.pdf shape", () =>
+    expect(withPath(`${userId}/${body.application_id}.pdf`)).toBe(false));
+  test("FR-AGT-3 rejects a path for another application", () =>
+    expect(withPath(`${userId}/${userId}/resume.pdf`)).toBe(false));
+  test("FR-AGT-3 rejects a path for another doc type", () =>
+    expect(withPath(`${userId}/${body.application_id}/cover_letter.pdf`)).toBe(
+      false,
+    ));
+  test("FR-AGT-3 rejects a transcript path", () =>
+    expect(
+      contract.DocumentRegisterRequest.safeParse({
+        ...body,
+        doc_type: "transcript",
+        pdf_path: `${userId}/${body.application_id}/transcript.pdf`,
+      }).success,
+    ).toBe(false));
+  test("FR-AGT-3 accepts a matching cover letter path", () =>
+    expect(
+      contract.DocumentRegisterRequest.safeParse({
+        ...body,
+        doc_type: "cover_letter",
+        pdf_path: `${userId}/${body.application_id}/cover_letter.pdf`,
+      }).success,
+    ).toBe(true));
 
   test("FR-AGT-3 rejects a traversal path", () =>
     expect(withPath("../other/doc.pdf")).toBe(false));

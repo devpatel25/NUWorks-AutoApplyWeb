@@ -37,7 +37,7 @@ export const requestFixtures = {
     application_id: ID,
     doc_type: "resume",
     content_json: { sections: [] },
-    pdf_path: `${ID2}/${ID}.pdf`,
+    pdf_path: `${ID2}/${ID}/resume.pdf`,
     version: 1,
     profile_version: 3,
   },
