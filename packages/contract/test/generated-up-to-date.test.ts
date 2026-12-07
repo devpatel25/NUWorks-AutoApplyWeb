@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { generateJsonSchemas, OUT_DIR } from "../scripts/export-json-schema";
+import { requestFixtures, responseFixtures } from "./fixtures";
 
 const generated = generateJsonSchemas();
 
@@ -71,3 +72,28 @@ test("FR-AGT-3 exported job url pattern pins https and the NUworks host", () => 
   expect(re.test("https://x@evil.example/")).toBe(false);
   expect(re.test("http://northeastern-csm.symplicity.com/jobs")).toBe(false);
 });
+
+// D3: requests reject unknown keys, responses ignore them (forward-compatible).
+const objectNodes = (node: unknown): Record<string, unknown>[] => {
+  if (node === null || typeof node !== "object") return [];
+  const obj = node as Record<string, unknown>;
+  return (obj.properties ? [obj] : []).concat(
+    Object.values(obj).flatMap(objectNodes),
+  );
+};
+
+test.each(Object.keys(requestFixtures))(
+  "FR-AGT-3 %s export: every object sets additionalProperties false",
+  (name) => {
+    const nodes = objectNodes(generated[name]);
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const o of nodes) expect(o.additionalProperties).toBe(false);
+  },
+);
+test.each(Object.keys(responseFixtures))(
+  "FR-AGT-3 %s export never sets additionalProperties false",
+  (name) =>
+    expect(JSON.stringify(generated[name])).not.toContain(
+      '"additionalProperties":false',
+    ),
+);

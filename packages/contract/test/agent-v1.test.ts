@@ -327,3 +327,38 @@ describe("review: request sizes are bounded (500 MB free-tier DB)", () => {
       }),
     ).toBe(false));
 });
+
+describe("D3: requests are strict, responses are forward-compatible", () => {
+  const responseNames = Object.keys(
+    responseFixtures,
+  ) as (keyof typeof responseFixtures)[];
+
+  test.each(responseNames)("FR-AGT-3 %s accepts an unknown key", (name) =>
+    expect(
+      contract[name].safeParse({ ...responseFixtures[name], extra: 1 }).success,
+    ).toBe(true),
+  );
+
+  test("FR-AGT-3 nested response objects accept unknown keys", () => {
+    const config = responseFixtures.ConfigResponse;
+    expect(
+      contract.ConfigResponse.safeParse({
+        ...config,
+        search_config: {
+          ...config.search_config,
+          extra: 1,
+          quiet_hours: { ...config.search_config.quiet_hours, tz: "UTC" },
+        },
+        projects: [{ ...validProject, stars: 3 }],
+      }).success,
+    ).toBe(true);
+    const [app] = responseFixtures.WorkResponse.applications;
+    expect(
+      contract.WorkResponse.safeParse({
+        applications: [
+          { ...app, extra: 1, documents: [{ ...app.documents[0], extra: 1 }] },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+});
