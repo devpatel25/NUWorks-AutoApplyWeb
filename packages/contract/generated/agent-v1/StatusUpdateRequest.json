@@ -11,6 +11,9 @@
             "submitting",
             "submitted"
           ]
+        },
+        "failure_reason": {
+          "type": "null"
         }
       },
       "required": [

@@ -48,8 +48,7 @@
                   "enum": [
                     "resume",
                     "cover_letter",
-                    "work_sample",
-                    "transcript"
+                    "work_sample"
                   ]
                 },
                 "version": {

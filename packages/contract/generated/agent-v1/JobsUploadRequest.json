@@ -15,7 +15,14 @@
           "title": {
             "type": "string",
             "maxLength": 500,
-            "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
+            "allOf": [
+              {
+                "pattern": "^(?![\\s\\S]*<[A-Za-z/!])"
+              },
+              {
+                "pattern": "[^\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]"
+              }
+            ]
           },
           "employer": {
             "type": "string",
@@ -79,7 +86,8 @@
                 "work_sample",
                 "transcript"
               ]
-            }
+            },
+            "uniqueItems": true
           },
           "manual_reason": {
             "anyOf": [

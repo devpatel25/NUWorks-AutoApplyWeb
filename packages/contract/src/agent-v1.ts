@@ -11,6 +11,13 @@ const nuworksJobId = z.string().regex(/^[0-9a-f]{32}$/);
 // ponytail: size caps protect the 500 MB free-tier DB; raise them if real data needs it.
 const short = z.string().max(500);
 const tags = z.array(z.string().max(100)).max(100);
+// "Not blank" as one pattern so the JSON Schema export keeps it: any char
+// outside JS's \s set (what String.trim strips), spelled out because
+// Python's \s differs.
+const NOT_BLANK =
+  /[^\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]/;
+const title = (s: z.ZodString) => s.regex(NOT_BLANK, "Must not be blank");
+const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
 export const DocType = z.enum([
   "resume",
@@ -25,7 +32,7 @@ const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 const Project = z.strictObject({
   repo_full_name: short,
-  title: short,
+  title: title(short),
   description: z.string().max(2000),
   readme_excerpt: z.string().max(8000),
   languages: tags,
@@ -50,7 +57,7 @@ const JOB_URL = new RegExp(
 
 const Job = z.strictObject({
   nuworks_job_id: nuworksJobId,
-  title: plain(500),
+  title: title(plain(500)),
   employer: plain(500),
   location: plain(500),
   deadline: datetime.nullish(),
@@ -59,7 +66,11 @@ const Job = z.strictObject({
   url: z.string().max(2048).regex(JOB_URL).meta({ format: "uri" }),
   score: z.int().min(0).max(100),
   matched_terms: tags,
-  required_docs: z.array(DocType).max(4),
+  required_docs: z
+    .array(DocType)
+    .max(4)
+    .refine((d) => new Set(d).size === d.length, "Duplicate document type")
+    .meta({ uniqueItems: true }),
   manual_reason: short.nullish(),
 });
 
@@ -117,7 +128,11 @@ const AgentTarget = z.enum([
 ]);
 
 export const StatusUpdateRequest = z.discriminatedUnion("status", [
-  z.strictObject({ status: AgentTarget.exclude(["failed"]) }),
+  // null as well as absent: Pydantic sends unset optionals as null.
+  z.strictObject({
+    status: AgentTarget.exclude(["failed"]),
+    failure_reason: z.null().optional(),
+  }),
   z.strictObject({
     status: z.literal("failed"),
     failure_reason: z.string().min(1).max(1000),
@@ -167,8 +182,8 @@ export const ConfigResponse = z.looseObject({
     check_interval_min: z.int().min(1),
     quiet_hours: z
       .looseObject({
-        start: z.string().regex(/^\d{2}:\d{2}$/),
-        end: z.string().regex(/^\d{2}:\d{2}$/),
+        start: z.string().regex(TIME),
+        end: z.string().regex(TIME),
       })
       .nullable(),
   }),
@@ -193,7 +208,7 @@ export const WorkResponse = z.looseObject({
       documents: z.array(
         z.looseObject({
           id,
-          doc_type: DocType,
+          doc_type: GeneratedDocType,
           version: z.int().min(1),
           pending_request: z.enum(["none", "redo", "edit"]),
           redo_note: z.string().nullish(),

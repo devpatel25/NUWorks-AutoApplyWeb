@@ -67,11 +67,11 @@
               "properties": {
                 "start": {
                   "type": "string",
-                  "pattern": "^\\d{2}:\\d{2}$"
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
                 },
                 "end": {
                   "type": "string",
-                  "pattern": "^\\d{2}:\\d{2}$"
+                  "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
                 }
               },
               "required": [
@@ -121,7 +121,8 @@
           },
           "title": {
             "type": "string",
-            "maxLength": 500
+            "maxLength": 500,
+            "pattern": "[^\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]"
           },
           "description": {
             "type": "string",
