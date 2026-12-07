@@ -280,19 +280,44 @@ describe("review: request sizes are bounded (500 MB free-tier DB)", () => {
   const ok = (name: keyof typeof requestFixtures, body: unknown) =>
     contract[name].safeParse(body).success;
 
-  test("FR-AGT-3 JobsUploadRequest takes at most 200 jobs per batch", () => {
+  test("FR-AGT-3 JobsUploadRequest takes at most 10 jobs per batch", () => {
     expect(
-      ok("JobsUploadRequest", {
-        jobs: Array(200).fill(validJob),
-        silent: true,
-      }),
+      ok("JobsUploadRequest", { jobs: Array(10).fill(validJob), silent: true }),
     ).toBe(true);
     expect(
-      ok("JobsUploadRequest", {
-        jobs: Array(201).fill(validJob),
-        silent: true,
-      }),
+      ok("JobsUploadRequest", { jobs: Array(11).fill(validJob), silent: true }),
     ).toBe(false);
+  });
+  test("FR-AGT-3 a worst-case max batch stays under Vercel's 4.5 MB body limit", () => {
+    // \u0001 serializes to 6 bytes, the most JSON.stringify spends on one character.
+    const c = (n: number) => "\u0001".repeat(n);
+    const host = "https://northeastern-csm.symplicity.com/";
+    const job = {
+      ...validJob,
+      title: c(500),
+      employer: c(500),
+      location: c(500),
+      description: c(50000),
+      url: host + "a".repeat(2048 - host.length),
+      matched_terms: Array(100).fill(c(100)),
+      manual_reason: c(500),
+    };
+    const batch = { jobs: Array(10).fill(job), silent: false };
+    expect(ok("JobsUploadRequest", batch)).toBe(true);
+    expect(new TextEncoder().encode(JSON.stringify(batch)).length).toBeLessThan(
+      4_500_000,
+    );
+  });
+  test("FR-AGT-3 content_json is at most 100 KB serialized", () => {
+    const withContent = (content_json: unknown) =>
+      ok("DocumentRegisterRequest", {
+        ...requestFixtures.DocumentRegisterRequest,
+        content_json,
+      });
+    expect(withContent({ text: "a".repeat(99_000) })).toBe(true);
+    expect(withContent({ text: "a".repeat(100_001) })).toBe(false);
+    // Bytes, not characters: 40,000 three-byte characters is 120 KB.
+    expect(withContent({ text: "\u20ac".repeat(40_000) })).toBe(false);
   });
   test("FR-AGT-3 job description is at most 50000 chars", () =>
     expect(
@@ -435,4 +460,83 @@ describe("review: field rules", () => {
         silent: false,
       }).success,
     ).toBe(false));
+});
+
+describe("review: free text rejects NUL (Postgres text and jsonb cannot store it)", () => {
+  const NUL = "a\u0000b";
+  const body = requestFixtures;
+  test.each<[string, keyof typeof requestFixtures, unknown]>([
+    [
+      "job title",
+      "JobsUploadRequest",
+      { jobs: [{ ...validJob, title: NUL }], silent: false },
+    ],
+    [
+      "job description",
+      "JobsUploadRequest",
+      { jobs: [{ ...validJob, description: NUL }], silent: false },
+    ],
+    [
+      "job manual_reason",
+      "JobsUploadRequest",
+      { jobs: [{ ...validJob, manual_reason: NUL }], silent: false },
+    ],
+    [
+      "matched term",
+      "JobsUploadRequest",
+      { jobs: [{ ...validJob, matched_terms: [NUL] }], silent: false },
+    ],
+    [
+      "project readme",
+      "ProjectsUploadRequest",
+      { projects: [{ ...validProject, readme_excerpt: NUL }] },
+    ],
+    [
+      "project repo name",
+      "ProjectsUploadRequest",
+      { projects: [{ ...validProject, repo_full_name: NUL }] },
+    ],
+    [
+      "project language",
+      "ProjectsUploadRequest",
+      { projects: [{ ...validProject, languages: [NUL] }] },
+    ],
+    ["device name", "PairRequest", { ...body.PairRequest, device_name: NUL }],
+    [
+      "failure_reason",
+      "StatusUpdateRequest",
+      { status: "failed", failure_reason: NUL },
+    ],
+    [
+      "agent version",
+      "HeartbeatRequest",
+      { ...body.HeartbeatRequest, version: NUL },
+    ],
+    [
+      "NUworks document id",
+      "UploadsRecordRequest",
+      {
+        uploads: [{ nuworks_document_id: NUL, is_transcript: false }],
+        deleted_ids: [],
+      },
+    ],
+    ["deleted id", "UploadsRecordRequest", { uploads: [], deleted_ids: [NUL] }],
+    [
+      "content_json value",
+      "DocumentRegisterRequest",
+      { ...body.DocumentRegisterRequest, content_json: { a: [{ b: NUL }] } },
+    ],
+    [
+      "content_json key",
+      "DocumentRegisterRequest",
+      { ...body.DocumentRegisterRequest, content_json: { [NUL]: 1 } },
+    ],
+    [
+      "filter definitions",
+      "FiltersUploadRequest",
+      { ...body.FiltersUploadRequest, definitions: { majors: [NUL] } },
+    ],
+  ])("FR-AGT-3 rejects NUL in %s", (_, name, input) =>
+    expect(contract[name].safeParse(input).success).toBe(false),
+  );
 });
