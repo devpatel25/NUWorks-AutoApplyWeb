@@ -546,3 +546,39 @@ describe("review: free text rejects NUL (Postgres text and jsonb cannot store it
     expect(contract[name].safeParse(input).success).toBe(false),
   );
 });
+
+describe("review nits: blank device name and deep nesting", () => {
+  test("FR-ONB-3 PairRequest rejects a whitespace-only device_name", () =>
+    expect(
+      contract.PairRequest.safeParse({
+        ...requestFixtures.PairRequest,
+        device_name: "   ",
+      }).success,
+    ).toBe(false));
+
+  const nest = (depth: number): Record<string, unknown> => {
+    let v: unknown = "x";
+    for (let i = 0; i < depth; i++) v = [v];
+    return { a: v };
+  };
+
+  test.each([
+    ["content_json", "DocumentRegisterRequest", "content_json"],
+    ["definitions", "FiltersUploadRequest", "definitions"],
+  ] as const)(
+    "FR-AGT-3 %s nested 100000 deep fails to parse instead of throwing",
+    (_, name, key) => {
+      const input = { ...requestFixtures[name], [key]: nest(100_000) };
+      expect(() => contract[name].safeParse(input)).not.toThrow();
+      expect(contract[name].safeParse(input).success).toBe(false);
+    },
+  );
+
+  test("FR-AGT-3 content_json nested 32 deep is still accepted", () =>
+    expect(
+      contract.DocumentRegisterRequest.safeParse({
+        ...requestFixtures.DocumentRegisterRequest,
+        content_json: nest(32),
+      }).success,
+    ).toBe(true));
+});
