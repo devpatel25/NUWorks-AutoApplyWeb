@@ -28,11 +28,17 @@ export interface TransitionContext {
   manualReason: string | null;
 }
 
-// Statuses the daily cron may expire (deadline passed before a submit was approved).
-const EXPIRABLE = ["new_match", "tailoring", "pending_approval"] as const;
+// Statuses the daily cron may expire once the deadline passed: not yet approved,
+// or a failed run that can no longer be retried into approved (FR-APR-7).
+const EXPIRABLE = [
+  "new_match",
+  "tailoring",
+  "pending_approval",
+  "failed",
+] as const;
 
 export const TRANSITIONS = [
-  // web: Tailor, Skip, Redo/Edit, Approve, Retry
+  // web: Tailor, Skip, Restore, Redo/Edit, Approve, Retry
   { actor: "web", from: "new_match", to: "tailoring" },
   { actor: "web", from: "new_match", to: "skipped" },
   { actor: "web", from: "pending_approval", to: "tailoring" },
@@ -40,6 +46,7 @@ export const TRANSITIONS = [
   { actor: "web", from: "pending_approval", to: "skipped" },
   { actor: "web", from: "failed", to: "approved" },
   { actor: "web", from: "failed", to: "tailoring" },
+  { actor: "web", from: "skipped", to: "new_match" },
   // agent
   { actor: "agent", from: "tailoring", to: "pending_approval" },
   { actor: "agent", from: "tailoring", to: "failed" },
@@ -68,6 +75,8 @@ export function canTransition(
   // Only web rows target approved, so no actor check is needed.
   if (to === "approved" && ctx.deadlinePassed) return false;
   if (to === "expired") return ctx.deadlinePassed;
+  // FR-APR-2: a skipped job can be restored until the deadline.
+  if (from === "skipped" && to === "new_match") return !ctx.deadlinePassed;
   // Manual-only postings show "Open on NUworks" instead of Tailor (FR-TLR-10).
   if (from === "new_match" && to === "tailoring")
     return ctx.manualReason === null;
