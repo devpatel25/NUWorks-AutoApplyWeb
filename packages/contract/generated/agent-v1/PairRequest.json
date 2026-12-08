@@ -9,9 +9,15 @@
     },
     "device_name": {
       "type": "string",
-      "minLength": 1,
       "maxLength": 500,
-      "pattern": "^[^\\u0000]*$(?!\\n)"
+      "allOf": [
+        {
+          "pattern": "^[^\\u0000]*$(?!\\n)"
+        },
+        {
+          "pattern": "[^\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]"
+        }
+      ]
     }
   },
   "required": [

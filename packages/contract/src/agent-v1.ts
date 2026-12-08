@@ -12,18 +12,34 @@ const text = (max: number) =>
     .string()
     .max(max)
     .regex(/^[^\u0000]*$/, "NUL characters are not allowed");
-// Same rule for every key and value of request JSON. A refinement, so not in
-// the JSON Schema export: the server enforces it.
-const hasNul = (v: unknown): boolean =>
-  typeof v === "string"
-    ? v.includes("\0")
-    : typeof v === "object" &&
-      v !== null &&
-      Object.entries(v).some(([k, x]) => k.includes("\0") || hasNul(x));
-const requestJson = jsonObject.refine(
-  (v) => !hasNul(v),
-  "NUL characters are not allowed",
-);
+// Same rule for every key and value of request JSON, plus a depth cap so a
+// body of nested "[[[[" cannot overflow the stack (here or in JSON.stringify).
+// Iterative on purpose. Refinements are not in the JSON Schema export: the
+// server enforces them.
+const JSON_MAX_DEPTH = 64;
+const jsonProblem = (root: unknown): "nul" | "depth" | null => {
+  const stack: [unknown, number][] = [[root, 0]];
+  for (let item = stack.pop(); item; item = stack.pop()) {
+    const [v, depth] = item;
+    if (typeof v === "string") {
+      if (v.includes("\0")) return "nul";
+    } else if (typeof v === "object" && v !== null) {
+      if (depth >= JSON_MAX_DEPTH) return "depth";
+      for (const [k, x] of Object.entries(v)) {
+        if (k.includes("\0")) return "nul";
+        stack.push([x, depth + 1]);
+      }
+    }
+  }
+  return null;
+};
+// abort: true so later refinements (the size check) never see a too-deep value.
+const requestJson = jsonObject
+  .refine((v) => jsonProblem(v) !== "depth", {
+    message: `JSON is nested deeper than ${JSON_MAX_DEPTH} levels`,
+    abort: true,
+  })
+  .refine((v) => jsonProblem(v) !== "nul", "NUL characters are not allowed");
 const CONTENT_JSON_MAX_BYTES = 100_000;
 // NUworks job ids are 32 lowercase hex chars (Symplicity).
 const nuworksJobId = z.string().regex(/^[0-9a-f]{32}$/);
@@ -93,7 +109,7 @@ const Job = z.strictObject({
 // --- requests (agent -> app) ---
 export const PairRequest = z.strictObject({
   code: z.string().length(8),
-  device_name: short.min(1),
+  device_name: title(short),
 });
 export const FiltersUploadRequest = z.strictObject({
   definitions: requestJson,
