@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Early build. `packages/contract/` (status rules) and `apps/web/` (Next.js app shell: PWA manifest, service worker, security headers) exist. `agent/` is an empty placeholder. `docs/api-contract.md` is a draft stub that Dev owns, and it is defined before any route code.
 
-**Commands** (Node 20.9 or newer; pnpm 12 through `corepack`):
+**Commands** (Node 22.12 or newer, as `engines` in package.json says; pnpm 12 through `corepack`):
 
 | Command | What it does |
 | --- | --- |
