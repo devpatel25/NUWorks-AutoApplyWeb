@@ -9,7 +9,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-Pre-code: only `docs/` exists and `agent/` is an empty placeholder. No build, lint or test commands yet. Add them here when scaffolding lands. `docs/api-contract.md` is a draft stub that Dev owns, and it is defined before any route code.
+Early build. `packages/contract/` (status rules) and `apps/web/` (Next.js app shell: PWA manifest, service worker, security headers) exist. `agent/` is an empty placeholder. `docs/api-contract.md` is a draft stub that Dev owns, and it is defined before any route code.
+
+**Commands** (Node 20.9 or newer; pnpm 12 through `corepack`):
+
+| Command | What it does |
+| --- | --- |
+| `pnpm install` | Install every workspace package |
+| `bash scripts/test.sh` | Run every test suite |
+| `bash scripts/check.sh` | Prettier check and type check |
+| `pnpm --filter @nuworks/web dev` | Run the web app at http://localhost:3000 |
+| `pnpm --filter @nuworks/web build` | Production build of the web app |
 
 ## What it is
 
