@@ -2,3 +2,4 @@ pnpm-lock.yaml
 docs/
 .claude/
 CLAUDE.md
+packages/contract/generated/
