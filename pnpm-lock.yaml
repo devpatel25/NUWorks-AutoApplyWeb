@@ -181,6 +181,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@nuworks/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
