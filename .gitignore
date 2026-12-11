@@ -15,7 +15,7 @@ downloads/
 eggs/
 .eggs/
 /lib/
-lib64/
+/lib64/
 parts/
 sdist/
 var/
@@ -182,3 +182,10 @@ cython_debug/
 # Node
 node_modules/
 coverage/
+
+# Next.js and Vercel
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
