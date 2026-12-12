@@ -47,16 +47,23 @@ class ScrapeResult:
 HOST = "northeastern-csm.symplicity.com"
 SEARCH_URL = f"https://{HOST}/students/app/jobs/search"
 JOBS_API_PATH = "/api/v2/jobs"
-# Path fragments that mean "bounced to a login/SSO page" even on the NUworks host.
+# Every logged-in page lives under APP_PREFIX. Any other page on the host (the
+# "Students: Sign-in method" page, whose exact URL was never recorded) or any path
+# with a login marker means the session bounced to sign-in.
+APP_PREFIX = "/students/app/"
 LOGIN_MARKERS = ("login", "sso", "shibboleth")
+NEWEST_FIRST = {"postdate": "desc"}
 
 
 def posted_date(model: Mapping[str, Any]) -> date:
     """Posted date: jobs_iso_times.job_start, else postdate ("Mon DD, YYYY")."""
-    start = (model.get("jobs_iso_times") or {}).get("job_start")
-    if start:
-        return datetime.fromisoformat(start).date()
-    return datetime.strptime(model["postdate"], "%b %d, %Y").date()
+    try:
+        start = (model.get("jobs_iso_times") or {}).get("job_start")
+        if start:
+            return datetime.fromisoformat(start).date()
+        return datetime.strptime(model["postdate"], "%b %d, %Y").date()
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        raise TransientScrapeError("posting has no readable posted date") from e
 
 
 def scrape(
@@ -99,6 +106,10 @@ def scrape(
                 and (data.get("metadata") or {}).get("currentSort") == []
             )
             break
+        # Both stop rules assume newest first. NUworks silently falls back to
+        # job_title asc on a bad sort, which would end the run early and look complete.
+        if (data.get("metadata") or {}).get("currentSort") != NEWEST_FIRST:
+            raise TransientScrapeError("jobs page is not sorted newest first")
         models.extend(page_models)
         if any(posted_date(m) < stop_before for m in page_models):
             complete = True
@@ -123,7 +134,8 @@ def _is_login_url(url: str) -> bool:
     parsed = urlparse(url)
     if parsed.hostname != HOST:
         return True  # off the NUworks host (Microsoft/Shibboleth SSO, etc.)
-    return any(m in parsed.path.lower() for m in LOGIN_MARKERS)
+    path = parsed.path.lower()
+    return not path.startswith(APP_PREFIX) or any(m in path for m in LOGIN_MARKERS)
 
 
 def playwright_fetch_page(page: Any, *, per_page: int = 50) -> FetchPage:
@@ -143,8 +155,8 @@ def playwright_fetch_page(page: Any, *, per_page: int = 50) -> FetchPage:
                 page.goto(url)
         except PlaywrightTimeoutError:
             if _is_login_url(page.url):
-                raise SessionExpired(page.url) from None
-            raise
+                raise SessionExpired("redirected to login") from None
+            raise TransientScrapeError("no jobs response before timeout") from None
         if _is_login_url(page.url):
             raise SessionExpired("redirected to login")
         response = info.value
@@ -152,7 +164,12 @@ def playwright_fetch_page(page: Any, *, per_page: int = 50) -> FetchPage:
             raise SessionExpired(f"jobs API returned {response.status}")
         if not 200 <= response.status < 300:
             raise TransientScrapeError(f"jobs API returned {response.status}")
-        data: dict[str, Any] = response.json()
+        try:
+            data = response.json()
+        except ValueError as e:  # JSONDecodeError: HTML error page with a 2xx
+            raise TransientScrapeError("jobs response is not JSON") from e
+        if not isinstance(data, dict):
+            raise TransientScrapeError("jobs response is not a JSON object")
         return data
 
     return fetch
