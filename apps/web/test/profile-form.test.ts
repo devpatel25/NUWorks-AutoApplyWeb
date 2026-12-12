@@ -84,12 +84,14 @@ describe("AC-1 form text becomes a clean profile", () => {
   test("FR-TLR-1 a saved profile loads back into the form unchanged", () =>
     expect(draftToProfile(profileToDraft(profile))).toEqual(profile));
 
-  test("FR-TLR-1 a GPA that is not a number is rejected, not dropped", () => {
+  test("FR-TLR-1 a GPA that is not a number gets a plain error", () => {
     const result = validateDraft({
       ...draft,
-      education: [{ ...draft.education[0]!, gpa: "abc" }],
+      education: [{ ...draft.education[0]!, gpa: "3,7" }],
     });
-    expect(result.ok).toBe(false);
+    expect(result.ok ? {} : result.errors).toEqual({
+      "education.0.gpa": "Must be a number, like 3.7",
+    });
   });
 });
 
@@ -149,6 +151,20 @@ describe("AC-4 the saved copy on this device reloads", () => {
     const store = memory();
     saveProfileLocally(store, profile);
     expect(loadSavedProfile(store)).toEqual(profile);
+  });
+  test("FR-TLR-1 blocked storage never throws", () => {
+    const blocked = {
+      getItem: (): string | null => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    };
+    expect(() => saveProfileLocally(blocked, profile)).not.toThrow();
+    expect(saveProfileLocally(blocked, profile)).toBe(false);
+    expect(saveProfileLocally(memory(), profile)).toBe(true);
+    expect(loadSavedProfile(blocked)).toBeNull();
   });
   test("FR-TLR-1 nothing saved loads as null", () =>
     expect(loadSavedProfile(memory())).toBeNull());
