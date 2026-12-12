@@ -48,6 +48,8 @@ jobs:
           if test -d supabase; then echo present=true >> "$GITHUB_OUTPUT"; else echo present=false >> "$GITHUB_OUTPUT"; fi
       - if: steps.detect.outputs.present == 'true'
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.6.0 # reads supabase/config.jsonc (#4)
       - if: steps.detect.outputs.present == 'true'
         run: supabase start
       - if: steps.detect.outputs.present == 'true'
