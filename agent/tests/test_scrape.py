@@ -403,3 +403,99 @@ def test_fr_agt_3_later_run_never_walks_past_the_window() -> None:
 def test_fr_agt_3_null_metadata_is_not_a_crash() -> None:
     rec = Recorder({1: {"total": 0, "models": [], "metadata": None}}, PAST_END)
     assert run(rec).suspicious_empty is False
+
+
+# --- review round 2: stop-rule proof, sort check, on-host sign-in bounce ---------
+
+
+def with_date(model: Mapping[str, Any], day: date, n: int) -> dict[str, Any]:
+    """Copy of a fixture model with a new job_id and posted date."""
+    iso = f"{day.isoformat()}T00:00:00-05:00"
+    return {
+        **model,
+        "job_id": jid(n),
+        "postdate": day.strftime("%b %d, %Y"),
+        "jobs_iso_times": {"job_start": iso, "job_end": iso},
+    }
+
+
+def page_of(page_no: int, *models: dict[str, Any]) -> dict[str, Any]:
+    return {**PAGES[1], "page": page_no, "models": list(models)}
+
+
+def test_fr_agt_3_later_run_fetches_next_page_after_seen_job_ends_a_page() -> None:
+    # Seen job is the last item on page 1; an unseen posting from the same day is
+    # first on page 2. A "stop at the first seen job_id" rule would never fetch page 2.
+    base = PAGES[1]["models"][0]
+    dec10, dec3 = date(2026, 12, 10), date(2026, 12, 3)
+    pages = {
+        1: page_of(
+            1, with_date(base, date(2026, 12, 11), 21), with_date(base, dec10, 22)
+        ),
+        2: page_of(2, with_date(base, dec10, 23), with_date(base, dec3, 24)),
+    }
+    rec = Recorder(pages, PAST_END)
+    result = run(rec, seen={jid(22): dec10}, window=60)
+    assert rec.fetched == [1, 2]
+    assert jid(23) in ids(result) and jid(22) not in ids(result)
+
+
+@pytest.mark.parametrize("current_sort", [{"job_title": "asc"}, [], None])
+def test_fr_agt_3_non_empty_page_not_sorted_newest_first_raises(
+    current_sort: Any,
+) -> None:
+    # NUworks silently falls back to job_title asc on a bad sort; the stop rules would
+    # then cut the run short and look complete. Treat it as an error, not a result.
+    bad = {
+        **PAGES[1],
+        "metadata": {**PAGES[1]["metadata"], "currentSort": current_sort},
+    }
+    with pytest.raises(TransientScrapeError):
+        run(Recorder({1: bad}, PAST_END), window=60)
+
+
+def test_fr_agt_3_malformed_posted_date_raises_transient_error() -> None:
+    bad_model = {**PAGES[1]["models"][0], "jobs_iso_times": {}, "postdate": "soon"}
+    with pytest.raises(TransientScrapeError):
+        run(Recorder({1: page_of(1, bad_model)}, PAST_END), window=60)
+
+
+@pytest.mark.parametrize(
+    "signin_url",
+    [
+        "https://northeastern-csm.symplicity.com/students/?signin_tab=0",
+        "https://northeastern-csm.symplicity.com/students/index.php?s=home",
+        "https://northeastern-csm.symplicity.com/",
+    ],
+)
+@pytest.mark.parametrize("jobs_call_fired", [True, False])
+def test_fr_agt_3_adapter_treats_on_host_page_outside_app_as_sign_in(
+    signin_url: str, jobs_call_fired: bool
+) -> None:
+    responses = [FakeResponse(f"{API}?page=1", PAGES[1])] if jobs_call_fired else []
+    page = FakePage(responses, final_url=signin_url)
+    with pytest.raises(SessionExpired):
+        playwright_fetch_page(page)(1)
+
+
+def test_fr_agt_3_adapter_timeout_on_search_page_is_transient() -> None:
+    with pytest.raises(TransientScrapeError):
+        playwright_fetch_page(FakePage([]))(1)
+
+
+@pytest.mark.parametrize("body", [["not", "an", "object"], "<html>"])
+def test_fr_agt_3_adapter_non_object_json_is_transient(body: Any) -> None:
+    page = FakePage([FakeResponse(f"{API}?page=1", body)])
+    with pytest.raises(TransientScrapeError):
+        playwright_fetch_page(page)(1)
+
+
+class BadJsonResponse(FakeResponse):
+    def json(self) -> Any:
+        raise json.JSONDecodeError("Expecting value", "<html>", 0)
+
+
+def test_fr_agt_3_adapter_undecodable_body_is_transient() -> None:
+    page = FakePage([BadJsonResponse(f"{API}?page=1")])
+    with pytest.raises(TransientScrapeError):
+        playwright_fetch_page(page)(1)
