@@ -179,3 +179,12 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# HW4 reflection: kept local, submitted on Canvas only
+docs/hw4/reflection.md
+docs/hw4/*.docx
+
+# Playwright MCP snapshots and console logs (may hold personal data)
+.playwright-mcp/
+
+# HW5 submission file: Canvas only
+docs/hw5/*.docx
