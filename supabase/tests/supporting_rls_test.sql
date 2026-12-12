@@ -8,7 +8,7 @@
 create extension if not exists pgtap with schema extensions;
 
 begin;
-select plan(82);
+select plan(83);
 
 -- ---------------------------------------------------------------- seed (as postgres)
 insert into auth.users (id, email, aud, role) values
@@ -281,6 +281,9 @@ select throws_ok($$insert into public.project_sources (user_id, source, title)
 select throws_ok($$insert into public.agent_events (user_id, device_id, type)
   values ('11111111-1111-1111-1111-111111111111', '99999999-9999-9999-9999-999999999999', 'heartbeat')$$,
   '23503', null, 'FR-AGT-6 agent_events.device_id must reference a device');
+select throws_ok($$insert into public.agent_events (user_id, device_id, type)
+  values ('11111111-1111-1111-1111-111111111111', 'bbbbbbbb-0000-0000-0000-0000000000e1', 'heartbeat')$$,
+  '23503', null, 'FR-AGT-6 A agent_events cannot point at B device');
 select throws_ok($$insert into public.nuworks_filter_snapshots (user_id, definitions)
   values ('11111111-1111-1111-1111-111111111111', '{}')$$, '23505', null,
   'FR-ONB-4 one nuworks_filter_snapshots row per student');
