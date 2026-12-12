@@ -74,6 +74,22 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
+-- profile_version and updated_at are server-owned (no client grant): bump the version when
+-- profile_json changes, so tailored documents can record which profile they were built from.
+create function public.profiles_touch() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.profile_json is distinct from old.profile_json then
+    new.profile_version := old.profile_version + 1;
+  end if;
+  new.updated_at := now();
+  return new;
+end
+$$;
+create trigger profiles_touch
+  before update on public.profiles
+  for each row execute function public.profiles_touch();
+
 -- ---------------------------------------------------------------- search_configs
 create table public.search_configs (
   user_id uuid primary key references auth.users (id),
@@ -153,8 +169,10 @@ revoke all on public.profiles, public.search_configs, public.jobs, public.applic
   public.tailored_documents from anon, authenticated;
 grant select on public.profiles, public.search_configs, public.jobs, public.applications,
   public.tailored_documents to authenticated;
-grant update (display_name, profile_json, profile_version, github_username, transcript_added,
-  setup_step, first_scrape_done_at, updated_at) on public.profiles to authenticated;
+-- profiles: students write only their own columns (PRD section 5). email, profile_version,
+-- first_scrape_done_at and updated_at are set by triggers or server code.
+grant update (display_name, profile_json, github_username, transcript_added, setup_step)
+  on public.profiles to authenticated;
 grant insert, update on public.search_configs to authenticated;
 grant update (status, outcome, outcome_at) on public.applications to authenticated;
 grant update (content_json, redo_note, pending_request) on public.tailored_documents to authenticated;
