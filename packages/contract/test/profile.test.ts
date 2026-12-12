@@ -101,6 +101,9 @@ describe("AC-3 links are https web addresses", () => {
     "https://localhost/",
     "https://demo.example.com/a b",
     "demo.example.com",
+    "https://demo.example.com:99999/",
+    "https://-.-/",
+    "https://demo-.example.com/",
   ])("FR-TLR-1 rejects link %s", (url) => bad(withLink(url)));
 
   test("FR-TLR-1 at most 10 links", () =>
@@ -143,15 +146,17 @@ describe("AC-5 experience bullets", () => {
 });
 
 describe("AC-6 GPA is on the 4.0 scale", () => {
-  test.each([-0.1, 4.01])("FR-TLR-1 rejects GPA %d", (gpa) =>
+  test.each([-0.1, 4.01])("FR-TLR-1 rejects GPA %s", (gpa) =>
     bad(withSchool({ gpa })),
   );
   test("FR-TLR-1 accepts GPA 4.0", () => ok(withSchool({ gpa: 4 })));
 });
 
 describe("AC-7 skills", () => {
-  test("FR-TLR-1 duplicate skills (any case) are rejected", () =>
-    bad({ ...fullProfile, skills: ["Python", "python"] }));
+  test("FR-TLR-1 a duplicate skill (any case) is flagged on the second copy", () =>
+    expect(
+      errorPaths({ ...fullProfile, skills: ["Python", "SQL", "python"] }),
+    ).toEqual(["skills.2"]));
   test("FR-TLR-1 at most 100 skills", () =>
     bad({
       ...fullProfile,
@@ -186,6 +191,8 @@ describe("AC-10 FR-TLR-8 manual project entries", () => {
     expect(ManualProject.safeParse(v).success).toBe(false);
 
   test("FR-TLR-8 a full entry parses", () => okP(project));
+  test("FR-TLR-8 accepts a port and a hyphenated host", () =>
+    okP({ ...project, links: ["https://my-site.example.com:8443/a"] }));
   test("FR-TLR-8 role may be null", () => okP({ ...project, role: null }));
   test("FR-TLR-8 what_built is required", () =>
     badP({ ...project, what_built: " " }));
