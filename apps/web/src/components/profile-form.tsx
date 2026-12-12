@@ -17,7 +17,16 @@ import {
   type ProfileDraft,
 } from "@/lib/profile-form";
 
-type Status = "idle" | "saving" | "saved" | "failed";
+type Status = "idle" | "saving" | "saved" | "checked" | "failed";
+
+// Reading window.localStorage throws when the browser blocks site storage.
+const deviceStorage = (): Storage | null => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
 type ListKey = "links" | "education" | "experience";
 
 const NEW_ITEM = {
@@ -47,27 +56,36 @@ export function ProfileForm() {
   const [status, setStatus] = useState<Status>("idle");
 
   useEffect(() => {
-    const saved = loadSavedProfile(window.localStorage);
+    const store = deviceStorage();
+    const saved = store && loadSavedProfile(store);
     if (saved) setDraft(profileToDraft(saved));
   }, []);
 
+  // Any edit clears "Saved", so unsaved changes never look saved.
+  const edit = (update: (d: ProfileDraft) => ProfileDraft) => {
+    setDraft(update);
+    setStatus("idle");
+  };
   const setContact = (key: keyof ProfileDraft["contact"], value: string) =>
-    setDraft((d) => ({ ...d, contact: { ...d.contact, [key]: value } }));
+    edit((d) => ({ ...d, contact: { ...d.contact, [key]: value } }));
   const setItem = <K extends ListKey>(
     list: K,
     index: number,
     patch: Partial<ProfileDraft[K][number]>,
   ) =>
-    setDraft((d) => ({
+    edit((d) => ({
       ...d,
       [list]: d[list].map((item, i) =>
         i === index ? { ...item, ...patch } : item,
       ),
     }));
   const addItem = (list: ListKey) =>
-    setDraft((d) => ({ ...d, [list]: [...d[list], { ...NEW_ITEM[list] }] }));
-  const removeItem = (list: ListKey, index: number) =>
-    setDraft((d) => ({ ...d, [list]: d[list].filter((_, i) => i !== index) }));
+    edit((d) => ({ ...d, [list]: [...d[list], { ...NEW_ITEM[list] }] }));
+  // Errors are keyed by position, so they'd point at the wrong entry after a removal.
+  const removeItem = (list: ListKey, index: number) => {
+    edit((d) => ({ ...d, [list]: d[list].filter((_, i) => i !== index) }));
+    setErrors({});
+  };
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -88,8 +106,12 @@ export function ProfileForm() {
         return setStatus("idle");
       }
       if (!res.ok) return setStatus("failed");
-      saveProfileLocally(window.localStorage, checked.profile);
-      setStatus("saved");
+      const store = deviceStorage();
+      setStatus(
+        store && saveProfileLocally(store, checked.profile)
+          ? "saved"
+          : "checked",
+      );
     } catch {
       setStatus("failed");
     }
@@ -100,7 +122,12 @@ export function ProfileForm() {
     label: string,
     value: string,
     onChange: (value: string) => void,
-    extra: { type?: string; hint?: string; multiline?: boolean } = {},
+    extra: {
+      type?: string;
+      hint?: string;
+      multiline?: boolean;
+      placeholder?: string;
+    } = {},
   ) => (
     <TextField
       key={path}
@@ -188,6 +215,7 @@ export function ProfileForm() {
                 (v) => set({ start_date: v }),
                 {
                   type: "month",
+                  placeholder: "YYYY-MM",
                 },
               )}
               {field(
@@ -197,6 +225,7 @@ export function ProfileForm() {
                 (v) => set({ end_date: v }),
                 {
                   type: "month",
+                  placeholder: "YYYY-MM",
                   hint: "Leave empty if you're not sure yet.",
                 },
               )}
@@ -248,6 +277,7 @@ export function ProfileForm() {
                 (v) => set({ start_date: v }),
                 {
                   type: "month",
+                  placeholder: "YYYY-MM",
                 },
               )}
               {field(
@@ -257,6 +287,7 @@ export function ProfileForm() {
                 (v) => set({ end_date: v }),
                 {
                   type: "month",
+                  placeholder: "YYYY-MM",
                   hint: "Leave empty if you still work here.",
                 },
               )}
@@ -280,7 +311,7 @@ export function ProfileForm() {
           "skills",
           "Skills",
           draft.skills,
-          (v) => setDraft((d) => ({ ...d, skills: v })),
+          (v) => edit((d) => ({ ...d, skills: v })),
           {
             multiline: true,
             hint: "Separate with commas, for example: Python, SQL, React.",
@@ -313,6 +344,8 @@ export function ProfileForm() {
         <p role="status" className="text-sm text-muted-foreground">
           {status === "saved" &&
             "Saved on this device. It moves to your account once sign-in is ready."}
+          {status === "checked" &&
+            "Your profile looks good, but this browser blocks saving on the device. Allow site storage to keep it."}
           {status === "failed" &&
             "Couldn't save. Check your connection and try again."}
         </p>
@@ -360,6 +393,7 @@ function TextField(props: {
   type?: string;
   hint?: string;
   multiline?: boolean;
+  placeholder?: string;
 }) {
   const id = props.path.replaceAll(".", "-");
   const describedBy =
@@ -371,6 +405,7 @@ function TextField(props: {
   const common = {
     id,
     value: props.value,
+    placeholder: props.placeholder,
     "aria-invalid": props.error ? true : undefined,
     "aria-describedby": describedBy,
   };

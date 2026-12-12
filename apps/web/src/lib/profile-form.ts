@@ -120,9 +120,14 @@ export const validateDraft = (
   d: ProfileDraft,
 ): { ok: true; profile: Profile } | { ok: false; errors: FieldErrors } => {
   const result = Profile.safeParse(draftToProfile(d));
-  return result.success
-    ? { ok: true, profile: result.data }
-    : { ok: false, errors: fieldErrors(result.error.issues) };
+  if (result.success) return { ok: true, profile: result.data };
+  // A typed GPA like "3,7" arrives as NaN; say so in plain words.
+  const issues = result.error.issues.map((i) =>
+    i.code === "invalid_type" && i.path.at(-1) === "gpa"
+      ? { ...i, message: "Must be a number, like 3.7" }
+      : i,
+  );
+  return { ok: false, errors: fieldErrors(issues) };
 };
 
 /** The error for one form box: its own path or any item inside it. */
@@ -137,8 +142,15 @@ export const errorAt = (
 // exist; then the route saves to profiles.profile_json and this goes away.
 const KEY = "nuworks.profile";
 
-export const saveProfileLocally = (store: Store, p: Profile): void =>
-  store.setItem(KEY, JSON.stringify(p));
+/** False when the browser blocks or fills up storage. */
+export const saveProfileLocally = (store: Store, p: Profile): boolean => {
+  try {
+    store.setItem(KEY, JSON.stringify(p));
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 export const loadSavedProfile = (store: Store): Profile | null => {
   try {
