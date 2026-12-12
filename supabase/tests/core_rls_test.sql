@@ -6,7 +6,7 @@
 create extension if not exists pgtap with schema extensions;
 
 begin;
-select plan(96);
+select plan(102);
 
 -- ---------------------------------------------------------------- seed (as postgres)
 insert into auth.users (id, email, aud, role) values
@@ -66,6 +66,27 @@ select throws_ok($$update public.profiles set user_id = '22222222-2222-2222-2222
 select throws_ok($$insert into public.profiles (user_id, email)
   values ('11111111-1111-1111-1111-111111111111', 'a@northeastern.edu')$$, '42501', null,
   'FR-ONB-1 client cannot insert profiles (handle_new_user only)');
+
+-- server-owned profile columns (PRD section 5 column grants)
+select throws_ok($$update public.profiles set profile_version = 99
+  where user_id = '11111111-1111-1111-1111-111111111111'$$, '42501', null,
+  'FR-ONB-1 client cannot write profiles.profile_version');
+select throws_ok($$update public.profiles set first_scrape_done_at = now()
+  where user_id = '11111111-1111-1111-1111-111111111111'$$, '42501', null,
+  'FR-ONB-1 client cannot write profiles.first_scrape_done_at');
+select throws_ok($$update public.profiles set updated_at = now()
+  where user_id = '11111111-1111-1111-1111-111111111111'$$, '42501', null,
+  'FR-ONB-1 client cannot write profiles.updated_at');
+select isnt_empty($$update public.profiles set display_name = 'Alice', profile_json = '{"skills": ["sql"]}',
+  github_username = 'alice-dev', transcript_added = true, setup_step = 'filters'
+  where user_id = '11111111-1111-1111-1111-111111111111' returning 1$$,
+  'FR-ONB-1 owner writes the student-owned profile columns');
+select is((select profile_version from public.profiles where user_id = '11111111-1111-1111-1111-111111111111'),
+  2, 'FR-ONB-1 profile_json change bumps profile_version by 1');
+update public.profiles set setup_step = 'feed', profile_json = '{"skills": ["sql"]}'
+  where user_id = '11111111-1111-1111-1111-111111111111';
+select is((select profile_version from public.profiles where user_id = '11111111-1111-1111-1111-111111111111'),
+  2, 'FR-ONB-1 profile_version unchanged when profile_json is unchanged');
 
 -- search_configs
 select lives_ok($$insert into public.search_configs (user_id) values ('11111111-1111-1111-1111-111111111111')$$,
