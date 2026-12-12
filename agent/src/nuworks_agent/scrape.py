@@ -79,24 +79,29 @@ def scrape(
     # never stop at the first seen job_id: we rescan the whole newest seen day (and only
     # stop once a page shows a strictly older posting). Seen ids are skipped by
     # new_postings, so the rescan is cheap.
-    stop_before = max(seen.values()) if seen else window_start
+    stop_before = max(max(seen.values()), window_start) if seen else window_start
     models: list[Mapping[str, Any]] = []
     suspicious = False
+    complete = False
     for page_no in range(1, max_pages + 1):
         if page_no > 1:  # FR-AGT-8: randomized delay, sequential, never before page 1
             sleep(rng.uniform(min_delay_s, max_delay_s))
         data = fetch_page(page_no)
-        page_models: list[Mapping[str, Any]] = data.get("models") or []
+        page_models = data.get("models")
+        if not isinstance(page_models, list):
+            raise TransientScrapeError("jobs response has no models list")
         if not page_models:
+            complete = True
             # NUworks fails silently on bad params: total 0 + empty currentSort on page 1.
             suspicious = (
                 page_no == 1
                 and data.get("total") == 0
-                and data.get("metadata", {}).get("currentSort") == []
+                and (data.get("metadata") or {}).get("currentSort") == []
             )
             break
         models.extend(page_models)
         if any(posted_date(m) < stop_before for m in page_models):
+            complete = True
             break
     in_window = [m for m in models if posted_date(m) >= window_start]
     postings = [
@@ -111,7 +116,7 @@ def scrape(
         )
         for m in new_postings(in_window, set(seen))
     ]
-    return ScrapeResult(postings, suspicious)
+    return ScrapeResult(postings, suspicious, complete)
 
 
 def _is_login_url(url: str) -> bool:
@@ -145,6 +150,8 @@ def playwright_fetch_page(page: Any, *, per_page: int = 50) -> FetchPage:
         response = info.value
         if response.status in (401, 403):
             raise SessionExpired(f"jobs API returned {response.status}")
+        if not 200 <= response.status < 300:
+            raise TransientScrapeError(f"jobs API returned {response.status}")
         data: dict[str, Any] = response.json()
         return data
 
