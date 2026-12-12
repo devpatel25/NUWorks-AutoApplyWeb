@@ -15,11 +15,15 @@ const required = (max: number) => text(max).regex(/\S/, "Required");
 const optional = (max: number) => text(max).nullish();
 
 // https only, a dotted host, no userinfo, no spaces (A03: links are rendered).
+// Host labels start and end with a letter or digit; port is 1-65535.
+const LABEL = "[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?";
+const PORT =
+  "(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3})";
 const httpsUrl = z
   .string()
   .max(2048)
   .regex(
-    /^https:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:[0-9]{1,5})?([/?#][^\s]*)?$/,
+    new RegExp(`^https://${LABEL}(\\.${LABEL})+(:${PORT})?([/?#]\\S*)?$`),
     "Must be an https:// web address",
   );
 
@@ -76,10 +80,20 @@ export const Profile = z.strictObject({
   skills: z
     .array(required(50))
     .max(100)
-    .refine(
-      (s) => new Set(s.map((x) => x.trim().toLowerCase())).size === s.length,
-      "Duplicate skill",
-    ),
+    // Flag the second copy, so the form can point at the box to remove.
+    .superRefine((skills, ctx) => {
+      const seen = new Set<string>();
+      skills.forEach((skill, i) => {
+        const key = skill.trim().toLowerCase();
+        if (seen.has(key))
+          ctx.addIssue({
+            code: "custom",
+            path: [i],
+            message: "Duplicate skill",
+          });
+        seen.add(key);
+      });
+    }),
 });
 export type Profile = z.infer<typeof Profile>;
 
