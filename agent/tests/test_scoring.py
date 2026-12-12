@@ -37,4 +37,7 @@ def test_fr_agt_4_ignores_html_tags_and_reads_qualifications() -> None:
 
 
 def test_fr_agt_4_empty_profile_scores_zero() -> None:
-    assert score_job([], title="Anything", description_html="", qualifications="") == (0, [])
+    assert score_job([], title="Anything", description_html="", qualifications="") == (
+        0,
+        [],
+    )
