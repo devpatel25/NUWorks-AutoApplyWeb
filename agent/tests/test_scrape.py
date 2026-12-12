@@ -21,6 +21,7 @@ from nuworks_agent.scoring import score_job
 from nuworks_agent.scrape import (
     ScrapeResult,
     SessionExpired,
+    TransientScrapeError,
     playwright_fetch_page,
     posted_date,
     scrape,
@@ -361,3 +362,44 @@ def test_fr_agt_3_adapter_raises_session_expired_on_login_redirect(
     page = FakePage(responses, final_url=login_url)
     with pytest.raises(SessionExpired):
         playwright_fetch_page(page)(1)
+
+
+# --- review fixes: errors and truncation must not look like success -------------
+
+
+@pytest.mark.parametrize("status", [429, 500, 502])
+def test_fr_agt_3_adapter_raises_transient_error_on_other_non_2xx(status: int) -> None:
+    page = FakePage([FakeResponse(f"{API}?page=1", {"error": "boom"}, status=status)])
+    with pytest.raises(TransientScrapeError):
+        playwright_fetch_page(page)(1)
+
+
+@pytest.mark.parametrize("body", [{"error": "Internal Server Error"}, {"models": None}])
+def test_fr_agt_3_malformed_page_raises_instead_of_stopping_quietly(
+    body: dict[str, Any],
+) -> None:
+    rec = Recorder({1: PAGES[1], 2: body}, PAST_END)
+    with pytest.raises(TransientScrapeError):
+        run(rec, seen={jid(99): date(2026, 11, 1)}, window=60)
+
+
+def test_fr_agt_3_max_pages_cap_marks_run_incomplete() -> None:
+    rec = Recorder({}, PAGES[1])
+    assert run(rec, window=60, max_pages=3).complete is False
+
+
+def test_fr_agt_3_stop_rule_and_empty_page_mark_run_complete() -> None:
+    assert run(Recorder(PAGES, PAST_END), window=7).complete is True
+    assert run(Recorder(PAGES, PAST_END), window=60).complete is True
+
+
+def test_fr_agt_3_later_run_never_walks_past_the_window() -> None:
+    # Newest seen day (Oct 1) is older than the 7-day window: stop at the window edge.
+    rec = Recorder(PAGES, PAST_END)
+    run(rec, seen={jid(99): date(2026, 10, 1)}, window=7)
+    assert rec.fetched == [1, 2]
+
+
+def test_fr_agt_3_null_metadata_is_not_a_crash() -> None:
+    rec = Recorder({1: {"total": 0, "models": [], "metadata": None}}, PAST_END)
+    assert run(rec).suspicious_empty is False

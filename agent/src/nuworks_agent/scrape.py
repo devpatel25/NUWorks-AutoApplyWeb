@@ -24,6 +24,10 @@ class SessionExpired(Exception):
     """NUworks session is gone (401/403 or a login/SSO redirect). FR-AGT-2 re-logs in."""
 
 
+class TransientScrapeError(Exception):
+    """Non-2xx jobs response or malformed body. Retry later; never a truncated "success"."""
+
+
 @dataclass(frozen=True)
 class ScoredPosting:
     model: Mapping[str, Any]
@@ -35,6 +39,9 @@ class ScoredPosting:
 class ScrapeResult:
     postings: list[ScoredPosting]
     suspicious_empty: bool
+    # False when the run hit max_pages before any stop rule or empty page: the caller
+    # must not treat it as finished (older unseen postings were never fetched).
+    complete: bool = True
 
 
 HOST = "northeastern-csm.symplicity.com"
