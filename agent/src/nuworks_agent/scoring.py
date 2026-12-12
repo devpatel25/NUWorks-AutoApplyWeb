@@ -13,7 +13,9 @@ def score_job(
     terms = list(dict.fromkeys(t for t in profile_terms if t.strip()))
     if not terms:
         return 0, []
-    text = " ".join([title, html.unescape(_TAG.sub(" ", description_html)), qualifications])
+    text = " ".join(
+        [title, html.unescape(_TAG.sub(" ", description_html)), qualifications]
+    )
     # Word edges by hand, not \b: \b fails next to symbols like "C++" and "Node.js".
     matched = [
         t
