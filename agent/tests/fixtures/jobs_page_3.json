@@ -1,0 +1,75 @@
+{
+  "_synthetic": true,
+  "perPage": 5,
+  "page": 3,
+  "total": 13,
+  "className": "job",
+  "models": [
+    {
+      "job_id": "0000000000000000000000000000000a",
+      "job_title": "Security Analyst Co-op",
+      "name": "Soylent Example Co",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 01, 2026",
+      "deadline": "Dec 31, 2026",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-12-01T00:00:00-05:00",
+        "job_end": "2026-12-31T23:59:00-05:00"
+      }
+    },
+    {
+      "job_id": "0000000000000000000000000000000b",
+      "job_title": "Machine Learning Co-op",
+      "name": "Tyrell Placeholder AI",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Nov 28, 2026",
+      "deadline": "Dec 28, 2026",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-11-28T00:00:00-05:00",
+        "job_end": "2026-12-28T23:59:00-05:00"
+      }
+    },
+    {
+      "job_id": "0000000000000000000000000000000c",
+      "job_title": "Business Analyst Co-op",
+      "name": "Cyberdyne Demo Group",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Nov 10, 2026",
+      "deadline": "Dec 10, 2026",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-11-10T00:00:00-05:00",
+        "job_end": "2026-12-10T23:59:00-05:00"
+      }
+    },
+    {
+      "job_id": "0000000000000000000000000000000d",
+      "job_title": "IT Support Co-op",
+      "name": "Oscorp Sample Services",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Oct 20, 2026",
+      "deadline": "Nov 19, 2026",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-10-20T00:00:00-05:00",
+        "job_end": "2026-11-19T23:59:00-05:00"
+      }
+    }
+  ],
+  "metadata": {
+    "defaultFilters": {
+      "ocr_status": "a"
+    },
+    "currentSort": {
+      "postdate": "desc"
+    },
+    "currency_symbol": "$"
+  },
+  "columns": []
+}
