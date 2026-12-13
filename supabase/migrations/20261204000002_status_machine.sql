@@ -51,6 +51,7 @@ begin
                         where d.application_id = new.id and d.pending_request <> 'none')
       when 'pending_approval -> skipped' then true
       when 'failed -> approved' then old.approved_at is not null
+        and (v_deadline is null or v_deadline >= now())
       when 'failed -> tailoring' then old.approved_at is null
       when 'skipped -> new_match' then v_deadline is null or v_deadline >= now()
       else false

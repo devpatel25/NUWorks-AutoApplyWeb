@@ -251,9 +251,10 @@ select ok((select submitted_at is not null from public.applications where id = p
 select is(pg_temp.st(25), 'pending_approval', 'FR-APR-3 application 25 unchanged after agent Approve attempt');
 
 -- ---------------------------------------------------------------- system (expire_overdue)
--- Clear deadline 25 so only 14..18 are overdue: 14 new_match, 15 tailoring, 16 pending_approval,
+-- Clear deadlines 25 and 27 so only 14..18 are overdue: 14 new_match, 15 tailoring, 16 pending_approval,
 -- 17 failed expire; 18 approved stays. 24 (skipped, overdue) is not expirable.
-update public.jobs set deadline = null where id = 'aaaaaaaa-0000-0000-0000-000000000025';
+update public.jobs set deadline = null
+ where id in ('aaaaaaaa-0000-0000-0000-000000000025', 'aaaaaaaa-0000-0000-0000-000000000027');
 update public.jobs set deadline = now() - interval '1 hour'
  where id in (select ('aaaaaaaa-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid from generate_series(14, 18) n);
 
