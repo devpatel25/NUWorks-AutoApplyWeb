@@ -108,10 +108,19 @@ def write_private_json(name: str, data: object) -> None:
     d = config_dir()
     d.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(d, 0o700)  # umask or an older dir can leave it looser
-    fd = os.open(d / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        os.fchmod(fd, 0o600)  # tighten a pre-existing looser file before writing
-        f.write(json.dumps(data))
+    payload = json.dumps(data)  # serialise first: a failure must not touch the old file
+    tmp = d / f".{name}.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w") as f:
+            os.fchmod(fd, 0o600)  # tighten a pre-existing looser temp file
+            f.write(payload)
+        os.replace(
+            tmp, d / name
+        )  # atomic: a crash leaves the old file, never a torn one
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def login(

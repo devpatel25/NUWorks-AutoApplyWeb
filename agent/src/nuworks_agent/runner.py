@@ -16,11 +16,12 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, Literal, Protocol
 
-from nuworks_agent import session
+from nuworks_agent import api, session
 from nuworks_agent.scrape import (
     FetchPage,
     ScoredPosting,
     SessionExpired,
+    TransientScrapeError,
     playwright_fetch_page,
     posted_date,
     scrape,
@@ -107,21 +108,26 @@ def _excluded(m: Mapping[str, Any], search: Mapping[str, Any]) -> bool:
     return any(c in employer for c in companies) or any(w in text for w in words)
 
 
-def _load_state() -> tuple[dict[str, date], str | None]:
+def _load_state() -> tuple[dict[str, date], str | None, bool]:
+    """seen ids, last scrape time, and whether a first COMPLETE scrape has happened."""
     try:
         raw = json.loads((session.config_dir() / STATE_FILE).read_text())
         seen = {k: date.fromisoformat(v) for k, v in raw["seen"].items()}
-        return seen, raw.get("last_scrape_at")
+        # State from before this flag existed: a non-empty `seen` means it was done.
+        return seen, raw.get("last_scrape_at"), bool(raw.get("first_scrape_done", seen))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return {}, None
+        return {}, None, False
 
 
-def _save_state(seen: Mapping[str, date], last_scrape_at: str | None) -> None:
+def _save_state(
+    seen: Mapping[str, date], last_scrape_at: str | None, first_scrape_done: bool
+) -> None:
     session.write_private_json(
         STATE_FILE,
         {
             "seen": {k: v.isoformat() for k, v in seen.items()},
             "last_scrape_at": last_scrape_at,
+            "first_scrape_done": first_scrape_done,
         },
     )
 
@@ -144,7 +150,7 @@ def run_once(
 ) -> RunResult:
     cfg = client.config()
     search = cfg["search_config"]
-    seen, last_scrape_at = _load_state()
+    seen, last_scrape_at, first_done = _load_state()
     if check_session() == "expired":
         client.heartbeat(last_scrape_at=last_scrape_at, nuworks_session="expired")
         return RunResult("session_expired")
@@ -171,7 +177,7 @@ def run_once(
             jobs.append(to_job(sp))
         except ValueError:
             continue  # one bad posting must not 400 every batch forever
-    silent = not seen  # the first scrape fills the feed without a push
+    silent = not first_done  # the first complete scrape fills the feed without a push
     for i in range(0, len(jobs), BATCH):
         client.upload_jobs(jobs[i : i + BATCH], silent=silent)
     stamp = now.isoformat()
@@ -179,7 +185,7 @@ def run_once(
         for sp in res.postings:
             seen[sp.model["job_id"]] = posted_date(sp.model)
     # An incomplete run never advances `seen`: older unseen postings were not fetched.
-    _save_state(seen, stamp)
+    _save_state(seen, stamp, first_done or res.complete)
     client.heartbeat(last_scrape_at=stamp, nuworks_session="ok")
     return RunResult("ok", len(jobs), res.complete)
 
@@ -208,11 +214,31 @@ def run_session(client: Client, *, once: bool) -> RunResult:
     """`agent run`: repeat a pass every configured interval until interrupted."""
     rng = random.Random()
     while True:
-        result = _one_pass(client, rng)
+        try:
+            result = _one_pass(client, rng)
+        except api.Unauthorized:
+            raise  # revoked token: the student must pair again
+        except (api.ApiError, TransientScrapeError):
+            if once:
+                raise
+            # A network blip or a 5xx must not end a long-running agent: try next interval.
+            print(
+                "Check failed (the app or NUworks did not answer); retrying.",
+                flush=True,
+            )
+            time.sleep(_retry_delay_s(client, rng))
+            continue
         if once:
             return result
         print(summary(result), flush=True)
         time.sleep(next_delay_s(client.config(), rng))
+
+
+def _retry_delay_s(client: Client, rng: random.Random) -> float:
+    try:
+        return next_delay_s(client.config(), rng)
+    except api.ApiError:
+        return 300.0  # the app is down too: wait five minutes
 
 
 def summary(r: RunResult) -> str:

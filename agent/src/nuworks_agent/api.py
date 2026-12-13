@@ -37,12 +37,22 @@ class DeviceConfig:
     device_id: str
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would carry the Bearer header to another host (or to http): refuse it."""
+
+    def redirect_request(self, *a: Any, **k: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def urllib_transport(
     method: str, url: str, headers: dict[str, str], body: bytes | None
 ) -> tuple[int, bytes]:
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+        with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
             return resp.status, resp.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
@@ -57,6 +67,8 @@ def _origin(api_url: str) -> str:
         raise ValueError("api url must be https (http only for localhost)")
     if not parts.hostname:
         raise ValueError("api url has no host")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("api url must not contain credentials")
     return f"{parts.scheme}://{parts.netloc}"
 
 
