@@ -23,42 +23,60 @@ export type StepInfo = {
 };
 
 export const STEP_INFO: Record<SetupStep, StepInfo> = {
-  profile: { title: "", body: "" },
-  install: { title: "", body: "" },
-  pair: { title: "", body: "" },
-  github: { title: "", body: "" },
-  filters: { title: "", body: "" },
-  extras: { title: "", body: "" },
+  profile: {
+    title: "Your profile",
+    body: "Your education, experience and skills. Every tailored resume is built only from what you enter here.",
+    link: { href: "/profile", label: "Open your profile" },
+  },
+  install: {
+    title: "Install the app",
+    body: "On your phone, open this site, tap Share, then Add to Home Screen, and open the app from there. Alerts for new matches come in a later update.",
+  },
+  pair: {
+    title: "Pair your laptop",
+    body: "The agent on your laptop does the NUworks work. You'll pair it here with a one-time code; that screen comes in a later update.",
+  },
+  github: {
+    title: "Pick your GitHub projects",
+    body: "Your public GitHub projects can back up work samples. You'll tick which ones count once your laptop agent has read them.",
+  },
+  filters: {
+    title: "Choose NUworks filters",
+    body: "These are NUworks' own filters. They show up here after your laptop agent signs in to NUworks.",
+  },
+  extras: {
+    title: "Fine-tune your matches",
+    body: "How recent postings must be, keywords and companies to skip, how often to check, and quiet hours.",
+  },
 };
+
+const ORDER: readonly Progress[] = [...SETUP_STEPS, SETUP_DONE];
+const indexOf = (progress: Progress) => ORDER.indexOf(progress);
 
 /** A saved setup_step; missing or unknown values start at the first step. */
 export function parseProgress(raw: string | null | undefined): Progress {
-  void raw;
-  return SETUP_DONE;
+  const found = ORDER.find((p) => p === raw);
+  return found ?? SETUP_STEPS[0];
 }
 
 /** 1-based step number shown as "Step N of 6"; done counts as past the last. */
 export function stepNumber(progress: Progress): number {
-  void progress;
-  return 0;
+  return indexOf(progress) + 1;
 }
 
 /** Progress after finishing `step`. Never moves saved progress backwards. */
 export function advance(progress: Progress, step: SetupStep): Progress {
-  void step;
-  return progress;
+  const next = ORDER[indexOf(step) + 1] ?? SETUP_DONE;
+  return indexOf(next) > indexOf(progress) ? next : progress;
 }
 
 export function previousStep(step: SetupStep): SetupStep | null {
-  void step;
-  return null;
+  return SETUP_STEPS[SETUP_STEPS.indexOf(step) - 1] ?? null;
 }
 
 /** Students may reopen finished steps and the current one, never skip ahead. */
 export function canOpen(progress: Progress, step: SetupStep): boolean {
-  void progress;
-  void step;
-  return true;
+  return indexOf(step) <= indexOf(progress);
 }
 
 /** Where the app sends a student when it opens. */
@@ -66,7 +84,6 @@ export function startPath(
   signedIn: boolean,
   progress: Progress,
 ): "/sign-in" | "/setup" | "/feed" {
-  void signedIn;
-  void progress;
-  return "/setup";
+  if (!signedIn) return "/sign-in";
+  return progress === SETUP_DONE ? "/feed" : "/setup";
 }
