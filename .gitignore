@@ -188,3 +188,6 @@ docs/hw4/*.docx
 
 # HW5 submission file: Canvas only
 docs/hw5/*.docx
+
+# mutmut output
+mutants/
