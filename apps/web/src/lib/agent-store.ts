@@ -56,40 +56,16 @@ export const agentStore: AgentStore = {
   },
 
   async insertNewJobs(user_id, jobs) {
-    // ignore-duplicates + return=representation returns only the new rows.
-    const inserted = (await (
-      await post(
-        "jobs?on_conflict=user_id,nuworks_job_id",
-        jobs.map((j) => ({ ...j, user_id })),
-        "resolution=ignore-duplicates,return=representation",
-      )
-    ).json()) as { id: string; nuworks_job_id: string }[];
-    if (inserted.length === 0) return [];
-    try {
-      const apps = (await (
-        await post(
-          "applications?on_conflict=user_id,job_id",
-          inserted.map((j) => ({ user_id, job_id: j.id })),
-          "resolution=ignore-duplicates,return=representation",
-        )
-      ).json()) as { id: string; job_id: string }[];
-      const byJob = new Map(apps.map((a) => [a.job_id, a.id]));
-      return inserted.flatMap((j) => {
-        const application_id = byJob.get(j.id);
-        return application_id
-          ? [{ application_id, nuworks_job_id: j.nuworks_job_id }]
-          : [];
-      });
-    } catch (e) {
-      // ponytail: PostgREST has no transaction across tables; undo the job
-      // rows so a retry is not reported as duplicates with no application.
-      // A DB function would make this atomic (needs a migration).
-      await rest(
-        `jobs?${eq(user_id)}&id=in.(${inserted.map((j) => j.id).join(",")})`,
-        { method: "DELETE", headers: { prefer: "return=minimal" } },
-      ).catch(() => undefined);
-      throw e;
-    }
+    // One DB function = one transaction: a job and its new_match application exist together or
+    // not at all, and jobs the student already has are skipped (unique user_id, nuworks_job_id).
+    const res = await rest("rpc/insert_new_jobs", {
+      method: "POST",
+      body: JSON.stringify({ p_user_id: user_id, p_jobs: jobs }),
+    });
+    return (await res.json()) as {
+      application_id: string;
+      nuworks_job_id: string;
+    }[];
   },
 
   async recordHeartbeat(user_id, device_id, detail) {
