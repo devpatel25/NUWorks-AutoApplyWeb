@@ -1,0 +1,89 @@
+{
+  "_synthetic": true,
+  "perPage": 5,
+  "page": 1,
+  "total": 13,
+  "className": "job",
+  "models": [
+    {
+      "job_id": "00000000000000000000000000000001",
+      "job_title": "Software Engineering Co-op",
+      "name": "Acme Widgets",
+      "job_desc": "<p>Build <b>Python</b> services and SQL reports.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 11, 2026",
+      "deadline": "Jan 10, 2027",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-12-11T00:00:00-05:00",
+        "job_end": "2027-01-10T23:59:00-05:00"
+      }
+    },
+    {
+      "job_id": "00000000000000000000000000000002",
+      "job_title": "Data Analyst Co-op",
+      "name": "Globex Example Corp",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 11, 2026",
+      "deadline": "Jan 10, 2027",
+      "qualified": "Not Qualified",
+      "jobs_iso_times": {
+        "job_start": "2026-12-11T00:00:00-05:00",
+        "job_end": "2027-01-10T23:59:00-05:00"
+      }
+    },
+    {
+      "job_id": "00000000000000000000000000000003",
+      "job_title": "QA Automation Co-op",
+      "name": "Initech Sample Labs",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 10, 2026",
+      "deadline": "Jan 09, 2027",
+      "qualified": "Applied",
+      "jobs_iso_times": {
+        "job_start": "2026-12-10T00:00:00-05:00",
+        "job_end": "2027-01-09T23:59:00-05:00"
+      }
+    },
+    {
+      "job_id": "00000000000000000000000000000004",
+      "job_title": "Frontend Developer Co-op",
+      "name": "Umbrella Demo Inc",
+      "job_desc": "<p>React &amp; TypeScript UI work.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 10, 2026",
+      "deadline": "Jan 09, 2027",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-12-10T00:00:00-05:00",
+        "job_end": "2027-01-09T23:59:00-05:00"
+      }
+    },
+    {
+      "job_id": "00000000000000000000000000000005",
+      "job_title": "Cloud Platform Co-op",
+      "name": "Stark Placeholder Co",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 10, 2026",
+      "deadline": "Jan 09, 2027",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-12-10T00:00:00-05:00",
+        "job_end": "2027-01-09T23:59:00-05:00"
+      }
+    }
+  ],
+  "metadata": {
+    "defaultFilters": {
+      "ocr_status": "a"
+    },
+    "currentSort": {
+      "postdate": "desc"
+    },
+    "currency_symbol": "$"
+  },
+  "columns": []
+}
