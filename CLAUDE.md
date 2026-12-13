@@ -12,6 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 pnpm workspace with `packages/contract` (status rules, and the agent v1 Zod schemas once #16 lands). `apps/web/` exists (Next.js shell). `agent/` and `supabase/` don't exist yet. These commands work:
 
 ```bash
+# Node 22.12 or newer (engines in package.json); pnpm 12 through corepack
 pnpm install                          # install workspace dependencies
 bash scripts/test.sh                  # every test suite, non-zero on failure
 bash scripts/check.sh                 # Prettier check + tsc --noEmit
