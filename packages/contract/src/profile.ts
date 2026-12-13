@@ -4,14 +4,9 @@
 // Projects are not in the profile: ticked GitHub repos and manual entries live in
 // project_sources and feed the profile's Projects section (tailor spec 5.3).
 import { z } from "zod";
+import { NOT_BLANK, text } from "./text";
 
-// Postgres jsonb cannot store NUL.
-const text = (max: number) =>
-  z
-    .string()
-    .max(max)
-    .regex(/^[^\u0000]*$/, "NUL characters are not allowed");
-const required = (max: number) => text(max).regex(/\S/, "Required");
+const required = (max: number) => text(max).regex(NOT_BLANK, "Required");
 const optional = (max: number) => text(max).nullish();
 
 // https only, a dotted host, no userinfo, no spaces (A03: links are rendered).
@@ -94,7 +89,9 @@ export const Profile = z.strictObject({
 });
 export type Profile = z.infer<typeof Profile>;
 
-// FR-TLR-8: work not on GitHub, same fields as a ticked repo (tailor spec 5.3).
+// FR-TLR-8: work not on GitHub, with the fields tailor spec 5.3 lists. How an
+// entry maps onto project_sources (title + summary jsonb) is settled with the
+// projects save route.
 export const ManualProject = z.strictObject({
   title: required(200),
   what_built: required(2000),
