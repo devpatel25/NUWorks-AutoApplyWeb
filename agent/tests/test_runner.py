@@ -13,7 +13,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from nuworks_agent import api, runner
-from nuworks_agent.scrape import ScoredPosting
+from nuworks_agent.scrape import ScoredPosting, TransientScrapeError
 from nuworks_agent.session import SessionExpired
 
 SCHEMAS = Path(__file__).parents[2] / "packages/contract/generated/agent-v1"
@@ -327,3 +327,37 @@ def test_loop_survives_a_transient_error_but_not_a_revoked_token(
     )
     with pytest.raises(api.Unauthorized):
         runner.run_session(FakeClient(), once=False)
+
+
+def test_loop_survives_config_failing_right_after_a_good_pass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FlakyConfig(FakeClient):
+        calls = 0
+
+        def config(self) -> dict[str, Any]:
+            self.calls += 1
+            if self.calls == 1:
+                raise api.ApiError("config failed (503)")
+            return super().config()
+
+    sleeps: list[float] = []
+
+    def sleep(s: float) -> None:
+        sleeps.append(s)
+        if len(sleeps) == 2:
+            raise _StopLoop
+
+    monkeypatch.setattr(runner, "_one_pass", lambda *a: runner.RunResult("ok"))
+    monkeypatch.setattr(runner.time, "sleep", sleep)
+    with pytest.raises(_StopLoop):
+        runner.run_session(FlakyConfig(), once=False)
+    assert len(sleeps) == 2  # the failed config() cost one retry sleep, not the loop
+
+
+def test_a_failing_session_probe_is_transient_not_fatal() -> None:
+    def probe() -> str:
+        raise RuntimeError("NUworks session probe returned 503")
+
+    with pytest.raises(TransientScrapeError):
+        go(FakeClient(), [model(1)], check_session=probe)
