@@ -217,6 +217,38 @@ def test_fr_agt_3_hand_off_scores_each_posting_with_score_job() -> None:
     assert (first.score, first.matched_terms) == (50, ["Python", "SQL"])
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"job_id": None},
+        {"job_id": ["unhashable"]},
+        {"job_title": 7},
+        {"job_title": ""},
+        {"job_desc": 5},
+        {"remove": "job_id"},
+        {"remove": "job_title"},
+    ],
+)
+def test_fr_agt_3_malformed_posting_raises_transient_error(
+    change: dict[str, Any],
+) -> None:
+    page = json.loads(json.dumps(PAGES[1]))
+    model = page["models"][0]
+    if "remove" in change:
+        del model[change["remove"]]
+    else:
+        model.update(change)
+    with pytest.raises(TransientScrapeError):
+        run(Recorder({1: page}, PAST_END), window=60)
+
+
+def test_fr_agt_3_null_description_is_treated_as_empty() -> None:
+    page = json.loads(json.dumps(PAGES[1]))
+    page["models"][0]["job_desc"] = None
+    result = run(Recorder({1: page}, PAST_END), window=60)
+    assert result.postings
+
+
 # --- AC6 politeness (FR-AGT-8) -------------------------------------------------
 
 
