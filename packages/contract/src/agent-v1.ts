@@ -66,10 +66,43 @@ const Project = z.strictObject({
   last_commit_at: datetime,
 });
 
-// Job text is plain text: the agent strips HTML before upload (A03). A bare
-// "<" is fine; "<" followed by a letter, "/" or "!" starts a tag.
+// Job text is plain text: the agent strips HTML before upload, so this is a
+// backstop (A03). "<" starts a tag when followed by "/", "!" or "?", or by a
+// known HTML tag name and then HTML whitespace, "/" or ">". Plain-text "<"
+// passes: "List<T>", "a<b", "C<5", "We <3 robots".
+// Every element in the WHATWG HTML index, plus obsolete ones browsers still
+// parse and the svg/math roots.
+// ponytail: fixed tag list; custom elements (<my-el>) pass, and a tag name
+// used as text ("Foo<U>", "Foo<S>", "a<b c") is rejected.
+const TAGS = `
+  a abbr address area article aside audio b base bdi bdo blockquote body br
+  button canvas caption cite code col colgroup data datalist dd del details
+  dfn dialog div dl dt em embed fieldset figcaption figure footer form
+  h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd
+  label legend li link main map mark math menu meta meter nav noscript object
+  ol optgroup option output p param picture pre progress q rp rt ruby s samp
+  script search section select selectedcontent slot small source span strong
+  style sub summary sup svg table tbody td template textarea tfoot th thead
+  time title tr track u ul var video wbr
+  acronym applet basefont bgsound big blink center dir font frame frameset
+  image isindex keygen listing marquee menuitem multicol nextid nobr noembed
+  noframes plaintext rb rtc spacer strike tt xmp
+`
+  .trim()
+  .split(/\s+/);
+// JSON Schema has no regex flags, so spell case-insensitivity out as [Bb]
+// classes, and list HTML whitespace instead of \s, so Python's re matches
+// exactly what JS does.
+const ci = (name: string) =>
+  name.replace(/[a-z]/g, (c) => `[${c.toUpperCase()}${c}]`);
+const TAG_START = new RegExp(
+  `^(?![\\s\\S]*<([/!?]|(${TAGS.map(ci).join("|")})[\\t\\n\\f\\r />]))`,
+);
 const plain = (max: number) =>
-  text(max).regex(/^(?![\s\S]*<[A-Za-z/!])/, "HTML tags are not allowed");
+  text(max).regex(
+    TAG_START,
+    "HTML markup is not allowed: no tags, comments, <! or <? declarations",
+  );
 // Job data is untrusted and the feed renders the url as a link (A03, A10):
 // https on the NUworks host, no userinfo or port, RFC 3986 characters only.
 const urlChar = "[-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}";
