@@ -13,7 +13,8 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from nuworks_agent import api, runner
-from nuworks_agent.scrape import ScoredPosting, SessionExpired
+from nuworks_agent.scrape import ScoredPosting
+from nuworks_agent.session import SessionExpired
 
 SCHEMAS = Path(__file__).parents[2] / "packages/contract/generated/agent-v1"
 NOW = datetime(2026, 12, 13, 15, 0, tzinfo=UTC)

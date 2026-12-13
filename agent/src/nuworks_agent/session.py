@@ -103,14 +103,15 @@ def _logged_in(resp: Any) -> bool:
     return isinstance(body, dict) and body.get("login") is True
 
 
-def _write_state(state: object) -> None:
+def write_private_json(name: str, data: object) -> None:
+    """Write `data` under the config dir: dir 0700, file 0600. Never leaves the laptop."""
     d = config_dir()
     d.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(d, 0o700)  # umask or an older dir can leave it looser
-    fd = os.open(d / STATE_FILENAME, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(d / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         os.fchmod(fd, 0o600)  # tighten a pre-existing looser file before writing
-        f.write(json.dumps(state))
+        f.write(json.dumps(data))
 
 
 def login(
@@ -132,7 +133,7 @@ def login(
         deadline = clock() + timeout_s
         while clock() < deadline:  # never start a probe after the deadline
             if _logged_in(_probe(ctx)):
-                _write_state(ctx.storage_state())
+                write_private_json(STATE_FILENAME, ctx.storage_state())
                 return
             sleep(min(poll_s, max(0.0, deadline - clock())))
         raise TimeoutError("NUworks login timed out")
@@ -151,3 +152,10 @@ def check_session(*, launch: Launch | None = None) -> Literal["ok", "expired"]:
         if resp.status == 200:
             return "ok" if _logged_in(resp) else "expired"
         raise RuntimeError(f"NUworks session probe returned {resp.status}")
+
+
+@contextmanager
+def saved_page(*, launch: Launch | None = None) -> Iterator[Any]:
+    """A headless page logged in with the saved session (one browser, one context)."""
+    with _browser(launch, headless=True) as browser:
+        yield browser.new_context(storage_state=str(state_path())).new_page()
