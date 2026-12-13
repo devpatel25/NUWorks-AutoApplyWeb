@@ -151,3 +151,63 @@ def test_other_failures_are_api_error_with_status(status: int) -> None:
 def test_malformed_config_is_api_error_not_a_keyerror(body: dict[str, Any]) -> None:
     with pytest.raises(api.ApiError):
         client(FakeTransport(body=body)).config()
+
+
+# --- the Bearer token must never follow a redirect (A02) -----------------------------
+
+
+def test_redirect_is_not_followed_so_the_token_stays_on_the_paired_origin() -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen_auth: list[str | None] = []
+
+    class Sink(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen_auth.append(self.headers.get("Authorization"))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *a: object) -> None:  # silence
+            pass
+
+    sink = HTTPServer(("127.0.0.1", 0), Sink)
+
+    class Redirect(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{sink.server_port}/steal")
+            self.end_headers()
+
+        def log_message(self, *a: object) -> None:
+            pass
+
+    hop = HTTPServer(("127.0.0.1", 0), Redirect)
+    threads = [
+        threading.Thread(target=s.serve_forever, daemon=True) for s in (sink, hop)
+    ]
+    for t in threads:
+        t.start()
+    try:
+        status, _ = api.urllib_transport(
+            "GET",
+            f"http://127.0.0.1:{hop.server_port}/x",
+            {"Authorization": "Bearer SECRET-TOKEN"},
+            None,
+        )
+    finally:
+        for s in (sink, hop):
+            s.shutdown()
+            s.server_close()
+    assert status == 302
+    assert seen_auth == []
+
+
+def test_api_url_with_credentials_is_refused() -> None:
+    with pytest.raises(ValueError):
+        api.pair(
+            "https://user:pw@app.example.com",
+            "ABCD1234",
+            "laptop",
+            transport=FakeTransport(200, {"token": "t", "device_id": DEVICE_ID}),
+        )

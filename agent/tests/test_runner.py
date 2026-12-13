@@ -277,3 +277,53 @@ def test_blank_exclude_entries_exclude_nothing() -> None:
     c = FakeClient(exclude_companies=["", "  "], exclude_keywords=[" "])
     go(c, [model(1)])
     assert len(uploaded(c)) == 1
+
+
+def test_an_empty_first_scrape_does_not_make_the_next_run_silent() -> None:
+    c = FakeClient()
+    go(c, [])  # complete first scrape that found nothing
+    go(c, [model(1)])
+    assert [s for _, s in c.uploads] == [False]
+
+
+def test_an_incomplete_first_scrape_keeps_the_next_run_silent() -> None:
+    c = FakeClient()
+    models = [model(n) for n in range(1, 6)]
+    go(c, models, fetch_page=pages(models, per=2), max_pages=1)  # 1 of 3 pages
+    c.uploads.clear()
+    go(c, models)
+    assert all(silent for _, silent in c.uploads)
+
+
+class _StopLoop(Exception):
+    pass
+
+
+def test_loop_survives_a_transient_error_but_not_a_revoked_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    outcomes: list[Any] = [api.ApiError("jobs failed (503)"), runner.RunResult("ok")]
+    sleeps: list[float] = []
+
+    def one_pass(client: Any, rng: Any) -> runner.RunResult:
+        out = outcomes.pop(0)
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+    def sleep(s: float) -> None:
+        sleeps.append(s)
+        if len(sleeps) == 2:
+            raise _StopLoop
+
+    monkeypatch.setattr(runner, "_one_pass", one_pass)
+    monkeypatch.setattr(runner.time, "sleep", sleep)
+    with pytest.raises(_StopLoop):
+        runner.run_session(FakeClient(), once=False)
+    assert len(sleeps) == 2  # slept after the failed pass AND after the good one
+
+    monkeypatch.setattr(
+        runner, "_one_pass", lambda *a: (_ for _ in ()).throw(api.Unauthorized("401"))
+    )
+    with pytest.raises(api.Unauthorized):
+        runner.run_session(FakeClient(), once=False)
