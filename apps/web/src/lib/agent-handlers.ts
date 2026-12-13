@@ -43,9 +43,9 @@ export const getConfig = async (
     // commit dates) are left out until the contract covers them.
     projects: projects.flatMap((p) => {
       const parsed = projectSchema.safeParse({
-        repo_full_name: p.repo_full_name,
-        title: p.title,
         ...(p.summary as object | null),
+        repo_full_name: p.repo_full_name, // after the spread: the row wins
+        title: p.title,
       });
       return parsed.success ? [parsed.data] : [];
     }),
