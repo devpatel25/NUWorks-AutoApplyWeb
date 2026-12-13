@@ -130,7 +130,9 @@ describe("AC-4 dates are YYYY-MM and end on or after start", () => {
   test("FR-TLR-1 end in the same month is fine", () =>
     ok(withJob({ start_date: "2025-01", end_date: "2025-01" })));
   test("FR-TLR-1 a missing end_date also means current", () => {
-    const { end_date: _, ...current } = job;
+    const current = Object.fromEntries(
+      Object.entries(job).filter(([key]) => key !== "end_date"),
+    );
     ok({ ...fullProfile, experience: [current] });
   });
   test("FR-TLR-1 end_date null means current", () =>

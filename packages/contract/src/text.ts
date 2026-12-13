@@ -7,6 +7,7 @@ export const text = (max: number) =>
   z
     .string()
     .max(max)
+    // eslint-disable-next-line no-control-regex -- rejecting NUL is the point
     .regex(/^[^\u0000]*$/, "NUL characters are not allowed");
 
 // "Not blank" as one pattern so the JSON Schema export keeps it: any char
