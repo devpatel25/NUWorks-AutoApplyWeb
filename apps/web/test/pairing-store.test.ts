@@ -47,3 +47,14 @@ test("FR-ONB-3 createDevice inserts the hash and returns the id", async () => {
   expect(init.method).toBe("POST");
   expect(JSON.parse(init.body as string)).toEqual(row);
 });
+
+test("FR-ONB-3 createDevice throws a plain error when no row comes back", async () => {
+  fetchMock.mockResolvedValue(Response.json([]));
+  await expect(
+    pairingStore.createDevice({
+      user_id: "user-1",
+      name: "laptop",
+      token_hash: "b".repeat(64),
+    }),
+  ).rejects.toThrow("device insert returned no row");
+});
