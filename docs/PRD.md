@@ -100,7 +100,7 @@ The system has two halves joined by Supabase. The **local agent** runs on each s
 
 - Supabase Free: 2 active projects (use one for production, one for staging and preview deploys), 500 MB database, 1 GB storage, 50,000 auth MAU, 200 concurrent realtime connections.
 - Free Supabase projects pause after about a week of low activity. Data is kept; resume from the dashboard. Check it is active before grading and the showcase.
-- Storage is the tightest limit. A daily cleanup job deletes PDFs for skipped jobs and jobs older than a set age.
+- Storage is the tightest limit. A daily cleanup job deletes PDFs only for finished applications (submitted, expired, and skipped past the deadline).
 - Vercel Hobby is non-commercial only, and Hobby cron jobs run at most once a day. Anything time-sensitive is driven by the agent, not cron.
 - Tailoring costs nothing to the project: each student's agent uses their own university Claude account through `claude -p`.
 - Login codes need a custom SMTP sender: Supabase's built-in one mails only the project's team members, 2 emails an hour. Use a free sender; credentials live only in the Supabase dashboard.
@@ -112,7 +112,7 @@ Requirements are numbered so tests, issues and PRs can reference them (for examp
 
 **Onboarding and settings (ONB)**
 
-- FR-ONB-1 (P0): Sign in with a 6-digit code emailed through Supabase Auth (email OTP, custom SMTP). Refuse any address not ending in @northeastern.edu, both in the UI before a code is sent and in a database check.
+- FR-ONB-1 (P0): Sign in with a 6-digit code emailed through Supabase Auth (email OTP, custom SMTP). Refuse any address not ending in @northeastern.edu, both in the UI before a code is sent and server-side: a Supabase "before user created" auth hook blocks creating the account at all, even when Auth is called directly with the anon key. `profiles.email` is copied from `auth.users.email`, never written by the client, and keeps its domain check.
 - FR-ONB-2 (P0): Guided setup: profile, install the PWA and enable push, pair the agent, NUworks login on the laptop, GitHub projects, filters. Progress persists between sessions; after setup the app opens on the feed.
 - FR-ONB-3 (P0): Agent pairing. The web app shows a short-lived one-time code (10 minutes, single use). The agent exchanges it for a device token. Students can see and revoke their devices.
 - FR-ONB-4 (P0): Filters: NUworks' own filter options (fetched by the agent after NUworks login), plus posted within N days (7, 14, 30 or 60; default 30), excluded keywords and companies, check interval and quiet hours. Saved once and editable in Settings; a change triggers a silent re-scan of the posted-within window.
@@ -135,12 +135,12 @@ Requirements are numbered so tests, issues and PRs can reference them (for examp
 **Approvals (APR)**
 
 - FR-APR-1 (P0): One web push per new matching posting, only after setup and the first scrape are done. First-scrape and re-scan matches are silent. Pushes during quiet hours are held and sent when they end, as one summary if several piled up.
-- FR-APR-2 (P0): Feed and review screen, mobile-first. Each card shows title, employer, location, deadline, keyword score and matched terms, with Tailor and Skip, sorted by score; the score never hides a job. Skipped jobs move to a Skipped tab and can be restored until the deadline. The review screen shows the posting next to every generated document.
-- FR-APR-3 (P0): Every submission requires an explicit Approve on that specific application, covering exactly the document versions on screen. Approve is disabled while any document is regenerating. No auto-apply by score, timeout or rule.
+- FR-APR-2 (P0): Feed and review screen, mobile-first. Each card shows title, employer, location, deadline, keyword score and matched terms, with Tailor and Skip, sorted by score; the score never hides a job. Skipped jobs move to a Skipped tab and can be restored (`skipped → new_match`) until the deadline. The review screen shows the posting next to every generated document.
+- FR-APR-3 (P0): Every submission requires an explicit Approve on that specific application, covering exactly the document versions on screen. Approve is disabled while any document is regenerating, and the database refuses it while any document has a pending Redo or Edit. Approve stores the approved version of each document; before submitting, the agent checks the current documents still match those versions, and reports `failed` instead of submitting if they don't. No auto-apply by score, timeout or rule.
 - FR-APR-4 (P0): The agent receives Tailor, Redo, Edit and Approve events through Supabase Realtime, or by polling every 30–60 seconds if Realtime is unavailable, and acts on them.
-- FR-APR-5 (P0): Application status moves through `new_match → tailoring → pending_approval → approved → submitting → submitted | failed`, or `skipped` / `expired`. Redo and Edit return to `tailoring`. Retry returns a failed submit to `approved` and a failed generation to `tailoring`. Enforced in Postgres.
+- FR-APR-5 (P0): Application status moves through `new_match → tailoring → pending_approval → approved → submitting → submitted | failed`, or `skipped` / `expired`. Redo and Edit return to `tailoring`. Retry returns a failed submit to `approved` and a failed generation to `tailoring`. Restore returns `skipped` to `new_match`, only before the deadline. Enforced in Postgres.
 - FR-APR-6 (P0): Submission is idempotent: one job can be submitted at most once per student, enforced by a unique constraint and checked by the agent (NUworks `applied` flag) before clicking submit.
-- FR-APR-7 (P0): If the posting deadline passes before approval, the item becomes `expired` and cannot be approved.
+- FR-APR-7 (P0): If the posting deadline passes before approval, the item becomes `expired` and cannot be approved. The daily cron also expires `failed` items whose deadline has passed.
 - FR-APR-8 (P0): Failures: one quiet automatic retry for transient errors; on NUworks session expiry, wait for the student to log in again, then continue; otherwise `failed` with a readable reason and a Retry button. Documents already uploaded are reused on retry.
 
 **Analytics and tracking (ANL)**
@@ -174,7 +174,7 @@ Every table is owned by one student through `user_id` and protected by Row Level
 | `devices` | `id`, `user_id`, `name`, `token_hash`, `created_at`, `last_seen_at`, `revoked_at` | Only a hash of the token is stored |
 | `pairing_codes` | `code_hash`, `user_id`, `expires_at`, `used_at` | 10-minute, single-use |
 | `jobs` | `id`, `user_id`, `nuworks_job_id`, `title`, `employer`, `location`, `deadline`, `postdate`, `description`, `url`, `first_seen_at`, `score`, `matched_terms[]`, `required_docs[]`, `manual_reason` | Unique (`user_id`, `nuworks_job_id`) |
-| `applications` | `id`, `user_id`, `job_id`, `status`, `approved_at`, `submitted_at`, `failure_reason`, `outcome`, `outcome_at`, `nudged_at` | Unique (`user_id`, `job_id`); a row exists from `new_match` on |
+| `applications` | `id`, `user_id`, `job_id`, `status`, `approved_at`, `approved_versions`, `submitted_at`, `failure_reason`, `outcome`, `outcome_at`, `nudged_at` | Unique (`user_id`, `job_id`); a row exists from `new_match` on |
 | `tailored_documents` | `id`, `user_id`, `application_id`, `doc_type`, `content_json`, `pdf_path`, `version`, `redo_note`, `pending_request`, `profile_version` | One row per document type per application; latest version only |
 | `project_sources` | `id`, `user_id`, `source` (github / manual), `repo_full_name`, `title`, `summary`, `ticked` | Work-sample and project sources |
 | `agent_uploads` | `id`, `user_id`, `nuworks_document_id`, `application_id`, `is_transcript`, `uploaded_at`, `deleted_at` | NUworks documents the agent uploaded; ids only, never names |
@@ -187,12 +187,13 @@ Every table is owned by one student through `user_id` and protected by Row Level
 **RLS rules**
 
 - Default deny on every table. Students can select, insert and update only rows where `user_id = auth.uid()`.
-- Status changes are restricted to the transition table in the foundation plan: the web app may only do Tailor, Skip, Redo, Edit, Approve and Retry and set outcomes; the agent may only move `tailoring → pending_approval | failed` and `approved → submitting → submitted | failed`; the daily cron only expires. Enforced by a Postgres trigger plus a `security definer` function for agent moves, not only in app code.
-- The agent authenticates with its device token through a server route or a Supabase edge function that maps the token to `user_id`. The agent never gets the service role key.
-- The service role key exists only in Vercel server environment variables, used by cron and pairing.
+- Status changes are restricted to the transition table in the foundation plan: the web app may only do Tailor, Skip, Restore, Redo, Edit, Approve and Retry and set outcomes; the agent may only move `tailoring → pending_approval | failed` and `approved → submitting → submitted | failed`; the daily cron only expires (`new_match`, `tailoring`, `pending_approval` and `failed` past the deadline). Enforced by a Postgres trigger plus a `security definer` function for agent moves, not only in app code.
+- Students never insert `jobs`, `applications` or `tailored_documents`; the agent API routes create them server-side. Column-level grants stop students setting server-owned columns such as `approved_at` or `submitted_at`. Composite foreign keys (`id`, `user_id`) stop any row pointing at another student's job or application.
+- The agent authenticates with its device token through a server route or a Supabase edge function that maps the token to `user_id`. The agent never gets the service role key. For Realtime and Storage it uses the short-lived `/session` JWT (`role` authenticated, `sub` = `user_id`, claim `agent: true`), which RLS treats as read-only on tables and which can only upload under its own `{user_id}/` Storage prefix.
+- The service role key exists only in Vercel server environment variables, used only by server code: agent API routes, cron, pairing.
 - Each RLS policy has an automated test proving another student's rows and files are not readable or writable.
 
-**Storage.** One private bucket, `resumes`, with paths `{user_id}/{document_id}.pdf` (overwritten on each regenerate) and storage policies matching the table RLS. The web app serves PDFs through short-lived signed URLs. Daily cleanup deletes PDFs for skipped and expired items and for jobs older than a configurable number of days, keeping the 1 GB free limit safe.
+**Storage.** One private bucket, `resumes`, with paths `{user_id}/{application_id}/{doc_type}.pdf` (deterministic, overwritten on each regenerate) and storage policies matching the table RLS. The web app serves PDFs through short-lived signed URLs. Daily cleanup deletes PDFs only for finished applications: `submitted`, `expired`, and `skipped` with the deadline passed. It never deletes PDFs for `new_match`, `tailoring`, `pending_approval`, `approved`, `submitting` or `failed`. This keeps the 1 GB free limit safe.
 
 **Seed data.** A seed script creates a demo student with a realistic but fictional profile, jobs with fictional employers, and applications across every status and outcome. No real employer names or personal details in seed data. Production stays separate from staging seed data.
 
@@ -203,7 +204,7 @@ The agent talks to the web app through versioned REST routes under `/api/agent/v
 | Method and route | Purpose | Body / response |
 | --- | --- | --- |
 | `POST /api/agent/v1/pair` | Exchange a one-time code for a device token | `PairRequest` → `PairResponse` (token shown once) |
-| `POST /api/agent/v1/session` | Short-lived Supabase access token scoped to the student, for Realtime and Storage uploads | → `SessionResponse` |
+| `POST /api/agent/v1/session` | Short-lived (15-minute) Supabase JWT scoped to the student with the `agent` claim, for Realtime and Storage uploads | → `SessionResponse` |
 | `GET /api/agent/v1/config` | Filters, profile, ticked projects, transcript flag | → `ConfigResponse` |
 | `POST /api/agent/v1/filters` | Upload NUworks filter options | `FiltersUploadRequest` → `OkResponse` |
 | `POST /api/agent/v1/projects` | Upload public GitHub repo summaries | `ProjectsUploadRequest` → `OkResponse` |
@@ -221,7 +222,7 @@ Schema fields are defined in `packages/contract/src/agent-v1.ts` and summarised 
 **Rules for every route**
 
 - Validate every body with the shared Zod schema; return 400 with field errors on failure.
-- Map the device token to `user_id` on the server. Request schemas have no `user_id` field and reject unknown keys.
+- Map the device token to `user_id` on the server. Request schemas have no `user_id` field and reject unknown keys. Responses are forward-compatible: the agent ignores unknown response keys.
 - Revoked or unknown tokens return 401; the agent then asks the student to pair again.
 - Rate limit per device (for example 60 requests a minute) to protect free-tier quotas.
 - Version the contract: breaking changes go to `/v2`, and the agent sends its version in the heartbeat.
@@ -234,7 +235,7 @@ Resumes and applications are personal data, and the agent acts on the student's 
 
 - NUworks passwords, SSO/Duo session state and Claude logins stay on the student's laptop. They are never sent to the web app, Supabase, logs or analytics.
 - No secrets in git. Supabase keys, VAPID keys and the service role key live in `.env.local` (gitignored) and Vercel environment variables. `.env.example` lists names only.
-- The service role key is used only in server code (cron, pairing). Never in the browser or the agent.
+- The service role key is used only in server code: agent API routes, cron, pairing. Never in the browser or the agent.
 - Device tokens are random, at least 32 bytes, stored only as hashes, revocable, and scoped to their student's rows.
 - Every data access is scoped to the signed-in student by RLS, and each policy has a test.
 - Logs never contain resume content, job descriptions tied to a student, tokens or emails.
