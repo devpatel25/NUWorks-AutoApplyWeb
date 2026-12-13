@@ -152,10 +152,17 @@ select throws_ok($$delete from public.applications where id = 'aaaaaaaa-0000-000
 select throws_ok($$delete from public.tailored_documents where id = 'aaaaaaaa-0000-0000-0000-0000000000d1'$$,
   '42501', null, 'owner cannot delete tailored_documents');
 
--- parent application moves to pending_approval (server side), then the owner may edit
-reset role;
-update public.applications set status = 'pending_approval' where id = 'aaaaaaaa-0000-0000-0000-0000000000a1';
+-- parent application walks legally to pending_approval (FR-APR-5 status guard): Tailor as the
+-- web client, then tailoring -> pending_approval as the agent via agent_set_status. Then the owner may edit.
+update public.applications set status = 'tailoring' where id = 'aaaaaaaa-0000-0000-0000-0000000000a1';
+set local role service_role;
+set local request.jwt.claims = '{"role":"service_role"}';
+do $$ begin
+  perform public.agent_set_status('11111111-1111-1111-1111-111111111111',
+    'aaaaaaaa-0000-0000-0000-0000000000a1', 'pending_approval');
+end $$;
 set local role authenticated;
+set local request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 select isnt_empty($$update public.tailored_documents set content_json = '{"v": "edited"}', redo_note = 'shorter',
   pending_request = 'redo' where id = 'aaaaaaaa-0000-0000-0000-0000000000d1' returning 1$$,
   'FR-TLR-7 owner edits document while application is pending_approval');
