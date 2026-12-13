@@ -88,6 +88,36 @@ const edgeCases: (readonly [Name, string, unknown, boolean])[] = [
   ],
   [
     "JobsUploadRequest",
+    "FR-AGT-3 List<T> in description",
+    job({ description: "Uses List<T> and Map<K,V>" }),
+    true,
+  ],
+  [
+    "JobsUploadRequest",
+    "FR-AGT-3 a<b at end of title",
+    job({ title: "a<b" }),
+    true,
+  ],
+  [
+    "JobsUploadRequest",
+    "FR-AGT-3 <script> in description",
+    job({ description: "x <script>alert(1)</script>" }),
+    false,
+  ],
+  [
+    "JobsUploadRequest",
+    "FR-AGT-3 uppercase <B> in employer",
+    job({ employer: "<B>Acme" }),
+    false,
+  ],
+  [
+    "JobsUploadRequest",
+    "FR-AGT-3 <?xml in location",
+    job({ location: "<?xml version='1.0'?>" }),
+    false,
+  ],
+  [
+    "JobsUploadRequest",
     "500 emoji title",
     job({ title: EMOJI.repeat(500) }),
     true,
