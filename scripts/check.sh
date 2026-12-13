@@ -4,4 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 pnpm lint
 pnpm typecheck
-# ponytail: add ESLint (Task 7), ruff and mypy (agent) once they exist.
+if command -v uv >/dev/null; then
+  (cd agent && uv run --group dev ruff format --check . && uv run --group dev ruff check . && uv run --group dev mypy src)
+else
+  echo "check.sh: uv not installed, skipping agent ruff/mypy (CI agent job runs them)"
+fi

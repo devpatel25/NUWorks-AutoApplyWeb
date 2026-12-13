@@ -7,7 +7,7 @@ Every route takes `Authorization: Bearer <device token>` (except `/pair`). The s
 | Method and route | Request | Response | Key fields |
 | --- | --- | --- | --- |
 | `POST /pair` | `PairRequest` | `PairResponse` | `code` (8 chars), `device_name` (not blank) → `device_id`, `token` (shown once) |
-| `POST /session` | — | `SessionResponse` | `access_token`, `expires_at` |
+| `POST /session` | — | `SessionResponse` | `access_token` (agent JWT, below), `expires_at` |
 | `GET /config` | — | `ConfigResponse` | `search_config` (`quiet_hours` `start`/`end` are `00:00`–`23:59`), `profile`, `profile_version`, `projects[]` (ticked only), `transcript_added` |
 | `POST /filters` | `FiltersUploadRequest` | `OkResponse` | `definitions` (object), `fetched_at` |
 | `POST /projects` | `ProjectsUploadRequest` | `OkResponse` | `projects[]` (≤ 100): `repo_full_name`, `title` (not blank), `description`, `readme_excerpt` (≤ 8000 chars), `languages[]`, `topics[]`, `first_commit_at`, `last_commit_at` |
@@ -35,6 +35,10 @@ Every route takes `Authorization: Bearer <device token>` (except `/pair`). The s
 Exported patterns avoid `\d`, and anchored ones end with `$(?!\n)` instead of `$`, so Python's `re` (used by `jsonschema` and Pydantic) matches exactly what JS does. `packages/contract/test/json-schema-parity.test.ts` checks Zod and the exported JSON Schema agree.
 
 **Closed enums in responses.** Response objects ignore unknown keys, but enum values are closed. `WorkResponse` `status` is only `tailoring` or `approved` because `/work` filters to those; a new value is a `/v2` change, so installed agents never have to parse one they don't know.
+
+**Approve and submit.** Approve is refused while any document has `pending_request` other than `none`, and stores the approved version of each document in `approved_versions`. Before submitting, the agent checks the current `documents[].version` values equal `approved_versions` and none is pending; otherwise it reports `failed` ("documents changed after approval") and does not submit.
+
+**Agent JWT (`/session`).** A Supabase JWT minted server-side and signed with the project JWT secret: `role` `authenticated`, `sub` = `user_id`, custom claims `agent: true` and `device_id`, valid 15 minutes. RLS lets it read its student's rows (Realtime) but denies every table write and every status change made with it, including `pending_approval → approved` and other web-only moves. In Storage it may insert and update objects only under its own `{user_id}/` prefix in the `resumes` bucket. Status moves go through `POST /applications/{id}/status`.
 
 **Realtime.** With the token from `/session`, the agent subscribes to its student's `applications` rows entering `tailoring` or `approved`. If the subscription drops, it polls `/work` every 30–60 seconds until it reconnects.
 

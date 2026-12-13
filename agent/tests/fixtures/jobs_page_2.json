@@ -1,0 +1,85 @@
+{
+  "_synthetic": true,
+  "perPage": 5,
+  "page": 2,
+  "total": 13,
+  "className": "job",
+  "models": [
+    {
+      "job_id": "00000000000000000000000000000004",
+      "job_title": "Frontend Developer Co-op",
+      "name": "Umbrella Demo Inc",
+      "job_desc": "<p>React &amp; TypeScript UI work.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 10, 2026",
+      "deadline": "Jan 09, 2027",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-12-10T00:00:00-05:00",
+        "job_end": "2027-01-09T23:59:00-05:00"
+      }
+    },
+    {
+      "job_id": "00000000000000000000000000000006",
+      "job_title": "Embedded Systems Co-op",
+      "name": "Wayne Fictional Tech",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 09, 2026",
+      "deadline": "Jan 08, 2027",
+      "qualified": ""
+    },
+    {
+      "job_id": "00000000000000000000000000000007",
+      "job_title": "Research Assistant Co-op",
+      "name": "Hooli Mock Research",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 08, 2026",
+      "deadline": "Jan 07, 2027",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-12-08T00:00:00-05:00",
+        "job_end": "2027-01-07T23:59:00-05:00"
+      }
+    },
+    {
+      "job_id": "00000000000000000000000000000008",
+      "job_title": "Mobile Developer Co-op",
+      "name": "Pied Sample Apps",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 08, 2026",
+      "deadline": "Jan 07, 2027",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-12-08T00:00:00-05:00",
+        "job_end": "2027-01-07T23:59:00-05:00"
+      }
+    },
+    {
+      "job_id": "00000000000000000000000000000009",
+      "job_title": "DevOps Co-op",
+      "name": "Vandelay Test Industries",
+      "job_desc": "<p>General duties.</p>",
+      "job_location": "Boston, MA",
+      "postdate": "Dec 03, 2026",
+      "deadline": "Jan 02, 2027",
+      "qualified": "",
+      "jobs_iso_times": {
+        "job_start": "2026-12-03T00:00:00-05:00",
+        "job_end": "2027-01-02T23:59:00-05:00"
+      }
+    }
+  ],
+  "metadata": {
+    "defaultFilters": {
+      "ocr_status": "a"
+    },
+    "currentSort": {
+      "postdate": "desc"
+    },
+    "currency_symbol": "$"
+  },
+  "columns": []
+}

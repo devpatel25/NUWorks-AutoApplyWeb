@@ -1,0 +1,18 @@
+{
+  "_synthetic": true,
+  "perPage": 5,
+  "page": 4,
+  "total": 0,
+  "className": "job",
+  "models": [],
+  "metadata": {
+    "defaultFilters": {
+      "ocr_status": "a"
+    },
+    "currentSort": {
+      "postdate": "desc"
+    },
+    "currency_symbol": "$"
+  },
+  "columns": []
+}

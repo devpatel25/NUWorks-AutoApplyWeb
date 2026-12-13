@@ -189,3 +189,16 @@ out/
 next-env.d.ts
 *.tsbuildinfo
 .vercel
+
+# HW4 reflection: kept local, submitted on Canvas only
+docs/hw4/reflection.md
+docs/hw4/*.docx
+
+# Playwright MCP snapshots and console logs (may hold personal data)
+.playwright-mcp/
+
+# HW5 submission file: Canvas only
+docs/hw5/*.docx
+
+# NUworks session cookies (FR-AGT-2): local only, never commit
+nuworks_storage_state.json
