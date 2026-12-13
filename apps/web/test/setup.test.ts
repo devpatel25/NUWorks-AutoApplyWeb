@@ -11,6 +11,7 @@ import {
   startPath,
   stepNumber,
 } from "../src/lib/setup";
+import { AFTER_SIGN_IN } from "../src/lib/sign-in";
 
 describe("FR-ONB-2 step order", () => {
   test("FR-ONB-2 follows setup spec 5.2 on the web side", () => {
@@ -113,5 +114,11 @@ describe("FR-ONB-2 startPath", () => {
   });
   test("FR-ONB-2 finished setup opens the feed", () => {
     expect(startPath(true, SETUP_DONE)).toBe("/feed");
+  });
+});
+
+describe("FR-ONB-2 after sign-in", () => {
+  test("FR-ONB-2 sign-in hands over to the wizard, which resumes or opens the feed", () => {
+    expect(AFTER_SIGN_IN).toBe("/setup");
   });
 });
