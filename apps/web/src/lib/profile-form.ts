@@ -152,10 +152,14 @@ export const saveProfileLocally = (store: Store, p: Profile): boolean => {
   }
 };
 
-// FR-TLR-1 stub (red step).
-export const clearSavedProfile = (
-  _store: Pick<Storage, "removeItem">,
-): void => {};
+/** Removes the device draft (Clear draft, or once the account holds it). */
+export const clearSavedProfile = (store: Pick<Storage, "removeItem">): void => {
+  try {
+    store.removeItem(KEY);
+  } catch {
+    // Blocked storage holds no draft to remove.
+  }
+};
 
 export const loadSavedProfile = (store: Store): Profile | null => {
   try {

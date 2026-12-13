@@ -19,8 +19,10 @@ export async function POST(req: Request): Promise<Response> {
       },
       { status: 400 },
     );
-  // ponytail: nothing is stored yet. Once sign-in (#9) and the profiles table
-  // (#4) exist, require a session (401 without one) and save to
-  // profiles.profile_json under RLS, bumping profile_version.
-  return Response.json({ ok: true });
+  // ponytail: nothing is stored yet, and the reply says so (persisted: false),
+  // so the page never calls it saved. Once sign-in (#9) and the profiles table
+  // (#4) exist: take user_id from the Supabase cookie session only (never the
+  // body, never the service role key), return 401 without a session, save to
+  // profiles.profile_json under RLS, bump profile_version, reply persisted: true.
+  return Response.json({ ok: true, persisted: false });
 }

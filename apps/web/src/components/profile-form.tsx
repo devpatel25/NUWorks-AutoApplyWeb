@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   EMPTY_DRAFT,
   errorAt,
+  clearSavedProfile,
   loadSavedProfile,
   profileToDraft,
   saveProfileLocally,
@@ -17,7 +18,9 @@ import {
   type ProfileDraft,
 } from "@/lib/profile-form";
 
-type Status = "idle" | "saving" | "saved" | "checked" | "failed";
+// draft: checked and kept on this device only; persisted: stored in the account;
+// checked: valid, but the browser blocks keeping a draft.
+type Status = "idle" | "saving" | "draft" | "persisted" | "checked" | "failed";
 
 // Reading window.localStorage throws when the browser blocks site storage.
 const deviceStorage = (): Storage | null => {
@@ -106,10 +109,16 @@ export function ProfileForm() {
         return setStatus("idle");
       }
       if (!res.ok) return setStatus("failed");
+      // The route says whether it stored the profile; only then call it saved.
+      const body: { persisted?: boolean } = await res.json();
       const store = deviceStorage();
+      if (body.persisted === true) {
+        if (store) clearSavedProfile(store);
+        return setStatus("persisted");
+      }
       setStatus(
         store && saveProfileLocally(store, checked.profile)
-          ? "saved"
+          ? "draft"
           : "checked",
       );
     } catch {
@@ -140,219 +149,246 @@ export function ProfileForm() {
     />
   );
 
+  function clearDraft() {
+    const store = deviceStorage();
+    if (store) clearSavedProfile(store);
+    setDraft(EMPTY_DRAFT);
+    setErrors({});
+    setStatus("idle");
+  }
+
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-8">
-      <Section title="Contact">
-        {field("contact.full_name", "Full name", draft.contact.full_name, (v) =>
-          setContact("full_name", v),
-        )}
-        {field(
-          "contact.email",
-          "Email",
-          draft.contact.email,
-          (v) => setContact("email", v),
-          { type: "email" },
-        )}
-        {field(
-          "contact.phone",
-          "Phone (optional)",
-          draft.contact.phone,
-          (v) => setContact("phone", v),
-          { type: "tel" },
-        )}
-        {field(
-          "contact.location",
-          "Location (optional)",
-          draft.contact.location,
-          (v) => setContact("location", v),
-        )}
-      </Section>
+    <form onSubmit={onSubmit} noValidate>
+      {/* Locked while saving, so an edit can't be lost behind an older save. */}
+      <fieldset disabled={status === "saving"} className="min-w-0 space-y-8">
+        <Section title="Contact">
+          {field(
+            "contact.full_name",
+            "Full name",
+            draft.contact.full_name,
+            (v) => setContact("full_name", v),
+          )}
+          {field(
+            "contact.email",
+            "Email",
+            draft.contact.email,
+            (v) => setContact("email", v),
+            { type: "email" },
+          )}
+          {field(
+            "contact.phone",
+            "Phone (optional)",
+            draft.contact.phone,
+            (v) => setContact("phone", v),
+            { type: "tel" },
+          )}
+          {field(
+            "contact.location",
+            "Location (optional)",
+            draft.contact.location,
+            (v) => setContact("location", v),
+          )}
+        </Section>
 
-      <Section title="Links" onAdd={() => addItem("links")} addLabel="Add link">
-        {draft.links.map((link, i) => (
-          <Item key={i} onRemove={() => removeItem("links", i)}>
-            {field(`links.${i}.label`, "Label", link.label, (v) =>
-              setItem("links", i, { label: v }),
-            )}
-            {field(
-              `links.${i}.url`,
-              "Web address",
-              link.url,
-              (v) => setItem("links", i, { url: v }),
-              { type: "url", hint: "Starts with https://" },
-            )}
-          </Item>
-        ))}
-      </Section>
-
-      <Section
-        title="Education"
-        onAdd={() => addItem("education")}
-        addLabel="Add school"
-      >
-        {draft.education.map((e, i) => {
-          const p = `education.${i}`;
-          const set = (patch: Partial<ProfileDraft["education"][number]>) =>
-            setItem("education", i, patch);
-          return (
-            <Item key={i} onRemove={() => removeItem("education", i)}>
-              {field(`${p}.school`, "School", e.school, (v) =>
-                set({ school: v }),
-              )}
-              {field(`${p}.degree`, "Degree", e.degree, (v) =>
-                set({ degree: v }),
-              )}
-              {field(
-                `${p}.field_of_study`,
-                "Major (optional)",
-                e.field_of_study,
-                (v) => set({ field_of_study: v }),
-              )}
-              {field(
-                `${p}.start_date`,
-                "Start",
-                e.start_date,
-                (v) => set({ start_date: v }),
-                {
-                  type: "month",
-                  placeholder: "YYYY-MM",
-                },
-              )}
-              {field(
-                `${p}.end_date`,
-                "End (expected)",
-                e.end_date,
-                (v) => set({ end_date: v }),
-                {
-                  type: "month",
-                  placeholder: "YYYY-MM",
-                  hint: "Leave empty if you're not sure yet.",
-                },
-              )}
-              {field(
-                `${p}.gpa`,
-                "GPA (optional)",
-                e.gpa,
-                (v) => set({ gpa: v }),
-                {
-                  hint: "On the 4.0 scale.",
-                },
-              )}
-              {field(
-                `${p}.coursework`,
-                "Courses (optional)",
-                e.coursework,
-                (v) => set({ coursework: v }),
-                { hint: "Separate with commas." },
-              )}
-            </Item>
-          );
-        })}
-      </Section>
-
-      <Section
-        title="Experience"
-        onAdd={() => addItem("experience")}
-        addLabel="Add job"
-      >
-        {draft.experience.map((x, i) => {
-          const p = `experience.${i}`;
-          const set = (patch: Partial<ProfileDraft["experience"][number]>) =>
-            setItem("experience", i, patch);
-          return (
-            <Item key={i} onRemove={() => removeItem("experience", i)}>
-              {field(`${p}.company`, "Company", x.company, (v) =>
-                set({ company: v }),
-              )}
-              {field(`${p}.title`, "Job title", x.title, (v) =>
-                set({ title: v }),
-              )}
-              {field(`${p}.location`, "Location (optional)", x.location, (v) =>
-                set({ location: v }),
-              )}
-              {field(
-                `${p}.start_date`,
-                "Start",
-                x.start_date,
-                (v) => set({ start_date: v }),
-                {
-                  type: "month",
-                  placeholder: "YYYY-MM",
-                },
-              )}
-              {field(
-                `${p}.end_date`,
-                "End",
-                x.end_date,
-                (v) => set({ end_date: v }),
-                {
-                  type: "month",
-                  placeholder: "YYYY-MM",
-                  hint: "Leave empty if you still work here.",
-                },
-              )}
-              {field(
-                `${p}.bullets`,
-                "What you did",
-                x.bullets,
-                (v) => set({ bullets: v }),
-                {
-                  multiline: true,
-                  hint: "One point per line, up to 10.",
-                },
-              )}
-            </Item>
-          );
-        })}
-      </Section>
-
-      <Section title="Skills">
-        {field(
-          "skills",
-          "Skills",
-          draft.skills,
-          (v) => edit((d) => ({ ...d, skills: v })),
-          {
-            multiline: true,
-            hint: "Separate with commas, for example: Python, SQL, React.",
-          },
-        )}
-      </Section>
-
-      <p className="text-sm text-muted-foreground">
-        Projects come from your GitHub and from projects you add by hand, in a
-        later setup step.
-      </p>
-
-      <div className="space-y-2">
-        {errors._form && (
-          <p className="text-sm text-destructive">{errors._form}</p>
-        )}
-        {Object.keys(errors).length > 0 && (
-          <p role="alert" className="text-sm text-destructive">
-            Some fields need fixing. They're marked in red above.
-          </p>
-        )}
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          disabled={status === "saving"}
+        <Section
+          title="Links"
+          onAdd={() => addItem("links")}
+          addLabel="Add link"
         >
-          {status === "saving" ? "Saving..." : "Save draft"}
-        </Button>
-        <Button type="button" variant="ghost" className="w-full">
-          Clear draft
-        </Button>
-        <p role="status" className="text-sm text-muted-foreground">
-          {status === "saved" &&
-            "Saved on this device. It moves to your account once sign-in is ready."}
-          {status === "checked" &&
-            "Your profile looks good, but this browser blocks saving on the device. Allow site storage to keep it."}
-          {status === "failed" &&
-            "Couldn't save. Check your connection and try again."}
+          {draft.links.map((link, i) => (
+            <Item key={i} onRemove={() => removeItem("links", i)}>
+              {field(`links.${i}.label`, "Label", link.label, (v) =>
+                setItem("links", i, { label: v }),
+              )}
+              {field(
+                `links.${i}.url`,
+                "Web address",
+                link.url,
+                (v) => setItem("links", i, { url: v }),
+                { type: "url", hint: "Starts with https://" },
+              )}
+            </Item>
+          ))}
+        </Section>
+
+        <Section
+          title="Education"
+          onAdd={() => addItem("education")}
+          addLabel="Add school"
+        >
+          {draft.education.map((e, i) => {
+            const p = `education.${i}`;
+            const set = (patch: Partial<ProfileDraft["education"][number]>) =>
+              setItem("education", i, patch);
+            return (
+              <Item key={i} onRemove={() => removeItem("education", i)}>
+                {field(`${p}.school`, "School", e.school, (v) =>
+                  set({ school: v }),
+                )}
+                {field(`${p}.degree`, "Degree", e.degree, (v) =>
+                  set({ degree: v }),
+                )}
+                {field(
+                  `${p}.field_of_study`,
+                  "Major (optional)",
+                  e.field_of_study,
+                  (v) => set({ field_of_study: v }),
+                )}
+                {field(
+                  `${p}.start_date`,
+                  "Start",
+                  e.start_date,
+                  (v) => set({ start_date: v }),
+                  {
+                    type: "month",
+                    placeholder: "YYYY-MM",
+                  },
+                )}
+                {field(
+                  `${p}.end_date`,
+                  "End (expected)",
+                  e.end_date,
+                  (v) => set({ end_date: v }),
+                  {
+                    type: "month",
+                    placeholder: "YYYY-MM",
+                    hint: "Leave empty if you're not sure yet.",
+                  },
+                )}
+                {field(
+                  `${p}.gpa`,
+                  "GPA (optional)",
+                  e.gpa,
+                  (v) => set({ gpa: v }),
+                  {
+                    hint: "On the 4.0 scale.",
+                  },
+                )}
+                {field(
+                  `${p}.coursework`,
+                  "Courses (optional)",
+                  e.coursework,
+                  (v) => set({ coursework: v }),
+                  { hint: "Separate with commas." },
+                )}
+              </Item>
+            );
+          })}
+        </Section>
+
+        <Section
+          title="Experience"
+          onAdd={() => addItem("experience")}
+          addLabel="Add job"
+        >
+          {draft.experience.map((x, i) => {
+            const p = `experience.${i}`;
+            const set = (patch: Partial<ProfileDraft["experience"][number]>) =>
+              setItem("experience", i, patch);
+            return (
+              <Item key={i} onRemove={() => removeItem("experience", i)}>
+                {field(`${p}.company`, "Company", x.company, (v) =>
+                  set({ company: v }),
+                )}
+                {field(`${p}.title`, "Job title", x.title, (v) =>
+                  set({ title: v }),
+                )}
+                {field(
+                  `${p}.location`,
+                  "Location (optional)",
+                  x.location,
+                  (v) => set({ location: v }),
+                )}
+                {field(
+                  `${p}.start_date`,
+                  "Start",
+                  x.start_date,
+                  (v) => set({ start_date: v }),
+                  {
+                    type: "month",
+                    placeholder: "YYYY-MM",
+                  },
+                )}
+                {field(
+                  `${p}.end_date`,
+                  "End",
+                  x.end_date,
+                  (v) => set({ end_date: v }),
+                  {
+                    type: "month",
+                    placeholder: "YYYY-MM",
+                    hint: "Leave empty if you still work here.",
+                  },
+                )}
+                {field(
+                  `${p}.bullets`,
+                  "What you did",
+                  x.bullets,
+                  (v) => set({ bullets: v }),
+                  {
+                    multiline: true,
+                    hint: "One point per line, up to 10.",
+                  },
+                )}
+              </Item>
+            );
+          })}
+        </Section>
+
+        <Section title="Skills">
+          {field(
+            "skills",
+            "Skills",
+            draft.skills,
+            (v) => edit((d) => ({ ...d, skills: v })),
+            {
+              multiline: true,
+              hint: "Separate with commas, for example: Python, SQL, React.",
+            },
+          )}
+        </Section>
+
+        <p className="text-sm text-muted-foreground">
+          Projects come from your GitHub and from projects you add by hand, in a
+          later setup step.
         </p>
-      </div>
+
+        <div className="space-y-2">
+          {errors._form && (
+            <p className="text-sm text-destructive">{errors._form}</p>
+          )}
+          {Object.keys(errors).length > 0 && (
+            <p role="alert" className="text-sm text-destructive">
+              Some fields need fixing. They're marked in red above.
+            </p>
+          )}
+          <Button
+            type="submit"
+            size="lg"
+            className="w-full"
+            disabled={status === "saving"}
+          >
+            {status === "saving" ? "Saving..." : "Save draft"}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full"
+            onClick={clearDraft}
+          >
+            Clear draft
+          </Button>
+          <p role="status" className="text-sm text-muted-foreground">
+            {status === "draft" &&
+              "Checked. Kept as a draft on this device only, not in your account yet. Saving to your account comes with sign-in."}
+            {status === "persisted" && "Saved to your account."}
+            {status === "checked" &&
+              "Checked, but this browser blocks keeping a draft on this device."}
+            {status === "failed" &&
+              "Couldn't check your profile. Check your connection and try again."}
+          </p>
+        </div>
+      </fieldset>
     </form>
   );
 }
