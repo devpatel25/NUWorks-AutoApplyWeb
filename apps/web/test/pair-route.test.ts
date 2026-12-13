@@ -9,11 +9,12 @@ import { createRateLimiter } from "../src/lib/rate-limit";
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const NOW = 1_800_000_000_000;
+const DEV = "0b9f1c52-6d7e-4b6a-9c43-1f2a3b4c5d6e";
 
 const setup = (claimed: string | null = "user-1", limit = 10) => {
   const store = {
     claimCode: vi.fn(async () => claimed),
-    createDevice: vi.fn(async () => "dev-1"),
+    createDevice: vi.fn(async () => DEV),
   };
   const route = makePairRoute({
     store,
@@ -38,7 +39,7 @@ test("FR-ONB-3 valid code -> 200, 43-char token, only hashes stored", async () =
   const res = await post(route, ok);
   expect(res.status).toBe(200);
   const body = PairResponse.parse(await res.json());
-  expect(body.device_id).toBe("dev-1");
+  expect(body.device_id).toBe(DEV);
   expect(body.token).toHaveLength(43);
   expect(store.claimCode).toHaveBeenCalledWith(
     sha("ABCD2345"),
