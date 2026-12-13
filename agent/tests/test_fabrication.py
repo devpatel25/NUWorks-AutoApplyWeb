@@ -271,11 +271,15 @@ def test_fr_tlr_5_prose_invented_names_without_digits() -> None:
 
 
 def test_fr_tlr_5_prose_dates_checked_against_supporting_record() -> None:
-    assert run({"body": "In 2024 I cut dashboard load time."}) == []
-    assert run({"body": "In 2024-07 I cut dashboard load time."}) == []
+    assert run({"body": "In 2024 I cut page load time on the dashboard."}) == []
+    assert run({"body": "In 2024-07 I cut page load time on the dashboard."}) == []
     # "since" means ongoing; Acme ended in Dec 2024.
-    assert kinds(run({"body": "Since 2024-07 I cut dashboard load time."})) == ["date"]
-    assert kinds(run({"body": "In 2019 I cut dashboard load time."})) == ["date"]
+    assert kinds(
+        run({"body": "Since 2024-07 I cut page load time on the dashboard."})
+    ) == ["date"]
+    assert kinds(run({"body": "In 2019 I cut page load time on the dashboard."})) == [
+        "date"
+    ]
     # Acme ran Jul-Dec 2024: a March 2024 claim is outside it.
     assert [
         (x.kind, x.text) for x in run({"body": "In March 2024 I cut load time."})
@@ -445,8 +449,10 @@ def test_fr_tlr_5_structured_fields_contact_and_urls() -> None:
         ("contact", "someone@example.com"),
         ("contact", "555"),
     ]
-    ok_url = "https://github.com/ada/graph-viz/"
+    ok_url = "https://github.com/ada/graph-viz"
     assert run({"projects": [{"title": "graph-viz", "url": ok_url}]}) == []
+    slash = {"title": "graph-viz", "url": ok_url + "/"}  # a different URL
+    assert run({"projects": [slash]}) == [Claim("project", ok_url + "/")]
     bad_url = "https://github.com/evil/graph-viz"
     assert [
         (x.kind, x.text)
@@ -558,8 +564,7 @@ def test_fr_tlr_5_repo_id_and_url_exact() -> None:
         Claim("project", "https://x.dev/graph")
     ]
     assert (
-        run({"projects": [{**lower, "url": "HTTPS://X.DEV/Graph/"}]}, projects, {})
-        == []
+        run({"projects": [{**lower, "url": "HTTPS://X.DEV/Graph"}]}, projects, {}) == []
     )
 
 
@@ -640,7 +645,7 @@ def test_fr_tlr_5_contact_url_path_case_kept() -> None:
     assert run({"contact": {"portfolio": "https://x.dev/ada"}}, [], p) == [
         Claim("contact", "https://x.dev/ada")
     ]
-    assert run({"contact": {"portfolio": "HTTPS://X.dev/Ada/"}}, [], p) == []
+    assert run({"contact": {"portfolio": "HTTPS://X.dev/Ada"}}, [], p) == []
 
 
 def test_fr_tlr_5_valid_wording_variants_pass() -> None:
@@ -665,3 +670,78 @@ def test_fr_tlr_5_gpa_is_a_prose_fact() -> None:
     assert check("I earned a GPA of 3.8 at State University", p) == []
     assert check("Graduated with a 3.8 GPA", p) == []
     assert check("I earned a GPA of 3.9 at State University", p) == [("number", "3.9")]
+
+
+# --- review round 4 (FR-TLR-5) ---
+
+
+def test_fr_tlr_5_token_markers_in_input_never_raise() -> None:
+    p = mini({"bullets": ["Cut zzq0zz latency "]})
+    assert check("Cut latency", p) == []
+    assert check("Cut zzq0zz latency ", mini({"bullets": ["Cut latency"]}))
+
+
+def test_fr_tlr_5_clauses_polarity_and_roles_bound() -> None:
+    p = mini({"bullets": ["Reduced latency by 30% and costs by 45%"]})
+    assert check("Reduced latency by 30% and costs by 45%", p) == []
+    assert check("Reduced costs by 30% and latency by 45%", p) != []
+    for source in ("Never managed a team", "Didn't manage a team"):
+        assert check("Managed a team", mini({"bullets": [source]})) == [
+            ("prose", "Managed a team")
+        ], source
+    roles = mini({"bullets": ["The engineer mentored the students"]})
+    assert check("The students mentored the engineer", roles) != []
+
+
+def test_fr_tlr_5_names_match_in_full() -> None:
+    p = {
+        "experience": [
+            {"employer": "Amazon", "title": "Eng", "bullets": ["Built tools"]}
+        ]
+    }
+    assert check("Built tools at Amazon", p) == []
+    assert check("Built tools at Amazonia", p) == [("entity", "Amazonia")]
+
+
+def test_fr_tlr_5_year_counts_and_date_order() -> None:
+    p = mini(
+        {"start": "2010-01", "end": "2020-12",
+         "bullets": ["Raised throughput, measured in requests per second"]}
+    )  # fmt: skip
+    body = "Raised throughput from 2010 to 2020 requests per second"
+    assert kinds(run({"body": body}, [], p)) == ["number", "number"]
+    dated = mini(
+        {"start": "2021-01", "end": "2022-12",
+         "bullets": ["Joined in March 2021 and left in May 2022"]}
+    )  # fmt: skip
+    assert check("Joined in March 2021 and left in May 2022", dated) == []
+    assert check("Joined in May 2022 and left in March 2021", dated) != []
+
+
+def test_fr_tlr_5_tech_inside_words_and_any_case() -> None:
+    p = {"experience": [{"employer": "A", "title": "B",
+                         "bullets": ["Built Java-based tooling", "Built go tooling"]}]}  # fmt: skip
+    assert check("Built Java-based tooling", p) == [("skill", "Java")]
+    assert check("Built go tooling", p) == [("skill", "go")]
+    p["skills"] = ["JavaScript"]
+    assert check("Built JavaScript tooling", {**p, "experience": [
+        {"employer": "A", "title": "B", "bullets": ["Built JavaScript tooling"]}]}) == []  # fmt: skip
+
+
+def test_fr_tlr_5_unknown_profile_fields_are_not_sources() -> None:
+    assert check(
+        "Developed a Mars rover.", {"job_description": "Developed a Mars rover."}
+    )
+
+
+def test_fr_tlr_5_url_slash_and_credentials_distinct() -> None:
+    projects = [{"title": "G", "url": "https://example.org/atlas"}]
+    for url in (
+        "https://example.org/atlas/",
+        "https://elsewhere.example@example.org/atlas",
+    ):
+        assert run({"projects": [{"title": "G", "url": url}]}, projects, {}) == [
+            Claim("project", url)
+        ], url
+    ok = {"title": "G", "url": "HTTPS://Example.org/atlas"}
+    assert run({"projects": [ok]}, projects, {}) == []
