@@ -8,7 +8,7 @@
 create extension if not exists pgtap with schema extensions;
 
 begin;
-select plan(61);
+select plan(63);
 
 -- ---------------------------------------------------------------- seed (as postgres)
 insert into auth.users (id, email, aud, role) values
@@ -179,6 +179,10 @@ select lives_ok($$update public.applications set status = 'tailoring' where id =
   'FR-APR-5 web failed -> tailoring (Retry generation, approved_at null)');
 select lives_ok($$update public.applications set status = 'new_match' where id = pg_temp.app(8)$$,
   'FR-APR-5 web skipped -> new_match (Restore, no deadline)');
+select is((select failure_reason from public.applications where id = pg_temp.app(6)), null,
+  'FR-APR-8 Retry submit (failed -> approved) clears failure_reason');
+select is((select failure_reason from public.applications where id = pg_temp.app(7)), null,
+  'FR-APR-8 Retry generation (failed -> tailoring) clears failure_reason');
 reset role;
 
 select is(array(select pg_temp.st(n) from generate_series(1, 8) n),
