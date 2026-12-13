@@ -60,25 +60,28 @@ const rows = async <T>(path: string, init?: RequestInit): Promise<T[]> => {
 
 const enc = encodeURIComponent;
 
-const ownsApplication = async (
+/** The application's status, or null when it is not this student's (same answer for unknown). */
+const applicationStatus = async (
   user_id: string,
   application_id: string,
-): Promise<boolean> =>
+): Promise<string | null> =>
   (
-    await rows<{ id: string }>(
-      `applications?select=id&limit=1&id=eq.${enc(application_id)}&user_id=eq.${enc(user_id)}`,
+    await rows<{ status: string }>(
+      `applications?select=id,status&limit=1&id=eq.${enc(application_id)}&user_id=eq.${enc(user_id)}`,
     )
-  ).length > 0;
+  )[0]?.status ?? null;
 
 export const agentData = {
   /** FR-APR-4: the student's applications in tailoring or approved, with their documents. */
-  async listWork(user_id: string, since: string | null): Promise<WorkRow[]> {
+  // `since` is accepted for the contract but not applied: applications.updated_at is not bumped
+  // on status moves, so filtering on it would hide applications that just entered
+  // tailoring/approved. The set is small, so the agent gets all of them and de-duplicates.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- accepted, deliberately not applied
+  async listWork(user_id: string, _since: string | null): Promise<WorkRow[]> {
     const select =
       "id,job_id,status,updated_at,approved_versions,jobs!inner(nuworks_job_id)," +
       "tailored_documents(id,doc_type,version,pending_request,redo_note,content_json)";
-    const filter =
-      `user_id=eq.${enc(user_id)}&status=in.(tailoring,approved)` +
-      (since ? `&updated_at=gt.${enc(since)}` : "");
+    const filter = `user_id=eq.${enc(user_id)}&status=in.(tailoring,approved)`;
     const data = await rows<DbWorkRow>(
       `applications?select=${select}&${filter}&order=updated_at.asc`,
     );
@@ -93,9 +96,12 @@ export const agentData = {
   async registerDocument(
     user_id: string,
     doc: DocumentInput,
-  ): Promise<{ document_id: string } | "not_found"> {
-    if (!(await ownsApplication(user_id, doc.application_id)))
-      return "not_found";
+  ): Promise<{ document_id: string } | "not_found" | "conflict"> {
+    const status = await applicationStatus(user_id, doc.application_id);
+    if (status === null) return "not_found";
+    // Documents are only (re)generated while tailoring (Tailor, Redo and Edit all return there).
+    // Anything later would rewrite what the student approved or what was submitted.
+    if (status !== "tailoring") return "conflict";
     const [row] = await rows<{ id: string }>(
       "tailored_documents?on_conflict=application_id,doc_type&select=id",
       {
@@ -124,7 +130,8 @@ export const agentData = {
     reason: string | null,
   ): Promise<"ok" | "illegal" | "not_found"> {
     // agent_set_status updates 0 rows silently for an unknown id, so check first.
-    if (!(await ownsApplication(user_id, application_id))) return "not_found";
+    if ((await applicationStatus(user_id, application_id)) === null)
+      return "not_found";
     const res = await send("rpc/agent_set_status", {
       method: "POST",
       body: JSON.stringify({

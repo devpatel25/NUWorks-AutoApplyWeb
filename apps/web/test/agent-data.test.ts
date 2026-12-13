@@ -93,7 +93,7 @@ test("FR-APR-5 status calls agent_set_status with the student's user_id", async 
   stub((c) =>
     c.url.includes("agent_set_status")
       ? new Response(null, { status: 204 })
-      : Response.json([{ id: APP }]),
+      : Response.json([{ id: APP, status: "approved" }]),
   );
   expect(
     await agentData.setApplicationStatus(USER, APP, "failed", "no room"),
@@ -114,7 +114,7 @@ test("FR-APR-5 a 23514 from the status trigger maps to illegal", async () => {
           { code: "23514", message: "illegal transition x -> y" },
           { status: 400 },
         )
-      : Response.json([{ id: APP }]),
+      : Response.json([{ id: APP, status: "approved" }]),
   );
   expect(
     await agentData.setApplicationStatus(USER, APP, "submitted", null),

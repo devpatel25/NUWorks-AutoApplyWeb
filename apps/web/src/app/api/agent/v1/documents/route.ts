@@ -15,6 +15,8 @@ export const POST = withDevice(
       const result = await agentData.registerDocument(user_id, body);
       if (result === "not_found")
         return Response.json({ error: "not_found" }, { status: 404 });
+      if (result === "conflict")
+        return Response.json({ error: "conflict" }, { status: 409 });
       return Response.json(result);
     } catch {
       // Generic on purpose: never echo content_json (A09).
