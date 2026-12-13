@@ -31,7 +31,11 @@ PROFILE: dict = {
     "projects": [],
     "skills": ["Python"],
 }
-JOB = {"title": "Backend Intern", "employer": "Globex", "description": "Write Python services."}
+JOB = {
+    "title": "Backend Intern",
+    "employer": "Globex",
+    "description": "Write Python services.",
+}
 GOOD = {
     "contact": {"name": "Ada Student", "email": "ada@northeastern.edu"},
     "experience": [
@@ -68,10 +72,17 @@ def test_generate_returns_valid_content() -> None:
 
 
 def test_generate_accepts_fenced_json() -> None:
-    assert generate_resume(PROFILE, [], JOB, fake_claude("```json\n" + json.dumps(GOOD) + "\n```")) == GOOD
+    assert (
+        generate_resume(
+            PROFILE, [], JOB, fake_claude("```json\n" + json.dumps(GOOD) + "\n```")
+        )
+        == GOOD
+    )
 
 
-@pytest.mark.parametrize("bad", ["not json", "[]", {"skills": "Python"}, {**GOOD, "extra": 1}])
+@pytest.mark.parametrize(
+    "bad", ["not json", "[]", {"skills": "Python"}, {**GOOD, "extra": 1}]
+)
 def test_generate_rejects_schema_violations(bad: object) -> None:
     with pytest.raises(InvalidOutput):
         generate_resume(PROFILE, [], JOB, fake_claude(bad))
