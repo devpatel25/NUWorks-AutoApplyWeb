@@ -142,3 +142,12 @@ def test_other_failures_are_api_error_with_status(status: int) -> None:
         client(FakeTransport(status=status, body={"error": "x"})).config()
     assert str(status) in str(e.value)
     assert "tok" not in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"profile": {}}, {"search_config": {}}, {"search_config": 1, "profile": {}}],
+)
+def test_malformed_config_is_api_error_not_a_keyerror(body: dict[str, Any]) -> None:
+    with pytest.raises(api.ApiError):
+        client(FakeTransport(body=body)).config()

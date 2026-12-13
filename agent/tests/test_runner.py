@@ -257,3 +257,22 @@ def test_interval_is_configured_minutes_with_jitter() -> None:
     c = FakeClient(check_interval_min=30)
     delays = {runner.next_delay_s(c.cfg, random.Random(i)) for i in range(20)}
     assert all(1800 <= d <= 1800 * 1.25 for d in delays) and len(delays) > 1
+
+
+def test_posting_with_an_id_the_contract_would_reject_is_skipped_not_fatal() -> None:
+    c = FakeClient()
+    bad = model(2, job_id="not-hex")
+    res = go(c, [model(1), bad])
+    assert [j["nuworks_job_id"] for j in uploaded(c)] == [jid(1)]
+    assert res.uploaded == 1
+
+
+def test_blank_title_gets_a_placeholder_so_the_batch_is_not_rejected() -> None:
+    job = runner.to_job(ScoredPosting(model(1, job_title="<b> </b>"), 0, []))
+    validate_jobs([job])
+
+
+def test_blank_exclude_entries_exclude_nothing() -> None:
+    c = FakeClient(exclude_companies=["", "  "], exclude_keywords=[" "])
+    go(c, [model(1)])
+    assert len(uploaded(c)) == 1
