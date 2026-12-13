@@ -136,10 +136,29 @@ describe("FR-ONB-2 setup wizard", () => {
     expect((await heading()).textContent).toBe(STEP_INFO.github.title);
   });
 
+  test("FR-ONB-2 a load that throws shows the error, not endless loading", async () => {
+    const store = fakeStore({ kind: "ok", progress: "profile" });
+    store.load.mockRejectedValueOnce(new Error("storage blocked"));
+    render(<SetupWizard store={store} navigate={vi.fn()} />);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  test("FR-ONB-2 a save that throws stays on the step and says so", async () => {
+    const store = at("profile");
+    store.save.mockRejectedValueOnce(new Error("offline"));
+    render(<SetupWizard store={store} navigate={vi.fn()} />);
+    await heading();
+    click(/continue/i);
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
+      STEP_INFO.profile.title,
+    );
+  });
+
   test("FR-ONB-2 without Supabase settings the wizard says so", async () => {
     render(<SetupWizard store={null} navigate={vi.fn()} />);
     expect((await screen.findByRole("alert")).textContent).toMatch(
-      /isn't set up/i,
+      /sign-in isn't set up/i,
     );
   });
 });
@@ -152,6 +171,16 @@ describe("FR-ONB-2 landing page redirect", () => {
     const navigate = vi.fn();
     render(<ResumeRedirect store={at(progress)} navigate={navigate} />);
     await waitFor(() => expect(navigate).toHaveBeenCalledWith(path));
+  });
+
+  test("FR-ONB-2 a load that throws stays on the landing page", async () => {
+    const store = fakeStore({ kind: "signed-out" });
+    store.load.mockRejectedValueOnce(new Error("storage blocked"));
+    const navigate = vi.fn();
+    render(<ResumeRedirect store={store} navigate={navigate} />);
+    await waitFor(() => expect(store.load).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   test("FR-ONB-2 signed out stays on the landing page", async () => {

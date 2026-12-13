@@ -7,6 +7,7 @@ import {
   advance,
   canOpen,
   parseProgress,
+  nextStep,
   previousStep,
   startPath,
   stepNumber,
@@ -88,6 +89,16 @@ describe("FR-ONB-2 previousStep", () => {
   test("FR-ONB-2 later steps go back one", () => {
     expect(previousStep("pair")).toBe("install");
     expect(previousStep("extras")).toBe("filters");
+  });
+});
+
+describe("FR-ONB-2 nextStep", () => {
+  test("FR-ONB-2 each step goes forward one", () => {
+    expect(nextStep("profile")).toBe("install");
+    expect(nextStep("filters")).toBe("extras");
+  });
+  test("FR-ONB-2 the last step has nothing after it", () => {
+    expect(nextStep("extras")).toBeNull();
   });
 });
 

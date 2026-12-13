@@ -70,6 +70,11 @@ export function advance(progress: Progress, step: SetupStep): Progress {
   return indexOf(next) > indexOf(progress) ? next : progress;
 }
 
+export function nextStep(step: SetupStep): SetupStep | null {
+  void step;
+  return "profile";
+}
+
 export function previousStep(step: SetupStep): SetupStep | null {
   return SETUP_STEPS[SETUP_STEPS.indexOf(step) - 1] ?? null;
 }
