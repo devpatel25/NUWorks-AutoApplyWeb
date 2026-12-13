@@ -16,12 +16,11 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from nuworks_agent.postings import new_postings
 from nuworks_agent.scoring import score_job
+from nuworks_agent.session import (
+    SessionExpired,
+)  # one definition, defined in session.py
 
 FetchPage = Callable[[int], dict[str, Any]]
-
-
-class SessionExpired(Exception):
-    """NUworks session is gone (401/403 or a login/SSO redirect). FR-AGT-2 re-logs in."""
 
 
 class TransientScrapeError(Exception):
