@@ -155,3 +155,10 @@ test("FR-TLR-6 a data-layer failure is a generic 500 with no content echoed", as
   expect(res.status).toBe(500);
   expect(JSON.stringify(await res.json())).not.toContain("Backend intern");
 });
+
+test("FR-TLR-6 a document for an application that is not in tailoring returns 409", async () => {
+  registerDocument.mockResolvedValue("conflict");
+  const res = await post(valid);
+  expect(res.status).toBe(409);
+  expect(await res.json()).toEqual({ error: "conflict" });
+});

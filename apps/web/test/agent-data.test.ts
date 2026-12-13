@@ -38,10 +38,12 @@ const registerInput = {
 };
 
 test("FR-TLR-6 registering a document clears pending_request and redo_note", async () => {
-  stub(() =>
-    Response.json([
-      { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", application_id: APP },
-    ]),
+  stub((c) =>
+    c.method === "GET"
+      ? Response.json([{ id: APP, status: "tailoring" }])
+      : Response.json([
+          { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", application_id: APP },
+        ]),
   );
   await agentData.registerDocument(USER, registerInput);
   const writes = calls
@@ -61,6 +63,23 @@ test("FR-TLR-6 an application that is not the student's returns not_found and wr
   );
   expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
 });
+
+test.each([
+  "submitting",
+  "submitted",
+  "approved",
+  "expired",
+  "pending_approval",
+])(
+  "FR-TLR-6 registering a document while the application is %s returns conflict and writes nothing",
+  async (status) => {
+    stub(() => Response.json([{ id: APP, status }]));
+    expect(await agentData.registerDocument(USER, registerInput)).toBe(
+      "conflict",
+    );
+    expect(calls.filter((c) => c.method !== "GET")).toEqual([]);
+  },
+);
 
 test("FR-APR-5 status with no matching application returns not_found without calling the rpc", async () => {
   stub(() => Response.json([]));
@@ -102,14 +121,15 @@ test("FR-APR-5 a 23514 from the status trigger maps to illegal", async () => {
   ).toBe("illegal");
 });
 
-test("FR-APR-4 listWork filters by user_id and tailoring|approved, and since", async () => {
+test("FR-APR-4 listWork filters by user_id and tailoring|approved and never by since (updated_at is not bumped on status moves)", async () => {
   stub(() => Response.json([]));
   await agentData.listWork(USER, "2026-12-10T09:00:00.000Z");
   const url = decodeURIComponent(calls[0]!.url);
   expect(url).toContain(`user_id=eq.${USER}`);
   expect(url).toMatch(/tailoring/);
   expect(url).toMatch(/approved/);
-  expect(url).toContain("2026-12-10T09:00:00.000Z");
+  expect(url).not.toContain("2026-12-10T09:00:00.000Z");
+  expect(url).not.toContain("updated_at=gt");
 });
 
 test("FR-APR-4 listWork without since adds no updated_at filter", async () => {
