@@ -83,7 +83,7 @@
           "url": {
             "type": "string",
             "maxLength": 2048,
-            "pattern": "^https:\\/\\/northeastern-csm\\.symplicity\\.com(\\/([-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2})*)?(\\?([-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}|\\?)*)?(#([-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}|\\?)*)?$(?!\\n)",
+            "pattern": "^https:\\/\\/northeastern-csm\\.symplicity\\.com\\/([-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2})*(\\?([-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}|\\?)*)?(#([-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}|\\?)*)?$(?!\\n)",
             "format": "uri"
           },
           "score": {
