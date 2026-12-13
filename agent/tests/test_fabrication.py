@@ -841,3 +841,89 @@ def test_fr_tlr_5_every_problem_reported() -> None:
     widgets = mini({"bullets": ["Built widgets"]})
     body = "Built 999 widgets and managed the treasury"
     assert check(body, widgets) == [("number", "999"), ("prose", body)]
+
+
+# --- review round 6 (FR-TLR-5) ---
+
+
+def test_fr_tlr_5_quoted_text_is_checked() -> None:
+    assert run({"body": "'Google'"}, [], {}) != []
+    assert check(
+        "Managed '45' engineers", mini({"bullets": ["Managed engineers"]})
+    ) == [("number", "45")]
+    assert (
+        check("Built Acme's dashboard", mini({"bullets": ["Built Acme's dashboard"]}))
+        == []
+    )
+
+
+def test_fr_tlr_5_source_clauses_never_recombine() -> None:
+    p = mini({"bullets": ["Audited infrastructure and processed 30 invoices"]})
+    assert check("Audited 30 invoices", p) != []
+    assert check("Processed 30 invoices", p) == []
+
+
+def test_fr_tlr_5_counted_entity_direction_and_conditions_kept() -> None:
+    teams = mini({"bullets": ["Managed 5 teams of interns"]})
+    assert check("Managed 5 interns", teams) != []
+    assert check("Managed 5 teams of interns", teams) == []
+    assert check(
+        "Delivered data from vendors", mini({"bullets": ["Delivered data to vendors"]})
+    )
+    cond = mini(
+        {"bullets": ["Approved budgets only if the supervisor was unavailable"]}
+    )
+    assert check("Approved budgets", cond) != []
+
+
+def test_fr_tlr_5_quantity_bounds_ranges_and_signs() -> None:
+    assert check("Managed 100+ users", mini({"bullets": ["Managed 100 users"]})) == [
+        ("number", "100+")
+    ]
+    ranged = mini({"bullets": ["Trained 20–30 engineers"]})
+    assert check("Trained 30 engineers", ranged) == [("number", "30")]
+    assert check("Trained 20-30 engineers", ranged) == []
+    assert check(
+        "Reduced latency ±30%", mini({"bullets": ["Reduced latency 30%"]})
+    ) == [("number", "±30%")]
+    counts = mini({"bullets": ["Served 2010 to 2020 requests"]})
+    assert check("Served -2010 to 2020 requests", counts) != []
+
+
+def test_fr_tlr_5_dates_bind_to_their_clause() -> None:
+    p = {"experience": [
+        {"employer": "A", "title": "B", "start": "2022-01", "end": "2022-12",
+         "bullets": ["Built a payments service"]},
+        {"employer": "A", "title": "B", "start": "2024-01", "end": "2024-12",
+         "bullets": ["Designed a dashboard"]},
+    ]}  # fmt: skip
+    body = "Built a payments service in 2024 and designed a dashboard"
+    assert check(body, p) == [("date", "2024")]
+    ok = "Built a payments service in 2022 and designed a dashboard in 2024"
+    assert check(ok, p) == []
+
+
+def test_fr_tlr_5_year_only_dates_by_containment() -> None:
+    acme = {"experience": [{"employer": "Acme", "title": "B", "start": "2024-01",
+                            "end": "2024-12", "bullets": ["Worked at Acme"]}]}  # fmt: skip
+    assert check("Worked at Acme, 2024", acme) == []
+    june = {"experience": [{"employer": "Acme", "title": "B", "start": "2024-01",
+                            "end": "2024-12",
+                            "bullets": ["Benchmarked the app in June 2024"]}]}  # fmt: skip
+    assert check("Benchmarked the app in 2024", june) == []
+    assert check("Benchmarked the app in 2023", june) != []
+
+
+def test_fr_tlr_5_evidence_fields_per_record_type() -> None:
+    exp = {"experience": [{"employer": "A", "title": "B",
+                           "readme_excerpt": "Shipped a compiler"}]}  # fmt: skip
+    assert check("Shipped a compiler", exp) != []
+    assert check("Earned GPA 4.0", {}, [{"title": "P", "gpa": "4.0"}]) != []
+
+
+def test_fr_tlr_5_versioned_names_kept() -> None:
+    projects = [{"title": "App v1.2"}]
+    assert run({"projects": [{"title": "App v12"}]}, projects, {}) == [
+        Claim("project", "App v12")
+    ]
+    assert run({"projects": [{"title": "app V1.2"}]}, projects, {}) == []
