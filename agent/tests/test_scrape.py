@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -499,3 +499,73 @@ def test_fr_agt_3_adapter_undecodable_body_is_transient() -> None:
     page = FakePage([BadJsonResponse(f"{API}?page=1")])
     with pytest.raises(TransientScrapeError):
         playwright_fetch_page(page)(1)
+
+
+# --- mutation testing: kill survivors of the stop-rule mutants (FR-AGT-3) --------
+
+
+def test_fr_agt_3_posting_on_window_start_day_is_kept() -> None:
+    # Boundary: window_start = today - N days is inside the window (>=, not >).
+    base = PAGES[1]["models"][0]
+    edge = date(2026, 12, 5)  # TODAY - 7 days
+    page = page_of(1, with_date(base, edge, 31), with_date(base, date(2026, 12, 4), 32))
+    result = run(Recorder({1: page}, PAST_END), window=7)
+    assert jid(31) in ids(result)
+    assert jid(32) not in ids(result)
+
+
+def test_fr_agt_3_default_delay_bounds_are_2_and_6() -> None:
+    class SpyRng(random.Random):
+        calls: ClassVar[list[tuple[float, float]]] = []
+
+        def uniform(self, a: float, b: float) -> float:
+            self.calls.append((a, b))
+            return a
+
+    rng = SpyRng(0)
+    run(Recorder(PAGES, PAST_END), window=60, rng=rng)
+    assert rng.calls == [(2.0, 6.0)] * 3
+
+
+def test_fr_agt_3_scoring_ignores_qualifications_text() -> None:
+    # scrape() passes no qualifications; a term only in qualifications must not match.
+    base = PAGES[1]["models"][0]
+    model = {
+        **with_date(base, date(2026, 12, 11), 33),
+        "job_title": "t",
+        "job_desc": "d",
+    }
+    result = scrape(
+        Recorder({1: page_of(1, model)}, PAST_END).fetch,
+        seen={},
+        profile_terms=["xxxx"],
+        posted_within_days=30,
+        today=TODAY,
+        sleep=lambda _s: None,
+        rng=random.Random(0),
+        max_pages=5,
+    )
+    assert [(p.score, p.matched_terms) for p in result.postings] == [(0, [])]
+
+
+def test_fr_agt_3_missing_models_error_message() -> None:
+    rec = Recorder({1: {"total": 1, "models": None}}, PAST_END)
+    with pytest.raises(
+        TransientScrapeError, match=r"^jobs response has no models list$"
+    ):
+        run(rec)
+
+
+def test_fr_agt_3_unsorted_page_error_message() -> None:
+    bad = {**PAGES[1], "metadata": {**PAGES[1]["metadata"], "currentSort": []}}
+    with pytest.raises(
+        TransientScrapeError, match=r"^jobs page is not sorted newest first$"
+    ):
+        run(Recorder({1: bad}, PAST_END))
+
+
+def test_fr_agt_3_unreadable_date_error_message() -> None:
+    with pytest.raises(
+        TransientScrapeError, match=r"^posting has no readable posted date$"
+    ):
+        posted_date({"job_id": jid(1), "postdate": "soon"})
