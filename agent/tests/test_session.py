@@ -257,6 +257,21 @@ def test_fr_agt_2_login_times_out_without_writing_state(home: Path) -> None:
     assert launch.request.calls  # it did poll before giving up
 
 
+def test_fr_agt_2_login_never_probes_after_the_deadline(home: Path) -> None:
+    launch = FakeLaunch([FakeResponse(401), ok()])
+    now = [0.0]
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    with pytest.raises(TimeoutError):
+        session.login(
+            launch=launch, timeout_s=1, poll_s=2, sleep=sleep, clock=lambda: now[0]
+        )
+    assert not state_file(home).exists()
+    assert len(launch.request.calls) == 1
+
+
 def test_fr_agt_2_login_closes_browser_when_probe_errors(home: Path) -> None:
     launch = FakeLaunch([PlaywrightError("net::ERR_INTERNET_DISCONNECTED")])
     # Either propagates the network error or keeps polling until the timeout.
