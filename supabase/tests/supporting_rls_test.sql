@@ -157,8 +157,8 @@ select throws_ok($$update public.project_sources set repo_full_name = 'student-a
   where id = 'aaaaaaaa-0000-0000-0000-0000000000f1'$$, '42501', null,
   'FR-TLR-5 owner cannot change repo_full_name');
 select throws_ok($$insert into public.project_sources (user_id, source, title)
-  values ('11111111-1111-1111-1111-111111111111', 'gitlab', 'x')$$, '23514', null,
-  'FR-TLR-8 invalid project_sources.source rejected');
+  values ('11111111-1111-1111-1111-111111111111', 'gitlab', 'x')$$, '42501', null,
+  'FR-TLR-8 owner cannot insert any source other than manual');
 select throws_ok($$update public.project_sources set user_id = '22222222-2222-2222-2222-222222222222'
   where id = 'aaaaaaaa-0000-0000-0000-0000000000f2'$$, '42501', null,
   'FR-TLR-8 owner cannot move project_sources row to another student');

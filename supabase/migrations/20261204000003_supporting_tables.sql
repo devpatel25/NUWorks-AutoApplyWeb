@@ -76,6 +76,9 @@ create table public.project_sources (
   ticked boolean not null default true,
   updated_at timestamptz not null default now()
 );
+-- One row per repo per student, so a refresh upserts instead of duplicating.
+create unique index project_sources_github_repo_key
+  on public.project_sources (user_id, repo_full_name) where source = 'github';
 
 -- ---------------------------------------------------------------- FR-ONB-4 filter snapshots
 create table public.nuworks_filter_snapshots (
@@ -93,7 +96,9 @@ revoke all on public.devices, public.pairing_codes, public.push_subscriptions, p
 grant select on public.devices, public.agent_events, public.agent_uploads, public.project_sources,
   public.nuworks_filter_snapshots to authenticated;
 grant update (revoked_at) on public.devices to authenticated;
-grant insert, update on public.project_sources to authenticated;
+-- FR-TLR-5: github rows are written only by the agent route (service role). Students insert
+-- manual rows (policy) and may edit but never relabel or re-point a row (no source/repo_full_name).
+grant insert, update (title, summary, ticked, updated_at) on public.project_sources to authenticated;
 
 -- ---------------------------------------------------------------- RLS (default deny, no delete policies)
 alter table public.devices enable row level security;
@@ -105,12 +110,29 @@ alter table public.agent_uploads enable row level security;
 alter table public.project_sources enable row level security;
 alter table public.nuworks_filter_snapshots enable row level security;
 
+-- Not for the agent token: it has no use for token_hash.
 create policy devices_select on public.devices for select to authenticated
-  using (user_id = (select auth.uid()));
+  using (user_id = (select auth.uid()) and not (select public.is_agent()));
 -- Revoke: the column grant limits student updates to revoked_at.
 create policy devices_update on public.devices for update to authenticated
   using (user_id = (select auth.uid()) and not (select public.is_agent()))
   with check (user_id = (select auth.uid()) and not (select public.is_agent()));
+
+-- A07: revoking is one-way and the time is server-set. Once revoked_at is set it cannot change,
+-- and a client-supplied time (null or future) cannot weaken a new revoke.
+create function public.devices_revoke_guard() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if old.revoked_at is not null and new.revoked_at is distinct from old.revoked_at then
+    raise exception 'device is already revoked' using errcode = '42501';
+  end if;
+  if old.revoked_at is null and new.revoked_at is not null then
+    new.revoked_at := now();
+  end if;
+  return new;
+end $$;
+create trigger devices_revoke_guard before update on public.devices
+  for each row execute function public.devices_revoke_guard();
 
 create policy agent_events_select on public.agent_events for select to authenticated
   using (user_id = (select auth.uid()));
@@ -121,7 +143,8 @@ create policy agent_uploads_select on public.agent_uploads for select to authent
 create policy project_sources_select on public.project_sources for select to authenticated
   using (user_id = (select auth.uid()));
 create policy project_sources_insert on public.project_sources for insert to authenticated
-  with check (user_id = (select auth.uid()) and not (select public.is_agent()));
+  with check (user_id = (select auth.uid()) and not (select public.is_agent())
+              and source = 'manual');
 create policy project_sources_update on public.project_sources for update to authenticated
   using (user_id = (select auth.uid()) and not (select public.is_agent()))
   with check (user_id = (select auth.uid()) and not (select public.is_agent()));
@@ -133,7 +156,8 @@ create policy nuworks_filter_snapshots_select on public.nuworks_filter_snapshots
 -- Paths are {user_id}/{application_id}/{doc_type}.pdf. Students read their own folder; only the
 -- agent /session token writes, and only under its own prefix. No delete policy: cleanup (plan 3
 -- cron) runs as service role.
-insert into storage.buckets (id, name, public) values ('resumes', 'resumes', false);
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('resumes', 'resumes', false, 5242880, array['application/pdf']);
 
 create policy resumes_select on storage.objects for select to authenticated
   using (bucket_id = 'resumes'
