@@ -484,3 +484,15 @@ def test_fr_agt_2_cli_login_timeout_exits_non_zero(
     assert len(lines) == 1
     assert "timed out" in lines[0].lower()
     assert not state_file(home).exists()
+
+
+def test_write_private_json_keeps_the_old_file_when_serialising_fails(
+    home: Path,
+) -> None:
+    session.write_private_json("device.json", {"token": "old"})
+    with pytest.raises(TypeError):
+        session.write_private_json("device.json", {"token": object()})
+    assert json.loads((home / "device.json").read_text()) == {"token": "old"}
+    assert sorted(p.name for p in home.iterdir()) == [
+        "device.json"
+    ]  # no temp file left

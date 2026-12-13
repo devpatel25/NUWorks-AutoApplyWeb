@@ -1,0 +1,179 @@
+"""FR-AGT-1: pair with the web app and call /api/agent/v1 with the device token.
+
+The token is stored only on this laptop (0600) and sent only as a Bearer header to the
+paired https origin. It is never printed, logged or put in an error message.
+"""
+
+import json
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from importlib.metadata import PackageNotFoundError, version
+from typing import Any
+from urllib.parse import urlsplit
+
+from nuworks_agent.session import config_dir, write_private_json
+
+DEVICE_FILE = "device.json"
+TIMEOUT_S = 30
+
+# method, url, headers, body -> (status, response body)
+Transport = Callable[[str, str, dict[str, str], bytes | None], tuple[int, bytes]]
+
+
+class ApiError(Exception):
+    """The app refused or failed a request. Message holds the status, never a secret."""
+
+
+class Unauthorized(ApiError):
+    """401: the device token is revoked or unknown. The student must pair again."""
+
+
+@dataclass(frozen=True)
+class DeviceConfig:
+    api_url: str
+    token: str = field(repr=False)
+    device_id: str
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would carry the Bearer header to another host (or to http): refuse it."""
+
+    def redirect_request(self, *a: Any, **k: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def urllib_transport(
+    method: str, url: str, headers: dict[str, str], body: bytes | None
+) -> tuple[int, bytes]:
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise ApiError(f"could not reach the app ({type(e).__name__})") from None
+
+
+def _origin(api_url: str) -> str:
+    parts = urlsplit(api_url)
+    local = parts.hostname in ("localhost", "127.0.0.1")
+    if parts.scheme != "https" and not (parts.scheme == "http" and local):
+        raise ValueError("api url must be https (http only for localhost)")
+    if not parts.hostname:
+        raise ValueError("api url has no host")
+    if parts.username is not None or parts.password is not None:
+        raise ValueError("api url must not contain credentials")
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+def _call(
+    transport: Transport,
+    method: str,
+    api_url: str,
+    route: str,
+    body: Any = None,
+    token: str | None = None,
+) -> dict[str, Any]:
+    headers = {"Accept": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    data = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode()
+    status, raw = transport(
+        method, f"{_origin(api_url)}/api/agent/v1/{route}", headers, data
+    )
+    if status == 401:
+        raise Unauthorized(f"{route}: not authorized (401)")
+    if not 200 <= status < 300:
+        raise ApiError(f"{route} failed ({status})")
+    try:
+        out = json.loads(raw)
+    except ValueError:
+        raise ApiError(f"{route}: response is not JSON") from None
+    if not isinstance(out, dict):
+        raise ApiError(f"{route}: response is not an object")
+    return out
+
+
+def save_device(cfg: DeviceConfig) -> None:
+    write_private_json(
+        DEVICE_FILE,
+        {"api_url": cfg.api_url, "token": cfg.token, "device_id": cfg.device_id},
+    )
+
+
+def load_device() -> DeviceConfig | None:
+    try:
+        raw = json.loads((config_dir() / DEVICE_FILE).read_text())
+        return DeviceConfig(raw["api_url"], raw["token"], raw["device_id"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def pair(
+    api_url: str,
+    code: str,
+    device_name: str,
+    *,
+    transport: Transport = urllib_transport,
+) -> DeviceConfig:
+    """Swap the one-time code for a device token and store it on this laptop."""
+    out = _call(
+        transport, "POST", api_url, "pair", {"code": code, "device_name": device_name}
+    )
+    token, device_id = out.get("token"), out.get("device_id")
+    if not isinstance(token, str) or not isinstance(device_id, str):
+        raise ApiError("pair: response has no token")
+    cfg = DeviceConfig(_origin(api_url), token, device_id)
+    save_device(cfg)
+    return cfg
+
+
+def agent_version() -> str:
+    try:
+        return version("nuworks-agent")
+    except PackageNotFoundError:
+        return "0.0.0"
+
+
+class ApiClient:
+    def __init__(
+        self, device: DeviceConfig, *, transport: Transport = urllib_transport
+    ):
+        self._d = device
+        self._t = transport
+
+    def _do(self, method: str, route: str, body: Any = None) -> dict[str, Any]:
+        return _call(self._t, method, self._d.api_url, route, body, self._d.token)
+
+    def config(self) -> dict[str, Any]:
+        out = self._do("GET", "config")
+        if not isinstance(out.get("search_config"), dict) or not isinstance(
+            out.get("profile"), dict
+        ):
+            raise ApiError("config: malformed response")
+        return out
+
+    def upload_jobs(
+        self, jobs: list[dict[str, Any]], *, silent: bool
+    ) -> dict[str, Any]:
+        return self._do("POST", "jobs", {"jobs": jobs, "silent": silent})
+
+    def heartbeat(self, *, last_scrape_at: str | None, nuworks_session: str) -> None:
+        self._do(
+            "POST",
+            "heartbeat",
+            {
+                "last_scrape_at": last_scrape_at,
+                "version": agent_version(),
+                "nuworks_session": nuworks_session,
+            },
+        )
