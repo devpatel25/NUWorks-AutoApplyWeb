@@ -316,6 +316,15 @@ const edgeCases: (readonly [Name, string, unknown, boolean])[] = [
     workApp({ approved_versions: undefined }),
     false,
   ],
+  // Zod's record silently drops an own "__proto__" key; JSON Schema rejects it.
+  [
+    "WorkResponse",
+    "approved_versions __proto__ key (JSON.parse)",
+    workApp({
+      approved_versions: JSON.parse('{"resume":2,"__proto__":1}') as unknown,
+    }),
+    false,
+  ],
 ];
 
 describe("FR-AGT-3 Zod and the exported JSON Schema agree", () => {

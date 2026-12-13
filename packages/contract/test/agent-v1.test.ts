@@ -611,6 +611,7 @@ describe("FR-APR-3 WorkResponse approved_versions", () => {
     ["string version", { resume: "2" }],
     ["transcript key", { transcript: 1 }],
     ["unknown doc_type key", { portfolio: 1 }],
+    ["__proto__ key", JSON.parse('{"resume":2,"__proto__":1}') as unknown],
   ])("rejects %s", (_label, approved_versions) =>
     expect(parse({ approved_versions })).toBe(false),
   );
