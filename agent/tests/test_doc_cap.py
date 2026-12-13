@@ -135,3 +135,16 @@ def test_fr_agt_5_student_own_docs_untouched_ids_only_from_tracked_no_dupes() ->
     assert set(plan.delete_ids) <= {u.nuworks_document_id for u in tracked}
     assert len(plan.delete_ids) == len(set(plan.delete_ids))
     assert plan.delete_ids == ("d1", "d2")
+
+
+def test_fr_agt_5_id_protected_in_any_row_is_never_deleted() -> None:
+    # The same NUworks document id appears as the transcript and as a plain row: fail safe.
+    plan = plan_cap_reset(
+        max_documents=10,
+        current_count=10,
+        needed=1,
+        tracked=[up("x", app=None, transcript=True), up("x"), up("d1")],
+        submitting_application_id=CURRENT,
+    )
+    assert "x" not in plan.delete_ids
+    assert plan.delete_ids == ("d1",)
