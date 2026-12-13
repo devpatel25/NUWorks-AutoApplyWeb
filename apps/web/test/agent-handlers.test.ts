@@ -171,7 +171,7 @@ test("FR-AGT-6 recordHeartbeat stores one event for the device and answers ok", 
 
 // --- wiring through the D1 wrapper ---
 const token = "t".repeat(64);
-const wrapped = (s: AgentStore) =>
+const wrapped = () =>
   makeWithDevice({
     lookup: async () => ({ id: "dev-1", user_id: "user-1", revoked_at: null }),
     limiter: createRateLimiter({ limit: 60, now: () => 0 }),
@@ -188,7 +188,7 @@ const post = (route: (r: Request) => Promise<Response>, body: unknown) =>
 test("FR-AGT-3 /jobs rejects a user_id key, a foreign url host and an unknown key with 400, store untouched", async () => {
   const insertNewJobs = vi.fn(async () => []);
   const s = store({ insertNewJobs });
-  const route = wrapped(s)({ body: JobsUploadRequest }, ({ user_id, body }) =>
+  const route = wrapped()({ body: JobsUploadRequest }, ({ user_id, body }) =>
     uploadJobs(s, user_id, body),
   );
   const bad = [
@@ -203,7 +203,7 @@ test("FR-AGT-3 /jobs rejects a user_id key, a foreign url host and an unknown ke
 test("FR-AGT-6 /heartbeat takes user and device from the token, never the body", async () => {
   const rec = vi.fn(async () => {});
   const s = store({ recordHeartbeat: rec });
-  const route = wrapped(s)({ body: HeartbeatRequest }, ({ body, ...who }) =>
+  const route = wrapped()({ body: HeartbeatRequest }, ({ body, ...who }) =>
     recordHeartbeat(s, who, body),
   );
   const hb = { last_scrape_at: null, version: "0.1.0", nuworks_session: "ok" };

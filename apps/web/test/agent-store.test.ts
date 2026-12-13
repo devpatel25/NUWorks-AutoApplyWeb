@@ -21,6 +21,11 @@ const calls = () =>
     url: url as string,
     init: (init ?? {}) as RequestInit,
   }));
+const at = (i: number) => {
+  const c = calls()[i];
+  if (!c) throw new Error(`no fetch call ${i}`);
+  return c;
+};
 const hex = (n: number) => n.toString(16).padStart(32, "0");
 const job = (n: number) => ({
   nuworks_job_id: hex(n),
@@ -68,7 +73,8 @@ test("FR-AGT-3 insertNewJobs inserts jobs ignoring duplicates, then one new_matc
     .mockResolvedValueOnce(Response.json([{ id: "app-1", job_id: "job-1" }]));
   const out = await agentStore.insertNewJobs("user-1", [job(1), job(2)]);
   expect(out).toEqual([{ application_id: "app-1", nuworks_job_id: hex(1) }]);
-  const [jobsCall, appsCall] = calls();
+  const jobsCall = at(0);
+  const appsCall = at(1);
   expect(jobsCall.url).toContain("/jobs?on_conflict=user_id,nuworks_job_id");
   expect(
     String(
@@ -109,7 +115,7 @@ test("FR-AGT-3 insertNewJobs removes the jobs it just inserted when the applicat
     .mockResolvedValueOnce(new Response("boom", { status: 500 }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   await expect(agentStore.insertNewJobs("user-1", [job(1)])).rejects.toThrow();
-  const del = calls()[2];
+  const del = at(2);
   expect(del.init.method).toBe("DELETE");
   expect(del.url).toContain("/jobs?");
   expect(del.url).toContain("user_id=eq.user-1");
@@ -121,10 +127,10 @@ test("FR-AGT-6 recordHeartbeat appends a heartbeat agent_event for the device", 
   const detail = {
     last_scrape_at: null,
     version: "0.1.0",
-    nuworks_session: "ok",
+    nuworks_session: "ok" as const,
   };
   await agentStore.recordHeartbeat("user-1", "dev-1", detail);
-  const [c] = calls();
+  const c = at(0);
   expect(c.url).toContain("/agent_events");
   expect(c.init.method).toBe("POST");
   expect(JSON.parse(String(c.init.body))).toEqual({
