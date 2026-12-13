@@ -129,6 +129,9 @@ celerybeat.pid
 
 # Environments
 .env
+# Every env file stays local; only the names-only template is tracked (A02, A05).
+.env*
+!.env.example
 .venv
 env/
 venv/
