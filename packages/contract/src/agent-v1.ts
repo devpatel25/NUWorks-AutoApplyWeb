@@ -11,6 +11,7 @@ const text = (max: number) =>
   z
     .string()
     .max(max)
+    // eslint-disable-next-line no-control-regex -- rejecting NUL is the point
     .regex(/^[^\u0000]*$/, "NUL characters are not allowed");
 // Same rule for every key and value of request JSON, plus a depth cap so a
 // body of nested "[[[[" cannot overflow the stack (here or in JSON.stringify).
