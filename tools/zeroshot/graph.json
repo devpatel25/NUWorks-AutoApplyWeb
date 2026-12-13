@@ -147,10 +147,7 @@
                 "disposition": {
                   "type": {
                     "kind": "enum",
-                    "values": [
-                      "addressed",
-                      "declined"
-                    ]
+                    "values": ["addressed", "declined"]
                   },
                   "required": true
                 },
@@ -228,21 +225,14 @@
         "mode": {
           "type": {
             "kind": "enum",
-            "values": [
-              "pr"
-            ]
+            "values": ["pr"]
           },
           "required": false
         },
         "outcome": {
           "type": {
             "kind": "enum",
-            "values": [
-              "ci_failed",
-              "conflict",
-              "ready",
-              "repair_required"
-            ]
+            "values": ["ci_failed", "conflict", "ready", "repair_required"]
           },
           "required": false
         },
@@ -267,9 +257,7 @@
         "version": {
           "type": {
             "kind": "enum",
-            "values": [
-              "v2"
-            ]
+            "values": ["v2"]
           },
           "required": false
         }
@@ -336,36 +324,24 @@
         },
         "inputBindings": [
           {
-            "target": [
-              "task"
-            ],
+            "target": ["task"],
             "value": {
               "source": "state",
-              "path": [
-                "task"
-              ]
+              "path": ["task"]
             }
           },
           {
-            "target": [
-              "issueNumber"
-            ],
+            "target": ["issueNumber"],
             "value": {
               "source": "state",
-              "path": [
-                "issueNumber"
-              ]
+              "path": ["issueNumber"]
             }
           },
           {
-            "target": [
-              "issueTitle"
-            ],
+            "target": ["issueTitle"],
             "value": {
               "source": "state",
-              "path": [
-                "issueTitle"
-              ]
+              "path": ["issueTitle"]
             }
           }
         ],
@@ -374,49 +350,33 @@
             "value": {
               "node": "advisor",
               "channel": "out",
-              "path": [
-                "brief"
-              ]
+              "path": ["brief"]
             },
-            "target": [
-              "brief"
-            ]
+            "target": ["brief"]
           },
           {
             "value": {
               "node": "advisor",
               "channel": "out",
-              "path": [
-                "commit_area"
-              ]
+              "path": ["commit_area"]
             },
-            "target": [
-              "commitArea"
-            ]
+            "target": ["commitArea"]
           },
           {
             "value": {
               "node": "advisor",
               "channel": "out",
-              "path": [
-                "tier"
-              ]
+              "path": ["tier"]
             },
-            "target": [
-              "tier"
-            ]
+            "target": ["tier"]
           },
           {
             "value": {
               "node": "advisor",
               "channel": "out",
-              "path": [
-                "tier_reason"
-              ]
+              "path": ["tier_reason"]
             },
-            "target": [
-              "tierReason"
-            ]
+            "target": ["tierReason"]
           }
         ],
         "attempts": 1
@@ -541,10 +501,7 @@
                     "disposition": {
                       "type": {
                         "kind": "enum",
-                        "values": [
-                          "addressed",
-                          "declined"
-                        ]
+                        "values": ["addressed", "declined"]
                       },
                       "required": true
                     },
@@ -622,21 +579,14 @@
             "mode": {
               "type": {
                 "kind": "enum",
-                "values": [
-                  "pr"
-                ]
+                "values": ["pr"]
               },
               "required": false
             },
             "outcome": {
               "type": {
                 "kind": "enum",
-                "values": [
-                  "ci_failed",
-                  "conflict",
-                  "ready",
-                  "repair_required"
-                ]
+                "values": ["ci_failed", "conflict", "ready", "repair_required"]
               },
               "required": false
             },
@@ -661,19 +611,13 @@
             "version": {
               "type": {
                 "kind": "enum",
-                "values": [
-                  "v2"
-                ]
+                "values": ["v2"]
               },
               "required": false
             }
           }
         },
-        "promotedStatePaths": [
-          [
-            "redFeedback"
-          ]
-        ],
+        "promotedStatePaths": [["redFeedback"]],
         "maxIterations": 4,
         "until": {
           "kind": "in",
@@ -682,9 +626,7 @@
             "source": "signal",
             "field": "red"
           },
-          "labels": [
-            "failing"
-          ]
+          "labels": ["failing"]
         },
         "body": {
           "kind": "seq",
@@ -806,10 +748,7 @@
                       "disposition": {
                         "type": {
                           "kind": "enum",
-                          "values": [
-                            "addressed",
-                            "declined"
-                          ]
+                          "values": ["addressed", "declined"]
                         },
                         "required": true
                       },
@@ -887,9 +826,7 @@
               "mode": {
                 "type": {
                   "kind": "enum",
-                  "values": [
-                    "pr"
-                  ]
+                  "values": ["pr"]
                 },
                 "required": false
               },
@@ -926,19 +863,13 @@
               "version": {
                 "type": {
                   "kind": "enum",
-                  "values": [
-                    "v2"
-                  ]
+                  "values": ["v2"]
                 },
                 "required": false
               }
             }
           },
-          "promotedStatePaths": [
-            [
-              "redFeedback"
-            ]
-          ],
+          "promotedStatePaths": [["redFeedback"]],
           "children": [
             {
               "kind": "step",
@@ -984,36 +915,24 @@
               },
               "inputBindings": [
                 {
-                  "target": [
-                    "task"
-                  ],
+                  "target": ["task"],
                   "value": {
                     "source": "state",
-                    "path": [
-                      "task"
-                    ]
+                    "path": ["task"]
                   }
                 },
                 {
-                  "target": [
-                    "brief"
-                  ],
+                  "target": ["brief"],
                   "value": {
                     "source": "state",
-                    "path": [
-                      "brief"
-                    ]
+                    "path": ["brief"]
                   }
                 },
                 {
-                  "target": [
-                    "redFeedback"
-                  ],
+                  "target": ["redFeedback"],
                   "value": {
                     "source": "state",
-                    "path": [
-                      "redFeedback"
-                    ]
+                    "path": ["redFeedback"]
                   }
                 }
               ],
@@ -1058,47 +977,31 @@
               },
               "inputBindings": [
                 {
-                  "target": [
-                    "commitArea"
-                  ],
+                  "target": ["commitArea"],
                   "value": {
                     "source": "state",
-                    "path": [
-                      "commitArea"
-                    ]
+                    "path": ["commitArea"]
                   }
                 },
                 {
-                  "target": [
-                    "issueTitle"
-                  ],
+                  "target": ["issueTitle"],
                   "value": {
                     "source": "state",
-                    "path": [
-                      "issueTitle"
-                    ]
+                    "path": ["issueTitle"]
                   }
                 },
                 {
-                  "target": [
-                    "issueNumber"
-                  ],
+                  "target": ["issueNumber"],
                   "value": {
                     "source": "state",
-                    "path": [
-                      "issueNumber"
-                    ]
+                    "path": ["issueNumber"]
                   }
                 },
                 {
-                  "target": [
-                    "brief"
-                  ],
+                  "target": ["brief"],
                   "value": {
                     "source": "state",
-                    "path": [
-                      "brief"
-                    ]
+                    "path": ["brief"]
                   }
                 }
               ],
@@ -1107,21 +1010,14 @@
                   "value": {
                     "node": "red_gate",
                     "channel": "diagnostic",
-                    "path": [
-                      "message"
-                    ]
+                    "path": ["message"]
                   },
-                  "target": [
-                    "redFeedback"
-                  ]
+                  "target": ["redFeedback"]
                 }
               ],
               "attempts": 1,
               "signals": {
-                "red": [
-                  "failing",
-                  "not_failing"
-                ]
+                "red": ["failing", "not_failing"]
               },
               "diagnostic": {
                 "kind": "record",
@@ -1258,10 +1154,7 @@
                     "disposition": {
                       "type": {
                         "kind": "enum",
-                        "values": [
-                          "addressed",
-                          "declined"
-                        ]
+                        "values": ["addressed", "declined"]
                       },
                       "required": true
                     },
@@ -1339,21 +1232,14 @@
             "mode": {
               "type": {
                 "kind": "enum",
-                "values": [
-                  "pr"
-                ]
+                "values": ["pr"]
               },
               "required": false
             },
             "outcome": {
               "type": {
                 "kind": "enum",
-                "values": [
-                  "ci_failed",
-                  "conflict",
-                  "ready",
-                  "repair_required"
-                ]
+                "values": ["ci_failed", "conflict", "ready", "repair_required"]
               },
               "required": false
             },
@@ -1378,9 +1264,7 @@
             "version": {
               "type": {
                 "kind": "enum",
-                "values": [
-                  "v2"
-                ]
+                "values": ["v2"]
               },
               "required": false
             }
@@ -1396,9 +1280,7 @@
                 "source": "group",
                 "field": "terminated"
               },
-              "labels": [
-                "converged"
-              ]
+              "labels": ["converged"]
             },
             "node": {
               "kind": "seq",
@@ -1520,10 +1402,7 @@
                           "disposition": {
                             "type": {
                               "kind": "enum",
-                              "values": [
-                                "addressed",
-                                "declined"
-                              ]
+                              "values": ["addressed", "declined"]
                             },
                             "required": true
                           },
@@ -1601,9 +1480,7 @@
                   "mode": {
                     "type": {
                       "kind": "enum",
-                      "values": [
-                        "pr"
-                      ]
+                      "values": ["pr"]
                     },
                     "required": false
                   },
@@ -1640,9 +1517,7 @@
                   "version": {
                     "type": {
                       "kind": "enum",
-                      "values": [
-                        "v2"
-                      ]
+                      "values": ["v2"]
                     },
                     "required": false
                   }
@@ -1770,10 +1645,7 @@
                               "disposition": {
                                 "type": {
                                   "kind": "enum",
-                                  "values": [
-                                    "addressed",
-                                    "declined"
-                                  ]
+                                  "values": ["addressed", "declined"]
                                 },
                                 "required": true
                               },
@@ -1851,9 +1723,7 @@
                       "mode": {
                         "type": {
                           "kind": "enum",
-                          "values": [
-                            "pr"
-                          ]
+                          "values": ["pr"]
                         },
                         "required": false
                       },
@@ -1890,9 +1760,7 @@
                       "version": {
                         "type": {
                           "kind": "enum",
-                          "values": [
-                            "v2"
-                          ]
+                          "values": ["v2"]
                         },
                         "required": false
                       }
@@ -2020,10 +1888,7 @@
                                 "disposition": {
                                   "type": {
                                     "kind": "enum",
-                                    "values": [
-                                      "addressed",
-                                      "declined"
-                                    ]
+                                    "values": ["addressed", "declined"]
                                   },
                                   "required": true
                                 },
@@ -2101,9 +1966,7 @@
                         "mode": {
                           "type": {
                             "kind": "enum",
-                            "values": [
-                              "pr"
-                            ]
+                            "values": ["pr"]
                           },
                           "required": false
                         },
@@ -2140,42 +2003,22 @@
                         "version": {
                           "type": {
                             "kind": "enum",
-                            "values": [
-                              "v2"
-                            ]
+                            "values": ["v2"]
                           },
                           "required": false
                         }
                       }
                     },
                     "promotedStatePaths": [
-                      [
-                        "rounds"
-                      ],
-                      [
-                        "title"
-                      ],
-                      [
-                        "description"
-                      ],
-                      [
-                        "remainingGaps"
-                      ],
-                      [
-                        "checkFeedback"
-                      ],
-                      [
-                        "codeFeedback"
-                      ],
-                      [
-                        "acceptanceFeedback"
-                      ],
-                      [
-                        "deliveryFeedback"
-                      ],
-                      [
-                        "phase"
-                      ]
+                      ["rounds"],
+                      ["title"],
+                      ["description"],
+                      ["remainingGaps"],
+                      ["checkFeedback"],
+                      ["codeFeedback"],
+                      ["acceptanceFeedback"],
+                      ["deliveryFeedback"],
+                      ["phase"]
                     ],
                     "children": [
                       {
@@ -2212,25 +2055,17 @@
                         },
                         "inputBindings": [
                           {
-                            "target": [
-                              "tier"
-                            ],
+                            "target": ["tier"],
                             "value": {
                               "source": "state",
-                              "path": [
-                                "tier"
-                              ]
+                              "path": ["tier"]
                             }
                           },
                           {
-                            "target": [
-                              "rounds"
-                            ],
+                            "target": ["rounds"],
                             "value": {
                               "source": "state",
-                              "path": [
-                                "rounds"
-                              ]
+                              "path": ["rounds"]
                             }
                           }
                         ],
@@ -2239,22 +2074,14 @@
                             "value": {
                               "node": "round_counter",
                               "channel": "out",
-                              "path": [
-                                "rounds"
-                              ]
+                              "path": ["rounds"]
                             },
-                            "target": [
-                              "rounds"
-                            ]
+                            "target": ["rounds"]
                           }
                         ],
                         "attempts": 1,
                         "signals": {
-                          "tier": [
-                            "haiku",
-                            "opus",
-                            "sonnet"
-                          ]
+                          "tier": ["haiku", "opus", "sonnet"]
                         },
                         "diagnostic": {
                           "kind": "record",
@@ -2381,10 +2208,7 @@
                                     "disposition": {
                                       "type": {
                                         "kind": "enum",
-                                        "values": [
-                                          "addressed",
-                                          "declined"
-                                        ]
+                                        "values": ["addressed", "declined"]
                                       },
                                       "required": true
                                     },
@@ -2462,9 +2286,7 @@
                             "mode": {
                               "type": {
                                 "kind": "enum",
-                                "values": [
-                                  "pr"
-                                ]
+                                "values": ["pr"]
                               },
                               "required": false
                             },
@@ -2501,24 +2323,16 @@
                             "version": {
                               "type": {
                                 "kind": "enum",
-                                "values": [
-                                  "v2"
-                                ]
+                                "values": ["v2"]
                               },
                               "required": false
                             }
                           }
                         },
                         "promotedStatePaths": [
-                          [
-                            "title"
-                          ],
-                          [
-                            "description"
-                          ],
-                          [
-                            "remainingGaps"
-                          ]
+                          ["title"],
+                          ["description"],
+                          ["remainingGaps"]
                         ],
                         "branches": [
                           {
@@ -2529,9 +2343,7 @@
                                 "source": "signal",
                                 "field": "tier"
                               },
-                              "labels": [
-                                "haiku"
-                              ]
+                              "labels": ["haiku"]
                             },
                             "node": {
                               "kind": "step",
@@ -2610,80 +2422,52 @@
                               },
                               "inputBindings": [
                                 {
-                                  "target": [
-                                    "task"
-                                  ],
+                                  "target": ["task"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "task"
-                                    ]
+                                    "path": ["task"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "issueNumber"
-                                  ],
+                                  "target": ["issueNumber"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "issueNumber"
-                                    ]
+                                    "path": ["issueNumber"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "brief"
-                                  ],
+                                  "target": ["brief"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "brief"
-                                    ]
+                                    "path": ["brief"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "checkFeedback"
-                                  ],
+                                  "target": ["checkFeedback"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "checkFeedback"
-                                    ]
+                                    "path": ["checkFeedback"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "codeFeedback"
-                                  ],
+                                  "target": ["codeFeedback"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "codeFeedback"
-                                    ]
+                                    "path": ["codeFeedback"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "acceptanceFeedback"
-                                  ],
+                                  "target": ["acceptanceFeedback"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "acceptanceFeedback"
-                                    ]
+                                    "path": ["acceptanceFeedback"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "deliveryFeedback"
-                                  ],
+                                  "target": ["deliveryFeedback"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "deliveryFeedback"
-                                    ]
+                                    "path": ["deliveryFeedback"]
                                   }
                                 }
                               ],
@@ -2692,37 +2476,25 @@
                                   "value": {
                                     "node": "impl_haiku",
                                     "channel": "out",
-                                    "path": [
-                                      "title"
-                                    ]
+                                    "path": ["title"]
                                   },
-                                  "target": [
-                                    "title"
-                                  ]
+                                  "target": ["title"]
                                 },
                                 {
                                   "value": {
                                     "node": "impl_haiku",
                                     "channel": "out",
-                                    "path": [
-                                      "description"
-                                    ]
+                                    "path": ["description"]
                                   },
-                                  "target": [
-                                    "description"
-                                  ]
+                                  "target": ["description"]
                                 },
                                 {
                                   "value": {
                                     "node": "impl_haiku",
                                     "channel": "out",
-                                    "path": [
-                                      "remaining_gaps"
-                                    ]
+                                    "path": ["remaining_gaps"]
                                   },
-                                  "target": [
-                                    "remainingGaps"
-                                  ]
+                                  "target": ["remainingGaps"]
                                 }
                               ],
                               "attempts": 1
@@ -2736,9 +2508,7 @@
                                 "source": "signal",
                                 "field": "tier"
                               },
-                              "labels": [
-                                "sonnet"
-                              ]
+                              "labels": ["sonnet"]
                             },
                             "node": {
                               "kind": "step",
@@ -2817,80 +2587,52 @@
                               },
                               "inputBindings": [
                                 {
-                                  "target": [
-                                    "task"
-                                  ],
+                                  "target": ["task"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "task"
-                                    ]
+                                    "path": ["task"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "issueNumber"
-                                  ],
+                                  "target": ["issueNumber"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "issueNumber"
-                                    ]
+                                    "path": ["issueNumber"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "brief"
-                                  ],
+                                  "target": ["brief"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "brief"
-                                    ]
+                                    "path": ["brief"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "checkFeedback"
-                                  ],
+                                  "target": ["checkFeedback"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "checkFeedback"
-                                    ]
+                                    "path": ["checkFeedback"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "codeFeedback"
-                                  ],
+                                  "target": ["codeFeedback"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "codeFeedback"
-                                    ]
+                                    "path": ["codeFeedback"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "acceptanceFeedback"
-                                  ],
+                                  "target": ["acceptanceFeedback"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "acceptanceFeedback"
-                                    ]
+                                    "path": ["acceptanceFeedback"]
                                   }
                                 },
                                 {
-                                  "target": [
-                                    "deliveryFeedback"
-                                  ],
+                                  "target": ["deliveryFeedback"],
                                   "value": {
                                     "source": "state",
-                                    "path": [
-                                      "deliveryFeedback"
-                                    ]
+                                    "path": ["deliveryFeedback"]
                                   }
                                 }
                               ],
@@ -2899,37 +2641,25 @@
                                   "value": {
                                     "node": "impl_sonnet",
                                     "channel": "out",
-                                    "path": [
-                                      "title"
-                                    ]
+                                    "path": ["title"]
                                   },
-                                  "target": [
-                                    "title"
-                                  ]
+                                  "target": ["title"]
                                 },
                                 {
                                   "value": {
                                     "node": "impl_sonnet",
                                     "channel": "out",
-                                    "path": [
-                                      "description"
-                                    ]
+                                    "path": ["description"]
                                   },
-                                  "target": [
-                                    "description"
-                                  ]
+                                  "target": ["description"]
                                 },
                                 {
                                   "value": {
                                     "node": "impl_sonnet",
                                     "channel": "out",
-                                    "path": [
-                                      "remaining_gaps"
-                                    ]
+                                    "path": ["remaining_gaps"]
                                   },
-                                  "target": [
-                                    "remainingGaps"
-                                  ]
+                                  "target": ["remainingGaps"]
                                 }
                               ],
                               "attempts": 1
@@ -3013,80 +2743,52 @@
                           },
                           "inputBindings": [
                             {
-                              "target": [
-                                "task"
-                              ],
+                              "target": ["task"],
                               "value": {
                                 "source": "state",
-                                "path": [
-                                  "task"
-                                ]
+                                "path": ["task"]
                               }
                             },
                             {
-                              "target": [
-                                "issueNumber"
-                              ],
+                              "target": ["issueNumber"],
                               "value": {
                                 "source": "state",
-                                "path": [
-                                  "issueNumber"
-                                ]
+                                "path": ["issueNumber"]
                               }
                             },
                             {
-                              "target": [
-                                "brief"
-                              ],
+                              "target": ["brief"],
                               "value": {
                                 "source": "state",
-                                "path": [
-                                  "brief"
-                                ]
+                                "path": ["brief"]
                               }
                             },
                             {
-                              "target": [
-                                "checkFeedback"
-                              ],
+                              "target": ["checkFeedback"],
                               "value": {
                                 "source": "state",
-                                "path": [
-                                  "checkFeedback"
-                                ]
+                                "path": ["checkFeedback"]
                               }
                             },
                             {
-                              "target": [
-                                "codeFeedback"
-                              ],
+                              "target": ["codeFeedback"],
                               "value": {
                                 "source": "state",
-                                "path": [
-                                  "codeFeedback"
-                                ]
+                                "path": ["codeFeedback"]
                               }
                             },
                             {
-                              "target": [
-                                "acceptanceFeedback"
-                              ],
+                              "target": ["acceptanceFeedback"],
                               "value": {
                                 "source": "state",
-                                "path": [
-                                  "acceptanceFeedback"
-                                ]
+                                "path": ["acceptanceFeedback"]
                               }
                             },
                             {
-                              "target": [
-                                "deliveryFeedback"
-                              ],
+                              "target": ["deliveryFeedback"],
                               "value": {
                                 "source": "state",
-                                "path": [
-                                  "deliveryFeedback"
-                                ]
+                                "path": ["deliveryFeedback"]
                               }
                             }
                           ],
@@ -3095,37 +2797,25 @@
                               "value": {
                                 "node": "impl_opus",
                                 "channel": "out",
-                                "path": [
-                                  "title"
-                                ]
+                                "path": ["title"]
                               },
-                              "target": [
-                                "title"
-                              ]
+                              "target": ["title"]
                             },
                             {
                               "value": {
                                 "node": "impl_opus",
                                 "channel": "out",
-                                "path": [
-                                  "description"
-                                ]
+                                "path": ["description"]
                               },
-                              "target": [
-                                "description"
-                              ]
+                              "target": ["description"]
                             },
                             {
                               "value": {
                                 "node": "impl_opus",
                                 "channel": "out",
-                                "path": [
-                                  "remaining_gaps"
-                                ]
+                                "path": ["remaining_gaps"]
                               },
-                              "target": [
-                                "remainingGaps"
-                              ]
+                              "target": ["remainingGaps"]
                             }
                           ],
                           "attempts": 1
@@ -3147,21 +2837,14 @@
                             "value": {
                               "node": "green_gate",
                               "channel": "diagnostic",
-                              "path": [
-                                "message"
-                              ]
+                              "path": ["message"]
                             },
-                            "target": [
-                              "checkFeedback"
-                            ]
+                            "target": ["checkFeedback"]
                           }
                         ],
                         "attempts": 1,
                         "signals": {
-                          "checks": [
-                            "failed",
-                            "passed"
-                          ]
+                          "checks": ["failed", "passed"]
                         },
                         "diagnostic": {
                           "kind": "record",
@@ -3295,10 +2978,7 @@
                                     "disposition": {
                                       "type": {
                                         "kind": "enum",
-                                        "values": [
-                                          "addressed",
-                                          "declined"
-                                        ]
+                                        "values": ["addressed", "declined"]
                                       },
                                       "required": true
                                     },
@@ -3376,9 +3056,7 @@
                             "mode": {
                               "type": {
                                 "kind": "enum",
-                                "values": [
-                                  "pr"
-                                ]
+                                "values": ["pr"]
                               },
                               "required": false
                             },
@@ -3415,27 +3093,17 @@
                             "version": {
                               "type": {
                                 "kind": "enum",
-                                "values": [
-                                  "v2"
-                                ]
+                                "values": ["v2"]
                               },
                               "required": false
                             }
                           }
                         },
                         "promotedStatePaths": [
-                          [
-                            "codeFeedback"
-                          ],
-                          [
-                            "acceptanceFeedback"
-                          ],
-                          [
-                            "deliveryFeedback"
-                          ],
-                          [
-                            "phase"
-                          ]
+                          ["codeFeedback"],
+                          ["acceptanceFeedback"],
+                          ["deliveryFeedback"],
+                          ["phase"]
                         ],
                         "branches": [
                           {
@@ -3446,9 +3114,7 @@
                                 "source": "signal",
                                 "field": "checks"
                               },
-                              "labels": [
-                                "passed"
-                              ]
+                              "labels": ["passed"]
                             },
                             "node": {
                               "kind": "seq",
@@ -3651,9 +3317,7 @@
                                   "mode": {
                                     "type": {
                                       "kind": "enum",
-                                      "values": [
-                                        "pr"
-                                      ]
+                                      "values": ["pr"]
                                     },
                                     "required": false
                                   },
@@ -3690,27 +3354,17 @@
                                   "version": {
                                     "type": {
                                       "kind": "enum",
-                                      "values": [
-                                        "v2"
-                                      ]
+                                      "values": ["v2"]
                                     },
                                     "required": false
                                   }
                                 }
                               },
                               "promotedStatePaths": [
-                                [
-                                  "codeFeedback"
-                                ],
-                                [
-                                  "acceptanceFeedback"
-                                ],
-                                [
-                                  "deliveryFeedback"
-                                ],
-                                [
-                                  "phase"
-                                ]
+                                ["codeFeedback"],
+                                ["acceptanceFeedback"],
+                                ["deliveryFeedback"],
+                                ["phase"]
                               ],
                               "children": [
                                 {
@@ -3914,9 +3568,7 @@
                                       "mode": {
                                         "type": {
                                           "kind": "enum",
-                                          "values": [
-                                            "pr"
-                                          ]
+                                          "values": ["pr"]
                                         },
                                         "required": false
                                       },
@@ -3953,21 +3605,15 @@
                                       "version": {
                                         "type": {
                                           "kind": "enum",
-                                          "values": [
-                                            "v2"
-                                          ]
+                                          "values": ["v2"]
                                         },
                                         "required": false
                                       }
                                     }
                                   },
                                   "promotedStatePaths": [
-                                    [
-                                      "codeFeedback"
-                                    ],
-                                    [
-                                      "acceptanceFeedback"
-                                    ]
+                                    ["codeFeedback"],
+                                    ["acceptanceFeedback"]
                                   ],
                                   "join": {
                                     "kind": "all"
@@ -4000,25 +3646,17 @@
                                       },
                                       "inputBindings": [
                                         {
-                                          "target": [
-                                            "task"
-                                          ],
+                                          "target": ["task"],
                                           "value": {
                                             "source": "state",
-                                            "path": [
-                                              "task"
-                                            ]
+                                            "path": ["task"]
                                           }
                                         },
                                         {
-                                          "target": [
-                                            "brief"
-                                          ],
+                                          "target": ["brief"],
                                           "value": {
                                             "source": "state",
-                                            "path": [
-                                              "brief"
-                                            ]
+                                            "path": ["brief"]
                                           }
                                         }
                                       ],
@@ -4027,21 +3665,14 @@
                                           "value": {
                                             "node": "code",
                                             "channel": "diagnostic",
-                                            "path": [
-                                              "message"
-                                            ]
+                                            "path": ["message"]
                                           },
-                                          "target": [
-                                            "codeFeedback"
-                                          ]
+                                          "target": ["codeFeedback"]
                                         }
                                       ],
                                       "attempts": 1,
                                       "signals": {
-                                        "verdict": [
-                                          "accepted",
-                                          "rejected"
-                                        ]
+                                        "verdict": ["accepted", "rejected"]
                                       },
                                       "diagnostic": {
                                         "kind": "record",
@@ -4082,25 +3713,17 @@
                                       },
                                       "inputBindings": [
                                         {
-                                          "target": [
-                                            "task"
-                                          ],
+                                          "target": ["task"],
                                           "value": {
                                             "source": "state",
-                                            "path": [
-                                              "task"
-                                            ]
+                                            "path": ["task"]
                                           }
                                         },
                                         {
-                                          "target": [
-                                            "brief"
-                                          ],
+                                          "target": ["brief"],
                                           "value": {
                                             "source": "state",
-                                            "path": [
-                                              "brief"
-                                            ]
+                                            "path": ["brief"]
                                           }
                                         }
                                       ],
@@ -4109,21 +3732,14 @@
                                           "value": {
                                             "node": "security",
                                             "channel": "diagnostic",
-                                            "path": [
-                                              "message"
-                                            ]
+                                            "path": ["message"]
                                           },
-                                          "target": [
-                                            "acceptanceFeedback"
-                                          ]
+                                          "target": ["acceptanceFeedback"]
                                         }
                                       ],
                                       "attempts": 1,
                                       "signals": {
-                                        "verdict": [
-                                          "accepted",
-                                          "rejected"
-                                        ]
+                                        "verdict": ["accepted", "rejected"]
                                       },
                                       "diagnostic": {
                                         "kind": "record",
@@ -4340,9 +3956,7 @@
                                       "mode": {
                                         "type": {
                                           "kind": "enum",
-                                          "values": [
-                                            "pr"
-                                          ]
+                                          "values": ["pr"]
                                         },
                                         "required": false
                                       },
@@ -4379,21 +3993,15 @@
                                       "version": {
                                         "type": {
                                           "kind": "enum",
-                                          "values": [
-                                            "v2"
-                                          ]
+                                          "values": ["v2"]
                                         },
                                         "required": false
                                       }
                                     }
                                   },
                                   "promotedStatePaths": [
-                                    [
-                                      "deliveryFeedback"
-                                    ],
-                                    [
-                                      "phase"
-                                    ]
+                                    ["deliveryFeedback"],
+                                    ["phase"]
                                   ],
                                   "branches": [
                                     {
@@ -4447,9 +4055,7 @@
                                               "source": "signal",
                                               "field": "verdict"
                                             },
-                                            "labels": [
-                                              "accepted"
-                                            ]
+                                            "labels": ["accepted"]
                                           },
                                           {
                                             "kind": "in",
@@ -4458,9 +4064,7 @@
                                               "source": "signal",
                                               "field": "verdict"
                                             },
-                                            "labels": [
-                                              "accepted"
-                                            ]
+                                            "labels": ["accepted"]
                                           }
                                         ]
                                       },
@@ -4665,9 +4269,7 @@
                                             "mode": {
                                               "type": {
                                                 "kind": "enum",
-                                                "values": [
-                                                  "pr"
-                                                ]
+                                                "values": ["pr"]
                                               },
                                               "required": false
                                             },
@@ -4704,21 +4306,15 @@
                                             "version": {
                                               "type": {
                                                 "kind": "enum",
-                                                "values": [
-                                                  "v2"
-                                                ]
+                                                "values": ["v2"]
                                               },
                                               "required": false
                                             }
                                           }
                                         },
                                         "promotedStatePaths": [
-                                          [
-                                            "deliveryFeedback"
-                                          ],
-                                          [
-                                            "phase"
-                                          ]
+                                          ["deliveryFeedback"],
+                                          ["phase"]
                                         ],
                                         "children": [
                                           {
@@ -4819,9 +4415,7 @@
                                                 "mode": {
                                                   "type": {
                                                     "kind": "enum",
-                                                    "values": [
-                                                      "pr"
-                                                    ]
+                                                    "values": ["pr"]
                                                   },
                                                   "required": true
                                                 },
@@ -4858,9 +4452,7 @@
                                                 "version": {
                                                   "type": {
                                                     "kind": "enum",
-                                                    "values": [
-                                                      "v2"
-                                                    ]
+                                                    "values": ["v2"]
                                                   },
                                                   "required": true
                                                 }
@@ -4868,47 +4460,31 @@
                                             },
                                             "inputBindings": [
                                               {
-                                                "target": [
-                                                  "title"
-                                                ],
+                                                "target": ["title"],
                                                 "value": {
                                                   "source": "state",
-                                                  "path": [
-                                                    "title"
-                                                  ]
+                                                  "path": ["title"]
                                                 }
                                               },
                                               {
-                                                "target": [
-                                                  "description"
-                                                ],
+                                                "target": ["description"],
                                                 "value": {
                                                   "source": "state",
-                                                  "path": [
-                                                    "description"
-                                                  ]
+                                                  "path": ["description"]
                                                 }
                                               },
                                               {
-                                                "target": [
-                                                  "issueNumber"
-                                                ],
+                                                "target": ["issueNumber"],
                                                 "value": {
                                                   "source": "state",
-                                                  "path": [
-                                                    "issueNumber"
-                                                  ]
+                                                  "path": ["issueNumber"]
                                                 }
                                               },
                                               {
-                                                "target": [
-                                                  "reviewResponses"
-                                                ],
+                                                "target": ["reviewResponses"],
                                                 "value": {
                                                   "source": "state",
-                                                  "path": [
-                                                    "reviewResponses"
-                                                  ]
+                                                  "path": ["reviewResponses"]
                                                 }
                                               }
                                             ],
@@ -4917,122 +4493,81 @@
                                                 "value": {
                                                   "node": "deliver",
                                                   "channel": "out",
-                                                  "path": [
-                                                    "headRevision"
-                                                  ]
+                                                  "path": ["headRevision"]
                                                 },
-                                                "target": [
-                                                  "headRevision"
-                                                ]
+                                                "target": ["headRevision"]
                                               },
                                               {
                                                 "value": {
                                                   "node": "deliver",
                                                   "channel": "out",
-                                                  "path": [
-                                                    "links"
-                                                  ]
+                                                  "path": ["links"]
                                                 },
-                                                "target": [
-                                                  "links"
-                                                ]
+                                                "target": ["links"]
                                               },
                                               {
                                                 "value": {
                                                   "node": "deliver",
                                                   "channel": "out",
-                                                  "path": [
-                                                    "mode"
-                                                  ]
+                                                  "path": ["mode"]
                                                 },
-                                                "target": [
-                                                  "mode"
-                                                ]
+                                                "target": ["mode"]
                                               },
                                               {
                                                 "value": {
                                                   "node": "deliver",
                                                   "channel": "out",
-                                                  "path": [
-                                                    "outcome"
-                                                  ]
+                                                  "path": ["outcome"]
                                                 },
-                                                "target": [
-                                                  "outcome"
-                                                ]
+                                                "target": ["outcome"]
                                               },
                                               {
                                                 "value": {
                                                   "node": "deliver",
                                                   "channel": "out",
-                                                  "path": [
-                                                    "pullRequestId"
-                                                  ]
+                                                  "path": ["pullRequestId"]
                                                 },
-                                                "target": [
-                                                  "pullRequestId"
-                                                ]
+                                                "target": ["pullRequestId"]
                                               },
                                               {
                                                 "value": {
                                                   "node": "deliver",
                                                   "channel": "out",
-                                                  "path": [
-                                                    "repository"
-                                                  ]
+                                                  "path": ["repository"]
                                                 },
-                                                "target": [
-                                                  "repository"
-                                                ]
+                                                "target": ["repository"]
                                               },
                                               {
                                                 "value": {
                                                   "node": "deliver",
                                                   "channel": "out",
-                                                  "path": [
-                                                    "targetBranch"
-                                                  ]
+                                                  "path": ["targetBranch"]
                                                 },
-                                                "target": [
-                                                  "targetBranch"
-                                                ]
+                                                "target": ["targetBranch"]
                                               },
                                               {
                                                 "value": {
                                                   "node": "deliver",
                                                   "channel": "out",
-                                                  "path": [
-                                                    "version"
-                                                  ]
+                                                  "path": ["version"]
                                                 },
-                                                "target": [
-                                                  "version"
-                                                ]
+                                                "target": ["version"]
                                               },
                                               {
                                                 "value": {
                                                   "node": "deliver",
                                                   "channel": "diagnostic",
-                                                  "path": [
-                                                    "message"
-                                                  ]
+                                                  "path": ["message"]
                                                 },
-                                                "target": [
-                                                  "deliveryFeedback"
-                                                ]
+                                                "target": ["deliveryFeedback"]
                                               },
                                               {
                                                 "value": {
                                                   "node": "deliver",
                                                   "channel": "signal",
-                                                  "path": [
-                                                    "delivery"
-                                                  ]
+                                                  "path": ["delivery"]
                                                 },
-                                                "target": [
-                                                  "phase",
-                                                  "after"
-                                                ]
+                                                "target": ["phase", "after"]
                                               }
                                             ],
                                             "attempts": 1,
@@ -5257,9 +4792,7 @@
                                                 "mode": {
                                                   "type": {
                                                     "kind": "enum",
-                                                    "values": [
-                                                      "pr"
-                                                    ]
+                                                    "values": ["pr"]
                                                   },
                                                   "required": false
                                                 },
@@ -5296,9 +4829,7 @@
                                                 "version": {
                                                   "type": {
                                                     "kind": "enum",
-                                                    "values": [
-                                                      "v2"
-                                                    ]
+                                                    "values": ["v2"]
                                                   },
                                                   "required": false
                                                 }
@@ -5541,9 +5072,7 @@
                                                       "mode": {
                                                         "type": {
                                                           "kind": "enum",
-                                                          "values": [
-                                                            "pr"
-                                                          ]
+                                                          "values": ["pr"]
                                                         },
                                                         "required": false
                                                       },
@@ -5580,9 +5109,7 @@
                                                       "version": {
                                                         "type": {
                                                           "kind": "enum",
-                                                          "values": [
-                                                            "v2"
-                                                          ]
+                                                          "values": ["v2"]
                                                         },
                                                         "required": false
                                                       }
@@ -5595,9 +5122,7 @@
                                                   },
                                                   "over": {
                                                     "source": "state",
-                                                    "path": [
-                                                      "continueItems"
-                                                    ]
+                                                    "path": ["continueItems"]
                                                   },
                                                   "maxItems": 1,
                                                   "promotedStatePaths": []
@@ -5639,9 +5164,7 @@
                                                   "mode": {
                                                     "type": {
                                                       "kind": "enum",
-                                                      "values": [
-                                                        "pr"
-                                                      ]
+                                                      "values": ["pr"]
                                                     },
                                                     "required": true
                                                   },
@@ -5678,9 +5201,7 @@
                                                   "version": {
                                                     "type": {
                                                       "kind": "enum",
-                                                      "values": [
-                                                        "v2"
-                                                      ]
+                                                      "values": ["v2"]
                                                     },
                                                     "required": true
                                                   }
@@ -5688,91 +5209,59 @@
                                               },
                                               "bindings": [
                                                 {
-                                                  "target": [
-                                                    "headRevision"
-                                                  ],
+                                                  "target": ["headRevision"],
                                                   "value": {
                                                     "source": "state",
-                                                    "path": [
-                                                      "headRevision"
-                                                    ]
+                                                    "path": ["headRevision"]
                                                   }
                                                 },
                                                 {
-                                                  "target": [
-                                                    "links"
-                                                  ],
+                                                  "target": ["links"],
                                                   "value": {
                                                     "source": "state",
-                                                    "path": [
-                                                      "links"
-                                                    ]
+                                                    "path": ["links"]
                                                   }
                                                 },
                                                 {
-                                                  "target": [
-                                                    "mode"
-                                                  ],
+                                                  "target": ["mode"],
                                                   "value": {
                                                     "source": "state",
-                                                    "path": [
-                                                      "mode"
-                                                    ]
+                                                    "path": ["mode"]
                                                   }
                                                 },
                                                 {
-                                                  "target": [
-                                                    "outcome"
-                                                  ],
+                                                  "target": ["outcome"],
                                                   "value": {
                                                     "source": "state",
-                                                    "path": [
-                                                      "outcome"
-                                                    ]
+                                                    "path": ["outcome"]
                                                   }
                                                 },
                                                 {
-                                                  "target": [
-                                                    "pullRequestId"
-                                                  ],
+                                                  "target": ["pullRequestId"],
                                                   "value": {
                                                     "source": "state",
-                                                    "path": [
-                                                      "pullRequestId"
-                                                    ]
+                                                    "path": ["pullRequestId"]
                                                   }
                                                 },
                                                 {
-                                                  "target": [
-                                                    "repository"
-                                                  ],
+                                                  "target": ["repository"],
                                                   "value": {
                                                     "source": "state",
-                                                    "path": [
-                                                      "repository"
-                                                    ]
+                                                    "path": ["repository"]
                                                   }
                                                 },
                                                 {
-                                                  "target": [
-                                                    "targetBranch"
-                                                  ],
+                                                  "target": ["targetBranch"],
                                                   "value": {
                                                     "source": "state",
-                                                    "path": [
-                                                      "targetBranch"
-                                                    ]
+                                                    "path": ["targetBranch"]
                                                   }
                                                 },
                                                 {
-                                                  "target": [
-                                                    "version"
-                                                  ],
+                                                  "target": ["version"],
                                                   "value": {
                                                     "source": "state",
-                                                    "path": [
-                                                      "version"
-                                                    ]
+                                                    "path": ["version"]
                                                   }
                                                 }
                                               ]
@@ -5984,9 +5473,7 @@
                                         "mode": {
                                           "type": {
                                             "kind": "enum",
-                                            "values": [
-                                              "pr"
-                                            ]
+                                            "values": ["pr"]
                                           },
                                           "required": false
                                         },
@@ -6023,9 +5510,7 @@
                                         "version": {
                                           "type": {
                                             "kind": "enum",
-                                            "values": [
-                                              "v2"
-                                            ]
+                                            "values": ["v2"]
                                           },
                                           "required": false
                                         }
@@ -6033,9 +5518,7 @@
                                     },
                                     "over": {
                                       "source": "state",
-                                      "path": [
-                                        "continueItems"
-                                      ]
+                                      "path": ["continueItems"]
                                     },
                                     "maxItems": 1,
                                     "promotedStatePaths": [],
@@ -6170,10 +5653,7 @@
                                       "disposition": {
                                         "type": {
                                           "kind": "enum",
-                                          "values": [
-                                            "addressed",
-                                            "declined"
-                                          ]
+                                          "values": ["addressed", "declined"]
                                         },
                                         "required": true
                                       },
@@ -6251,9 +5731,7 @@
                               "mode": {
                                 "type": {
                                   "kind": "enum",
-                                  "values": [
-                                    "pr"
-                                  ]
+                                  "values": ["pr"]
                                 },
                                 "required": false
                               },
@@ -6290,9 +5768,7 @@
                               "version": {
                                 "type": {
                                   "kind": "enum",
-                                  "values": [
-                                    "v2"
-                                  ]
+                                  "values": ["v2"]
                                 },
                                 "required": false
                               }
@@ -6300,9 +5776,7 @@
                           },
                           "over": {
                             "source": "state",
-                            "path": [
-                              "continueItems"
-                            ]
+                            "path": ["continueItems"]
                           },
                           "maxItems": 1,
                           "promotedStatePaths": [],
