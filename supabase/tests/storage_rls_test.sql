@@ -7,7 +7,7 @@
 create extension if not exists pgtap with schema extensions;
 
 begin;
-select plan(19);
+select plan(21);
 
 -- ---------------------------------------------------------------- seed (as postgres)
 insert into auth.users (id, email, aud, role) values
@@ -19,6 +19,11 @@ select is((select count(*) from storage.buckets where id = 'resumes'), 1::bigint
   'FR-AGT-5 resumes bucket exists');
 select is((select public from storage.buckets where id = 'resumes'), false,
   'FR-AGT-5 resumes bucket is private');
+
+select is((select file_size_limit from storage.buckets where id = 'resumes'), 5242880::bigint,
+  'FR-AGT-5 resumes bucket caps files at 5 MB');
+select is((select allowed_mime_types from storage.buckets where id = 'resumes'), array['application/pdf'],
+  'FR-AGT-5 resumes bucket accepts PDFs only');
 
 -- ---------------------------------------------------------------- agent token for A writes its own prefix
 set local role authenticated;
