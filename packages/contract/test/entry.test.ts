@@ -23,3 +23,11 @@ test("FR-AGT-3 @nuworks/contract re-exports the agent v1 schemas", async () => {
   expect(contract).toHaveProperty("PairRequest");
   expect(contract).toHaveProperty("JobsUploadRequest");
 });
+
+test("FR-TLR-1 @nuworks/contract re-exports the profile schemas", async () => {
+  const contract: Record<string, unknown> = await import("@nuworks/contract");
+  expect(contract).toHaveProperty("Profile");
+  expect(contract).toHaveProperty("ManualProject");
+  const { Profile } = await import("@nuworks/contract");
+  expect(Profile.safeParse({}).success).toBe(false);
+});
