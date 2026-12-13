@@ -9,12 +9,12 @@ from nuworks_agent.resume import (
     ClaudeUnavailable,
     FabricationBlocked,
     InvalidOutput,
-    validate,
     build_prompt,
     check_claude,
     generate_resume,
     render_html,
     render_pdf,
+    validate,
 )
 
 PROFILE: dict = {

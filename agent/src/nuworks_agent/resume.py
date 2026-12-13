@@ -110,9 +110,16 @@ def validate(raw: str) -> dict[str, Any]:
             for k, v in r.items():
                 if not (_strs(v) if k in ("bullets", "tech") else isinstance(v, str)):
                     raise InvalidOutput(f"bad {key}.{k}")
+    for r in data.get("projects", []):
+        if "url" in r and not r["url"].startswith("https://"):
+            raise InvalidOutput("bad projects.url")
     c = data.get("contact", {})
     if not isinstance(c, dict) or not all(isinstance(v, str) for v in c.values()):
         raise InvalidOutput("bad contact")
+    if not c.get("name", "").strip() or not any(
+        data.get(k) for k in ("experience", "projects", "education")
+    ):
+        raise InvalidOutput("empty resume")
     if not _strs(data.get("skills", [])) or not isinstance(
         data.get("summary", ""), str
     ):
