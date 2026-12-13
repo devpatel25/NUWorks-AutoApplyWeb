@@ -1,4 +1,4 @@
-"""FR-TLR-5: deterministic no-fabrication check (red tests; module not written yet).
+"""FR-TLR-5: deterministic no-fabrication check for generated documents.
 
 Profile shape is provisional (align with ConfigResponse.profile once contract lands).
 """
@@ -256,3 +256,317 @@ def test_fr_tlr_5_empty_edge_cases_do_not_raise() -> None:
 def test_fr_tlr_5_claim_is_hashable_value_object() -> None:
     assert Claim("skill", "Go") == Claim("skill", "Go")
     assert len({Claim("skill", "Go"), Claim("skill", "Go")}) == 1
+
+
+# --- review follow-ups (FR-TLR-5) ---
+
+
+def test_fr_tlr_5_prose_invented_names_without_digits() -> None:
+    c = {"body": "Over the years I worked at Google using Kubernetes daily."}
+    assert [(x.kind, x.text) for x in run(c)] == [
+        ("entity", "Google"),
+        ("skill", "Kubernetes"),
+    ]
+    assert run({"body": "I built Python services at Acme Robotics."}) == []
+
+
+def test_fr_tlr_5_prose_dates_checked_against_supporting_record() -> None:
+    assert run({"body": "In 2024 I cut dashboard load time."}) == []
+    assert run({"body": "Since 2024-07 I cut dashboard load time."}) == []
+    assert kinds(run({"body": "In 2019 I cut dashboard load time."})) == ["date"]
+    # Acme ran Jul-Dec 2024: a March 2024 claim is outside it.
+    assert [
+        (x.kind, x.text) for x in run({"body": "In March 2024 I cut load time."})
+    ] == [("date", "march 2024")]
+    # A bare 4-digit count is a quantity, not a year.
+    assert kinds(run({"body": "I managed 2024 engineers."})) == ["number"]
+
+
+def test_fr_tlr_5_unticked_github_row_in_profile_is_not_a_source() -> None:
+    profile = copy.deepcopy(PROFILE)
+    profile["projects"].append(
+        {
+            "title": "old-repo",
+            "source": "github",
+            "tech": ["Haskell"],
+            "summary": "up 77%",
+        }
+    )
+    c = {"projects": [{"title": "old-repo", "tech": ["Haskell"]}]}
+    assert kinds(run(c, profile=profile)) == ["project", "skill"]
+    assert kinds(run({"body": "Gained 77% speed"}, profile=profile)) == ["number"]
+
+
+def test_fr_tlr_5_title_must_belong_to_same_employer() -> None:
+    profile = copy.deepcopy(PROFILE)
+    profile["experience"].append(
+        {
+            "employer": "Globex",
+            "title": "Director",
+            "start": "2020-01",
+            "end": "2021-01",
+        }
+    )
+    c = good()
+    c["experience"][0]["title"] = "Director"
+    assert [(x.kind, x.text) for x in run(c, profile=profile)] == [
+        ("title", "Director")
+    ]
+
+
+def test_fr_tlr_5_education_record_and_gpa_numeric() -> None:
+    profile = copy.deepcopy(PROFILE)
+    profile["education"].append(
+        {"school": "Other U", "degree": "PhD", "field": "Physics", "gpa": "4.0"}
+    )
+    c = good()
+    c["education"][0]["degree"] = "PhD"
+    assert [(x.kind, x.text) for x in run(c, profile=profile)] == [("education", "PhD")]
+    c2 = good()
+    c2["education"][0]["gpa"] = "3.80"
+    assert run(c2) == []
+
+
+def test_fr_tlr_5_date_range_must_fit_one_span_and_be_ordered() -> None:
+    profile = copy.deepcopy(PROFILE)
+    profile["experience"].append(
+        {"employer": "Acme Robotics", "title": "Software Engineer Intern",
+         "start": "2025-01", "end": "2025-03"}
+    )  # fmt: skip
+    c = good()
+    c["experience"][0]["start"], c["experience"][0]["end"] = "2024-08", "2025-02"
+    assert kinds(run(c, profile=profile)) == ["date"]
+    c["experience"][0]["start"], c["experience"][0]["end"] = "2024-11", "2024-08"
+    assert kinds(run(c)) == ["date"]
+
+
+def test_fr_tlr_5_dates_reported_for_unknown_employer() -> None:
+    c = good()
+    c["experience"][0]["employer"] = "Globex"
+    c["experience"][0]["start"] = "2010-01"
+    assert kinds(run(c)) == ["employer", "date"]
+
+
+def test_fr_tlr_5_number_units_and_sign_kept() -> None:
+    profile = copy.deepcopy(PROFILE)
+    profile["skills"].append("managed 45 servers")
+    for text in ("cut latency 45%", "gained 30x", "down -30%", "up .5%"):
+        assert kinds(run({"body": text}, profile=profile)) == ["number"], text
+    assert run({"body": "cut load by thirty percent"}) == []
+    assert kinds(run({"body": "cut load by thirty-five percent"})) == ["number"]
+
+
+def test_fr_tlr_5_project_aliases_languages_and_shapes() -> None:
+    assert [
+        (x.kind, x.text) for x in run({"projects": [{"repo_full_name": "bob/x"}]})
+    ] == [("project", "bob/x")]
+    c = {"projects": [{"title": "graph-viz", "languages": ["Cobol"]}]}
+    assert [(x.kind, x.text) for x in run(c)] == [("skill", "Cobol")]
+    assert kinds(run({"experience": {"employer": "X"}})) == ["shape"]
+    assert kinds(run({"work_history": [{"employer": "X"}]})) == ["shape"]
+    assert kinds(run({"experience": [{"employer": {"a": 1}}]})) == ["shape"]
+    assert kinds(run({"skills": [{"n": "Python"}]})) == ["shape"]
+
+
+def test_fr_tlr_5_prose_unsupported_claims_blocked() -> None:
+    import inspect
+
+    assert "allowed_terms" not in inspect.signature(check_no_fabrication).parameters
+    for body in (
+        "I am excited to join Globex.",
+        "I worked at Globex.",
+        "Globex employed me.",
+        "I used kubernetes daily.",
+        "Led the engineering team.",
+    ):
+        assert run({"body": body}), body
+    assert kinds(run({"body": "I used kubernetes daily."})) == ["skill"]
+    assert kinds(run({"body": "Led the engineering team."})) == ["prose"]
+    c = good()
+    c["experience"][0]["bullets"] = ["Rendered graphs with Rust"]  # project fact
+    assert kinds(run(c)) == ["prose"]
+
+
+def test_fr_tlr_5_number_scale_unicode_and_context() -> None:
+    for body in (
+        "Handled 2,000k requests per minute",
+        "Increased revenue by 30%",
+        "Cut load by f\u0131ve percent",
+        "Cut load by TH\u0130RTY percent",
+        "Cut load by thirty-f\u0131ve percent",
+        "Cut load by \u0663\u0665%",  # Arabic-Indic 35
+    ):
+        assert "number" in kinds(run({"body": body})), body
+
+
+def test_fr_tlr_5_repo_backed_profile_row_is_not_a_source() -> None:
+    profile = copy.deepcopy(PROFILE)
+    profile["projects"].append(
+        {"title": "secret-repo", "repo_full_name": "ada/secret-repo", "tech": ["Elm"]}
+    )
+    c = {"projects": [{"title": "secret-repo"}], "skills": ["Elm"]}
+    assert kinds(run(c, profile=profile)) == ["project", "skill"]
+
+
+def test_fr_tlr_5_project_aliases_and_dates_resolve_to_one_project() -> None:
+    projects = [
+        *PROJECTS,
+        {"repo_full_name": "ada/other", "title": "other", "summary": "Other tool",
+         "start": "2023-01", "end": "2023-06"},
+    ]  # fmt: skip
+    mixed = {"projects": [{"title": "graph-viz", "repo_full_name": "ada/other"}]}
+    assert [(x.kind, x.text) for x in run(mixed, projects=projects)] == [
+        ("project", "ada/other")
+    ]
+    borrowed = {
+        "projects": [{"title": "graph-viz", "start": "2023-01", "end": "2023-06"}]
+    }
+    assert kinds(run(borrowed, projects=projects)) == ["date", "date"]
+    assert kinds(run({"projects": [{"bullets": ["Graph renderer"]}]})) == ["shape"]
+
+
+def test_fr_tlr_5_structured_fields_contact_and_urls() -> None:
+    c = good()
+    c["experience"][0]["start"] = ["2100-01"]
+    assert kinds(run(c)) == ["shape"]
+    c = good()
+    c["experience"][0]["languages"] = ["Cobol"]
+    assert [(x.kind, x.text) for x in run(c)] == [("skill", "Cobol")]
+    c = good()
+    c["experience"][0]["url"] = "https://example.com"
+    assert kinds(run(c)) == ["shape"]
+    assert (
+        run({"contact": {"name": "ada student", "email": "ADA@northeastern.edu"}}) == []
+    )
+    fake = {"contact": {"email": "someone@example.com", "phone": "555"}}
+    assert [(x.kind, x.text) for x in run(fake)] == [
+        ("contact", "someone@example.com"),
+        ("contact", "555"),
+    ]
+    ok_url = "https://github.com/ada/graph-viz/"
+    assert run({"projects": [{"title": "graph-viz", "url": ok_url}]}) == []
+    bad_url = "https://github.com/evil/graph-viz"
+    assert [
+        (x.kind, x.text)
+        for x in run({"projects": [{"title": "graph-viz", "url": bad_url}]})
+    ] == [("project", bad_url)]
+
+
+def test_fr_tlr_5_same_fact_reported_once() -> None:
+    c = good()
+    c["skills"] = ["Rust"]
+    c["summary"] = "Rust developer. I love Rust."
+    assert [(x.kind, x.text) for x in run(c, projects=[])].count(("skill", "Rust")) == 1
+
+
+# --- review round 2 (FR-TLR-5) ---
+
+
+def mini(*rows: dict) -> dict:
+    exp = [{"employer": "Acme", "title": "Eng", "start": "2020-01", "end": "2020-06"}]
+    return {"skills": ["Python"], "experience": [{**exp[0], **r} for r in rows]}
+
+
+def check(body: str, profile: dict, projects: list[dict] | None = None) -> list:
+    out = check_no_fabrication({"body": body}, profile=profile, projects=projects or [])
+    return [(x.kind, x.text) for x in out]
+
+
+def test_fr_tlr_5_facts_bind_direction_and_metric() -> None:
+    p = mini({"bullets": ["Cut dashboard load time by 30%"]})
+    assert check("Increased dashboard load time by 30%", p) == [("number", "30%")]
+    assert check("Reduced dashboard load time by 30%", p) == []
+    assert check("Lowered load time 30 percent", p) == []
+    p2 = mini({"bullets": ["Handled 12 requests", "Managed 5 servers"]})
+    assert check("Managed 12 servers", p2) == [("number", "12")]
+    assert check("Managed five servers", p2) == []
+
+
+def test_fr_tlr_5_one_record_explains_the_whole_row() -> None:
+    p = mini(
+        {"bullets": ["Cut latency by 30%"]},
+        {"start": "2021-01", "end": "2021-06", "bullets": ["Built a dashboard"]},
+    )
+    row = {"employer": "Acme", "title": "Eng", "start": "2021-01", "end": "2021-06"}
+    assert run({"experience": [{**row, "bullets": ["Built a dashboard"]}]}, [], p) == []
+    claims = run({"experience": [{**row, "bullets": ["Cut latency by 30%"]}]}, [], p)
+    assert claims != []
+    projects = [
+        {"title": "Graph", "repo_full_name": "me/graph", "url": "https://x.dev/a",
+         "summary": "Graph renderer", "start": "2020-01", "end": "2020-03"},
+        {"title": "Graph", "repo_full_name": "me/graph2", "url": "https://x.dev/b",
+         "summary": "Chat bot", "start": "2022-01", "end": "2022-03"},
+    ]  # fmt: skip
+    mixed = {"title": "Graph", "url": "https://x.dev/a", "start": "2022-01",
+             "end": "2022-03", "bullets": ["Chat bot"]}  # fmt: skip
+    assert run({"projects": [mixed]}, projects, {}) != []
+    assert run({"projects": [{**mixed, "url": "https://x.dev/b"}]}, projects, {}) == []
+
+
+def test_fr_tlr_5_prose_ranges_are_one_unit() -> None:
+    p = mini(
+        {"start": "2020-02", "end": "2020-03", "bullets": ["Cut latency by 30%"]},
+        {"start": "2021-11", "end": "2021-12", "bullets": ["Cut latency by 30%"]},
+    )
+    assert check("2020-02 to 2021-11: Cut latency by 30%", p) == [
+        ("date", "2020-02 to 2021-11")
+    ]
+    assert kinds(
+        run({"body": "Cut latency by 30% from 2020-02 to present"}, [], p)
+    ) == ["date"]
+    assert check("From 2020-02 to 2020-03 I cut latency by 30%", p) == []
+    assert kinds(run({"body": "From 2020-03 to 2020-02 I cut latency"}, [], p)) == [
+        "date"
+    ]
+    open_p = mini({"start": "2020-02", "end": "present", "bullets": ["Cut latency"]})
+    assert check("Cut latency from 2020-02 to present", open_p) == []
+
+
+def test_fr_tlr_5_quantity_forms() -> None:
+    p = mini({"bullets": ["Handled 12 requests per minute for the service"]})
+    for body in (
+        "Handled 12 million requests per minute for the service",
+        "Handled 12 times more requests per minute for the service",
+        "Handled 12 x more requests per minute for the service",
+    ):
+        assert "number" in [k for k, _ in check(body, p)], body
+    p2 = mini({"bullets": ["Managed 5 servers"]})
+    assert check("Managed six servers", p2) == [("number", "6")]
+    assert check("Managed \u0666 servers", p2) == [("number", "6")]
+
+
+def test_fr_tlr_5_one_authorised_skill_set() -> None:
+    p = mini({"bullets": ["I worked with Python", "Used Rust"], "tech": ["Go"]})
+    assert check("I worked with Python and cobol", p) == [
+        ("prose", "I worked with Python and cobol")
+    ]
+    assert check("Used Rust", p) == [("skill", "Rust")]
+    assert run({"skills": ["Go"]}, [], p) == [Claim("skill", "Go")]
+
+
+def test_fr_tlr_5_repo_id_and_url_exact() -> None:
+    projects = [{"title": "Graph", "repo_full_name": "me/Graph",
+                 "url": "https://x.dev/Graph"}]  # fmt: skip
+    assert run({"projects": [{"repo_full_name": "Graph"}]}, projects, {}) == [
+        Claim("project", "Graph")
+    ]
+    assert run({"projects": [{"repo_full_name": "me/Graph"}]}, projects, {}) == []
+    lower = {"title": "Graph", "url": "https://x.dev/graph"}
+    assert run({"projects": [lower]}, projects, {}) == [
+        Claim("project", "https://x.dev/graph")
+    ]
+    assert (
+        run({"projects": [{**lower, "url": "HTTPS://X.DEV/Graph/"}]}, projects, {})
+        == []
+    )
+
+
+def test_fr_tlr_5_free_text_types_validated() -> None:
+    p = mini({"bullets": ["Cut latency by 30%"]})
+    row = {"employer": "Acme", "title": "Eng"}
+    mapped = {**row, "bullets": [{"Worked at Globex": "Cut latency by 30%"}]}
+    assert run({"experience": [mapped]}, [], p) == [Claim("shape", "bullets")]
+    assert run({"experience": [{**row, "summary": False}]}, [], p) == [
+        Claim("shape", "summary")
+    ]
+    assert run({"summary": True}, [], p) == [Claim("shape", "summary")]
