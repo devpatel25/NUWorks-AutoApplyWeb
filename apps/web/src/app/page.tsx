@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
-// Placeholder landing page. Sign-in (FR-ONB-1, issue #9) replaces the disabled button.
+// Landing page: what the product does, and the way in (FR-ONB-1).
 export default function Home() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
@@ -14,10 +15,9 @@ export default function Home() {
           on your phone.
         </p>
       </div>
-      <Button size="lg" disabled>
-        Sign in with your @northeastern.edu email
+      <Button size="lg" asChild>
+        <Link href="/sign-in">Sign in with your @northeastern.edu email</Link>
       </Button>
-      <p className="text-sm text-muted-foreground">Sign-in is coming soon.</p>
     </main>
   );
 }
