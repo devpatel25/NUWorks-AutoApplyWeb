@@ -10,6 +10,7 @@ import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from nuworks_agent.fabrication import Claim, check_no_fabrication
 
@@ -61,14 +62,17 @@ def check_claude(run: Callable[..., Any] = subprocess.run) -> None:
 
 def claude_cli(prompt: str) -> str:
     """Real RunClaude: prompt on stdin so job text never lands in argv."""
-    r = subprocess.run(
-        ["claude", "-p"],
-        check=False,
-        input=prompt,
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
+    try:
+        r = subprocess.run(
+            ["claude", "-p"],
+            check=False,
+            input=prompt,
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        raise ClaudeUnavailable("`claude -p` could not run or timed out.") from None
     if r.returncode != 0:
         raise ClaudeUnavailable("`claude -p` failed while generating the resume.")
     return r.stdout
@@ -92,6 +96,17 @@ def _strs(v: object) -> bool:
     return isinstance(v, list) and all(isinstance(x, str) for x in v)
 
 
+def _https_url(value: str) -> bool:
+    """https with a real host; the field is never rendered today, so this stays strict."""
+    if not value.isprintable() or " " in value:
+        return False
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return False
+    return parts.scheme == "https" and bool(parts.hostname)
+
+
 def validate(raw: str) -> dict[str, Any]:
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip())
     try:
@@ -110,8 +125,12 @@ def validate(raw: str) -> dict[str, Any]:
             for k, v in r.items():
                 if not (_strs(v) if k in ("bullets", "tech") else isinstance(v, str)):
                     raise InvalidOutput(f"bad {key}.{k}")
+    for key in _ENTRY_KEYS:
+        for r in data.get(key, []):
+            if not any(r.get(k, "").strip() for k in ("title", "employer", "school")):
+                raise InvalidOutput(f"{key} entry has no heading")
     for r in data.get("projects", []):
-        if "url" in r and not r["url"].startswith("https://"):
+        if "url" in r and not _https_url(r["url"]):
             raise InvalidOutput("bad projects.url")
     c = data.get("contact", {})
     if not isinstance(c, dict) or not all(isinstance(v, str) for v in c.values()):
