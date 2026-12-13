@@ -19,10 +19,21 @@ const post = (body: string) =>
     }),
   );
 
-test("FR-TLR-1 a valid profile returns 200", async () => {
+test("FR-TLR-1 a valid profile returns 200 and says it is not stored yet", async () => {
   const res = await post(JSON.stringify(valid));
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ ok: true });
+  expect(await res.json()).toEqual({ ok: true, persisted: false });
+});
+
+test("FR-TLR-1 a NUL character in a link returns 400", async () => {
+  const res = await post(
+    JSON.stringify({
+      ...valid,
+      links: [{ label: "Site", url: "https://a.example.com/\u0000" }],
+    }),
+  );
+  expect(res.status).toBe(400);
+  expect(Object.keys((await res.json()).field_errors)).toEqual(["links.0.url"]);
 });
 
 test("FR-TLR-1 a body that is not JSON returns 400", async () => {

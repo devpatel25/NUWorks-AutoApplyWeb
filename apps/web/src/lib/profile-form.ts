@@ -152,6 +152,11 @@ export const saveProfileLocally = (store: Store, p: Profile): boolean => {
   }
 };
 
+// FR-TLR-1 stub (red step).
+export const clearSavedProfile = (
+  _store: Pick<Storage, "removeItem">,
+): void => {};
+
 export const loadSavedProfile = (store: Store): Profile | null => {
   try {
     const result = Profile.safeParse(JSON.parse(store.getItem(KEY) ?? "null"));

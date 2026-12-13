@@ -9,6 +9,7 @@ import {
   loadSavedProfile,
   profileToDraft,
   saveProfileLocally,
+  clearSavedProfile,
   validateDraft,
   type ProfileDraft,
 } from "../src/lib/profile-form";
@@ -147,6 +148,23 @@ describe("AC-4 the saved copy on this device reloads", () => {
     };
   };
 
+  test("FR-TLR-1 clearing the draft removes it, even if storage is blocked", () => {
+    const data = new Map<string, string>();
+    const store = {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+    };
+    saveProfileLocally(store, profile);
+    clearSavedProfile(store);
+    expect(loadSavedProfile(store)).toBeNull();
+    const blocked = {
+      removeItem: () => {
+        throw new Error("SecurityError");
+      },
+    };
+    expect(() => clearSavedProfile(blocked)).not.toThrow();
+  });
   test("FR-TLR-1 save then load returns the same profile", () => {
     const store = memory();
     saveProfileLocally(store, profile);

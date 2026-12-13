@@ -339,7 +339,10 @@ export function ProfileForm() {
           className="w-full"
           disabled={status === "saving"}
         >
-          {status === "saving" ? "Saving..." : "Save profile"}
+          {status === "saving" ? "Saving..." : "Save draft"}
+        </Button>
+        <Button type="button" variant="ghost" className="w-full">
+          Clear draft
         </Button>
         <p role="status" className="text-sm text-muted-foreground">
           {status === "saved" &&
