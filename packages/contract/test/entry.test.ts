@@ -17,3 +17,9 @@ test("FR-APR-5 @nuworks/contract re-exports the status rules", () => {
     }),
   ).toBe(true);
 });
+
+test("FR-AGT-3 @nuworks/contract re-exports the agent v1 schemas", async () => {
+  const contract: Record<string, unknown> = await import("@nuworks/contract");
+  expect(contract).toHaveProperty("PairRequest");
+  expect(contract).toHaveProperty("JobsUploadRequest");
+});
