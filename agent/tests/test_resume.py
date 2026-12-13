@@ -11,6 +11,7 @@ from nuworks_agent.resume import (
     InvalidOutput,
     build_prompt,
     check_claude,
+    claude_cli,
     generate_resume,
     render_html,
     render_pdf,
@@ -182,3 +183,40 @@ def test_invalid_output_messages_never_echo_content() -> None:
     with pytest.raises(InvalidOutput) as e:
         validate(json.dumps({"contact": {"name": 5, "email": secret}}))
     assert secret not in str(e.value) and secret not in repr(e.value)
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        {"projects": [{}]},
+        {"experience": [{"bullets": ["x"]}]},
+        {"education": [{"school": "  "}]},
+        {"projects": [{"title": "ok"}, {}]},
+    ],
+)
+def test_validate_rejects_entries_without_a_heading(entries: dict[str, object]) -> None:
+    with pytest.raises(InvalidOutput):
+        validate(json.dumps({**GOOD, **entries}))
+
+
+@pytest.mark.parametrize(
+    "url", ["https://", "https:// x", "https://a b.io", "https:///x"]
+)
+def test_validate_rejects_urls_without_a_host(url: str) -> None:
+    bad = {**GOOD, "projects": [{**PROJECT, "url": url}]}
+    with pytest.raises(InvalidOutput):
+        validate(json.dumps(bad))
+
+
+@pytest.mark.parametrize(
+    "exc", [subprocess.TimeoutExpired(cmd="claude", timeout=300), FileNotFoundError()]
+)
+def test_claude_cli_maps_process_errors_to_claude_unavailable(
+    monkeypatch: pytest.MonkeyPatch, exc: Exception
+) -> None:
+    def boom(*a: object, **k: object) -> None:
+        raise exc
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    with pytest.raises(ClaudeUnavailable):
+        claude_cli("prompt")
