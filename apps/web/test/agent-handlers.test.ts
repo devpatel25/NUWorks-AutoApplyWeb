@@ -262,3 +262,33 @@ test("FR-AGT-3 uploadJobs: the same id twice in one batch is created once and no
   );
   expect(await res.json()).toEqual({ created: ["app-1"], duplicates: [] });
 });
+
+test("FR-AGT-4 getConfig: a project summary cannot override repo_full_name or title", async () => {
+  const res = await getConfig(
+    store({
+      config: async () => ({
+        search_config: null,
+        profile: null,
+        projects: [
+          {
+            repo_full_name: "demo/repo",
+            title: "Repo",
+            summary: {
+              repo_full_name: "evil/other",
+              title: "Hijacked",
+              description: "A repo",
+              readme_excerpt: "r",
+              languages: [],
+              topics: [],
+              first_commit_at: "2026-01-01T00:00:00Z",
+              last_commit_at: "2026-02-01T00:00:00Z",
+            },
+          },
+        ],
+      }),
+    }),
+    "user-1",
+  );
+  const [p] = (await res.json()).projects;
+  expect(p).toMatchObject({ repo_full_name: "demo/repo", title: "Repo" });
+});
