@@ -6,11 +6,16 @@ dependencies = [
     "playwright>=1.66.0",
 ]
 
+[project.scripts]
+agent = "nuworks_agent.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
     "ruff>=0.8",
     "mypy>=1.13",
+    "pytest-cov>=5",
+    "pip-audit>=2.7",
     "mutmut>=3.10.0",
 ]
 

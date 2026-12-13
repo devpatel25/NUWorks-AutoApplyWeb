@@ -14,8 +14,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -179,6 +179,17 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# Node
+node_modules/
+coverage/
+
+# Next.js and Vercel
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.vercel
+
 # HW4 reflection: kept local, submitted on Canvas only
 docs/hw4/reflection.md
 docs/hw4/*.docx
@@ -191,3 +202,6 @@ docs/hw5/*.docx
 
 # mutmut output
 mutants/
+
+# NUworks session cookies (FR-AGT-2): local only, never commit
+nuworks_storage_state.json
