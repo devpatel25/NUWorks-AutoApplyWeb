@@ -249,6 +249,19 @@ export const WorkResponse = z.looseObject({
       nuworks_job_id: nuworksJobId,
       status: z.enum(["tailoring", "approved"]),
       updated_at: datetime,
+      // FR-APR-3: doc_type -> version stored by Approve; null until then. The
+      // agent submits only if documents[].version still match. partialRecord:
+      // z.record with an enum key would demand every doc_type. Zod's record
+      // silently drops an own "__proto__" key that JSON Schema's propertyNames
+      // rejects, so refuse it first; the pipe exports only the record schema.
+      approved_versions: z
+        .unknown()
+        .refine(
+          (v) => !(typeof v === "object" && v && Object.hasOwn(v, "__proto__")),
+          "Unknown doc_type key",
+        )
+        .pipe(z.partialRecord(GeneratedDocType, z.int().min(1)))
+        .nullable(),
       documents: z.array(
         z.looseObject({
           id,
