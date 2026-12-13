@@ -24,3 +24,7 @@ test("FR-ONB-3 .env.example names the Supabase vars with empty values", () => {
 test("FR-ONB-3 .env.example has no values after '='", () => {
   for (const l of lines) expect(l).toMatch(/^[A-Z][A-Z0-9_]*=$/);
 });
+
+test("FR-ONB-3 .env.example names SUPABASE_JWT_SECRET (POST /session)", () => {
+  expect(lines.map((l) => l.split("=")[0])).toContain("SUPABASE_JWT_SECRET");
+});

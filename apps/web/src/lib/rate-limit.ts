@@ -7,15 +7,29 @@ export const createRateLimiter = ({
   limit = 60,
   windowMs = 60_000,
   now = Date.now,
-}: { limit?: number; windowMs?: number; now?: () => number } = {}) => {
-  // Keys are authenticated device ids only, so the map is bounded by devices.
+  maxKeys = 10_000,
+}: {
+  limit?: number;
+  windowMs?: number;
+  now?: () => number;
+  maxKeys?: number;
+} = {}) => {
+  // /pair keys by client IP, so unauthenticated callers can add keys: cap the map.
   const windows = new Map<string, { start: number; count: number }>();
   return {
+    size: () => windows.size,
     /** null = allowed; otherwise the 429 to return. */
     check(key: string): Response | null {
       const t = now();
       let w = windows.get(key);
       if (!w || t - w.start >= windowMs) {
+        if (!w && windows.size >= maxKeys) {
+          for (const [k, v] of windows)
+            if (t - v.start >= windowMs) windows.delete(k);
+          // Still full of live windows: drop the oldest (Map keeps insertion order).
+          if (windows.size >= maxKeys)
+            windows.delete(windows.keys().next().value as string);
+        }
         w = { start: t, count: 0 };
         windows.set(key, w);
       }

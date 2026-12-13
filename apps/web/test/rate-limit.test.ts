@@ -44,3 +44,15 @@ test("FR-ONB-3 custom limit is honoured", () => {
   expect(limiter.check("d")).toBeNull();
   expect(limiter.check("d")?.status).toBe(429);
 });
+
+test("FR-ONB-3 unauthenticated keys cannot grow the map without bound", () => {
+  let t = 1_000_000;
+  const limiter = createRateLimiter({ maxKeys: 3, now: () => t });
+  for (const k of ["a", "b", "c"]) limiter.check(k);
+  expect(limiter.size()).toBe(3);
+  t += 61_000; // all windows expired: swept on the next insert
+  limiter.check("d");
+  expect(limiter.size()).toBe(1);
+  for (const k of ["e", "f", "g", "h"]) limiter.check(k); // live windows: oldest evicted
+  expect(limiter.size()).toBeLessThanOrEqual(3);
+});

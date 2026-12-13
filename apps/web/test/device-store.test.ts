@@ -59,7 +59,7 @@ test("FR-ONB-3 touch patches last_seen_at for that device only", async () => {
 test("FR-ONB-3 A09 errors carry the status only, never the hash or key", async () => {
   fetchMock.mockResolvedValue(new Response("db says no", { status: 503 }));
   const err = await deviceStore.lookup(hash).catch((e: Error) => e);
-  expect((err as Error).message).toBe("devices query failed: 503");
+  expect((err as Error).message).toBe("supabase query failed: 503");
 });
 
 test("FR-ONB-3 missing env fails closed without calling fetch", async () => {
