@@ -10,7 +10,13 @@ def score_job(
     profile_terms: list[str], *, title: str, description_html: str, qualifications: str
 ) -> tuple[int, list[str]]:
     """Return (0-100 score, matched terms in profile order)."""
-    terms = list(dict.fromkeys(t for t in profile_terms if t.strip()))
+    # Trim, drop blanks, dedupe case-insensitively (first spelling wins).
+    seen: dict[str, str] = {}
+    for t in profile_terms:
+        t = t.strip()
+        if t:
+            seen.setdefault(t.casefold(), t)
+    terms = list(seen.values())
     if not terms:
         return 0, []
     text = " ".join(
