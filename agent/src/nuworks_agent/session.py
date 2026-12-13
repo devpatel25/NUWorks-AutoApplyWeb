@@ -130,13 +130,12 @@ def login(
         # Never /students/app/home (auto-opens writing modals), /logout.php or keep-alive.
         ctx.new_page().goto(SEARCH_URL)
         deadline = clock() + timeout_s
-        while True:
+        while clock() < deadline:  # never start a probe after the deadline
             if _logged_in(_probe(ctx)):
                 _write_state(ctx.storage_state())
                 return
-            if clock() >= deadline:
-                raise TimeoutError("NUworks login timed out")
-            sleep(poll_s)
+            sleep(min(poll_s, max(0.0, deadline - clock())))
+        raise TimeoutError("NUworks login timed out")
 
 
 def check_session(*, launch: Launch | None = None) -> Literal["ok", "expired"]:
