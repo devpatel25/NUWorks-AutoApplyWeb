@@ -151,7 +151,11 @@ def run_once(
     cfg = client.config()
     search = cfg["search_config"]
     seen, last_scrape_at, first_done = _load_state()
-    if check_session() == "expired":
+    try:
+        expired = check_session() == "expired"
+    except RuntimeError:  # the probe got an unexpected status (a 502 from NUworks, say)
+        raise TransientScrapeError("NUworks session check failed") from None
+    if expired:
         client.heartbeat(last_scrape_at=last_scrape_at, nuworks_session="expired")
         return RunResult("session_expired")
     skills = cfg["profile"].get("skills", [])
@@ -231,10 +235,11 @@ def run_session(client: Client, *, once: bool) -> RunResult:
         if once:
             return result
         print(summary(result), flush=True)
-        time.sleep(next_delay_s(client.config(), rng))
+        time.sleep(_retry_delay_s(client, rng))
 
 
 def _retry_delay_s(client: Client, rng: random.Random) -> float:
+    """The next interval; config() may fail right after a good pass, so never let it end the loop."""
     try:
         return next_delay_s(client.config(), rng)
     except api.ApiError:
