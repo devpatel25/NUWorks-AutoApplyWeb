@@ -45,6 +45,8 @@ export const makePairRoute =
         new Date(now()).toISOString(),
       );
       if (!user_id) return unauthorized();
+      // If createDevice fails below, the code stays burned and the student gets a new one:
+      // safer than un-burning a one-time code.
       const token = randomBytes(32).toString("base64url");
       const device_id = await store.createDevice({
         user_id,

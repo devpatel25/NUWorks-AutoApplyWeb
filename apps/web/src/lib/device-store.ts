@@ -20,7 +20,7 @@ export const rest = async (path: string, init: RequestInit = {}) => {
     },
   });
   // Status only: never echo the URL (holds the token hash) or the body.
-  if (!res.ok) throw new Error(`devices query failed: ${res.status}`);
+  if (!res.ok) throw new Error(`supabase query failed: ${res.status}`);
   return res;
 };
 

@@ -34,6 +34,8 @@ export const pairingStore: PairingStore = {
       body: JSON.stringify(row),
     });
     const rows = (await res.json()) as { id: string }[];
-    return rows[0]!.id;
+    const id = rows[0]?.id;
+    if (!id) throw new Error("device insert returned no row");
+    return id;
   },
 };
