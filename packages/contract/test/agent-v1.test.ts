@@ -157,10 +157,13 @@ describe("D2: job url is https on the NUworks host only (A03, A10)", () => {
     `${HOST}.evil.example/`,
     "http://northeastern-csm.symplicity.com/jobs",
     `${HOST}/jobs/a b`,
+    HOST, // the DB check needs a slash after the host: no path, no job
+    `${HOST}?x=1`,
+    `${HOST}#frag`,
   ])("FR-AGT-3 rejects %s", (url) => expect(withUrl(url)).toBe(false));
 
   test.each([
-    HOST,
+    `${HOST}/`,
     `${HOST}/students/app/jobs/detail/0123456789abcdef0123456789abcdef`,
     `${HOST}/students/?mode=list&id=1#top`,
   ])("FR-AGT-3 accepts %s", (url) => expect(withUrl(url)).toBe(true));

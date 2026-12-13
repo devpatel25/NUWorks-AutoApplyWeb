@@ -5,7 +5,7 @@
 // for two queries; switch when a route needs more than this.
 import type { DeviceRow, DeviceStore } from "./agent-auth";
 
-const rest = async (path: string, init: RequestInit = {}) => {
+export const rest = async (path: string, init: RequestInit = {}) => {
   const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("supabase env missing");
