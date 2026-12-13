@@ -249,3 +249,16 @@ test("FR-AGT-6 /heartbeat takes user and device from the token, never the body",
   expect((await post(route, hb)).status).toBe(200);
   expect(rec).toHaveBeenCalledWith("user-1", "dev-1", hb);
 });
+
+test("FR-AGT-3 uploadJobs: the same id twice in one batch is created once and not a duplicate", async () => {
+  const res = await uploadJobs(
+    store({
+      insertNewJobs: async () => [
+        { application_id: "app-1", nuworks_job_id: hex(1) },
+      ],
+    }),
+    "user-1",
+    { jobs: [job(1), job(1)], silent: false },
+  );
+  expect(await res.json()).toEqual({ created: ["app-1"], duplicates: [] });
+});

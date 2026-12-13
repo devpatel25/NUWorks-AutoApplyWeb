@@ -4,6 +4,15 @@ import { ConfigResponse } from "@nuworks/contract";
 import type { AgentStore, HeartbeatBody, JobUpload } from "./agent-store";
 
 const projectSchema = ConfigResponse.shape.projects.element;
+// Only the columns the contract promises; select=* also carries user_id and server-owned ones.
+const SEARCH_CONFIG_COLUMNS = [
+  "nuworks_filters",
+  "filter_version",
+  "posted_within_days",
+  "coop_cycle",
+  "check_interval_min",
+  "quiet_hours",
+] as const;
 
 export const getConfig = async (
   store: AgentStore,
@@ -20,7 +29,9 @@ export const getConfig = async (
       check_interval_min: 30,
       quiet_hours: null,
       ...Object.fromEntries(
-        Object.entries(sc ?? {}).filter(([, v]) => v !== null),
+        SEARCH_CONFIG_COLUMNS.flatMap((k) =>
+          sc?.[k] != null ? [[k, sc[k]]] : [],
+        ),
       ),
       exclude_keywords: sc?.exclude_keywords ?? [],
       exclude_companies: sc?.exclude_companies ?? [],
@@ -39,6 +50,9 @@ export const getConfig = async (
       return parsed.success ? [parsed.data] : [];
     }),
   };
+  // A body that breaks the contract would fail the agent's own validation: refuse to send it.
+  if (!ConfigResponse.safeParse(body).success)
+    return Response.json({ error: "internal_error" }, { status: 500 });
   return Response.json(body);
 };
 
