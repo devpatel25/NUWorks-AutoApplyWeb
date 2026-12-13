@@ -8,7 +8,7 @@
 create extension if not exists pgtap with schema extensions;
 
 begin;
-select plan(60);
+select plan(61);
 
 -- ---------------------------------------------------------------- seed (as postgres)
 insert into auth.users (id, email, aud, role) values
@@ -80,6 +80,14 @@ select pg_temp.mv(n, 'web', 'skipped') from unnest(array[8, 24]) n;
 select pg_temp.mv(n, 'web', 'approved') from unnest(array[6, 11, 12, 13, 18]) n;
 select pg_temp.mv(n, 'agent', 'submitting') from unnest(array[6, 12, 13]) n;
 select pg_temp.mv(6, 'agent', 'failed');
+-- 27: same walk to failed (approved_at set), then its deadline passes (Retry past the deadline).
+select pg_temp.mv(27, 'web', 'tailoring');
+select pg_temp.mv(27, 'agent', 'pending_approval');
+select pg_temp.mv(27, 'web', 'approved');
+select pg_temp.mv(27, 'agent', 'submitting');
+select pg_temp.mv(27, 'agent', 'failed');
+update public.jobs set deadline = now() - interval '1 day'
+ where id = 'aaaaaaaa-0000-0000-0000-000000000027';
 
 -- Documents on application 4: resume v2, cover_letter v1, resume has a pending Redo.
 insert into public.tailored_documents (user_id, application_id, doc_type, content_json, version, pending_request) values
@@ -150,6 +158,9 @@ select throws_ok($$update public.applications set status = 'approved' where id =
   '23514', null, 'FR-APR-5 failed -> approved refused when approved_at is null');
 select throws_ok($$update public.applications set status = 'tailoring' where id = pg_temp.app(6)$$,
   '23514', null, 'FR-APR-5 failed -> tailoring refused when approved_at is set');
+
+select throws_ok($$update public.applications set status = 'approved' where id = pg_temp.app(27)$$,
+  '23514', null, 'FR-APR-5 failed -> approved (Retry submit) refused after the job deadline');
 
 -- the 8 web rows
 select lives_ok($$update public.applications set status = 'tailoring' where id = pg_temp.app(1)$$,
