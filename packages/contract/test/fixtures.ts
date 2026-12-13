@@ -87,6 +87,7 @@ export const responseFixtures = {
         nuworks_job_id: validJob.nuworks_job_id,
         status: "tailoring",
         updated_at: AT,
+        approved_versions: null,
         documents: [
           {
             id: ID2,

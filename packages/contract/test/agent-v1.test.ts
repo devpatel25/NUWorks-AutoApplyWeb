@@ -582,3 +582,38 @@ describe("review nits: blank device name and deep nesting", () => {
       }).success,
     ).toBe(true));
 });
+
+describe("FR-APR-3 WorkResponse approved_versions", () => {
+  const [app] = responseFixtures.WorkResponse.applications;
+  const parse = (patch: Record<string, unknown>) =>
+    contract.WorkResponse.safeParse({ applications: [{ ...app, ...patch }] })
+      .success;
+
+  test("accepts null before Approve (status tailoring)", () =>
+    expect(parse({ status: "tailoring", approved_versions: null })).toBe(true));
+  test("accepts a doc_type -> version map (status approved)", () =>
+    expect(
+      parse({
+        status: "approved",
+        approved_versions: { resume: 2, cover_letter: 1 },
+      }),
+    ).toBe(true));
+  test("is required (nullable, not optional): server always sends it", () => {
+    const { approved_versions: _omit, ...rest } = app;
+    expect(
+      contract.WorkResponse.safeParse({ applications: [rest] }).success,
+    ).toBe(false);
+  });
+  test.each([
+    ["version 0", { resume: 0 }],
+    ["negative version", { resume: -1 }],
+    ["non-integer version", { resume: 1.5 }],
+    ["string version", { resume: "2" }],
+    ["transcript key", { transcript: 1 }],
+    ["unknown doc_type key", { portfolio: 1 }],
+  ])("rejects %s", (_label, approved_versions) =>
+    expect(parse({ approved_versions })).toBe(false),
+  );
+  test("still accepts unknown extra keys on the application entry", () =>
+    expect(parse({ approved_versions: null, extra: 1 })).toBe(true));
+});
