@@ -7,12 +7,17 @@ import { afterEach, expect, test, vi } from "vitest";
 import { authenticateDevice, hashDeviceToken } from "../src/lib/agent-auth";
 
 const token = randomBytes(32).toString("hex");
-const row = { id: "dev-1", user_id: "user-1", revoked_at: null };
+const row = {
+  id: "dev-1",
+  user_id: "user-1",
+  revoked_at: null as string | null,
+};
 const req = (auth?: string) =>
   new Request("http://localhost/api/agent/v1/config", {
     headers: auth === undefined ? {} : { authorization: auth },
   });
-const lookupOf = (r: typeof row | null) => vi.fn(async (_h: string) => r);
+const lookupOf = (r: typeof row | null) =>
+  vi.fn<(hash: string) => Promise<typeof row | null>>(async () => r);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -55,7 +60,7 @@ test("FR-ONB-3 unknown, revoked and malformed give the identical 401 body", asyn
     expect(out.status).toBe(401);
     bodies.push(await out.text());
   }
-  expect(JSON.parse(bodies[0])).toEqual({ error: "unauthorized" });
+  expect(JSON.parse(bodies[0] ?? "")).toEqual({ error: "unauthorized" });
   expect(new Set(bodies).size).toBe(1);
 });
 
@@ -63,7 +68,7 @@ test("FR-ONB-3 valid token: ids come from the devices row; lookup gets sha256, n
   const lookup = lookupOf(row);
   const out = await authenticateDevice(req(`Bearer ${token}`), { lookup });
   expect(out).toEqual({ user_id: "user-1", device_id: "dev-1" });
-  const arg = lookup.mock.calls[0][0];
+  const arg = lookup.mock.calls[0]?.[0];
   expect(arg).toBe(createHash("sha256").update(token).digest("hex"));
   expect(arg).not.toBe(token);
 });

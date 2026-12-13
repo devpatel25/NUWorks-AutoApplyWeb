@@ -64,7 +64,10 @@ test("FR-ONB-3 valid body reaches handler typed, with user_id from the device ro
   );
   expect(res.status).toBe(200);
   expect(handler).toHaveBeenCalledTimes(1);
-  const arg = (handler.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+  const arg = (handler.mock.calls[0] as unknown[])[0] as Record<
+    string,
+    unknown
+  >;
   expect(arg.body).toEqual(hb);
   expect(arg.user_id).toBe("user-1");
   expect(arg.device_id).toBe("dev-1");
@@ -131,9 +134,9 @@ test("FR-ONB-3 route ctx (params) is passed through to the handler", async () =>
   const handler = vi.fn(async () => Response.json({}));
   const ctx = { params: Promise.resolve({ id: "app-1" }) };
   await call(setup()({}, handler), undefined, `Bearer ${token}`, ctx);
-  expect(((handler.mock.calls[0] as unknown[])[0] as { ctx: unknown }).ctx).toBe(
-    ctx,
-  );
+  expect(
+    ((handler.mock.calls[0] as unknown[])[0] as { ctx: unknown }).ctx,
+  ).toBe(ctx);
 });
 
 test("FR-ONB-3 unhandled handler error is a generic 500; nothing logged, no leaks", async () => {
@@ -158,7 +161,9 @@ test("FR-ONB-3 A09 failure paths log nothing", async () => {
   const spies = (["log", "error", "warn", "info", "debug"] as const).map((m) =>
     vi.spyOn(console, m).mockImplementation(() => {}),
   );
-  const route = setup()({ body: HeartbeatRequest }, async () => Response.json({}));
+  const route = setup()({ body: HeartbeatRequest }, async () =>
+    Response.json({}),
+  );
   await call(route, "{oops");
   await call(route, JSON.stringify({ ...hb, user_id: "x" }));
   await call(route, JSON.stringify(hb), "Bearer nope-but-null");
