@@ -67,6 +67,20 @@ const edgeCases: (readonly [Name, string, unknown, boolean])[] = [
     false,
   ],
   ["JobsUploadRequest", "url bad escape", job({ url: `${HOST}/a%zz` }), false],
+  ["JobsUploadRequest", "url bare host", job({ url: HOST }), false],
+  [
+    "JobsUploadRequest",
+    "url host and query",
+    job({ url: `${HOST}?x=1` }),
+    false,
+  ],
+  [
+    "JobsUploadRequest",
+    "url host and fragment",
+    job({ url: `${HOST}#x` }),
+    false,
+  ],
+  ["JobsUploadRequest", "url host and slash", job({ url: `${HOST}/` }), true],
   ["JobsUploadRequest", "url pipe", job({ url: `${HOST}/a|b` }), false],
   [
     "JobsUploadRequest",

@@ -104,10 +104,11 @@ const plain = (max: number) =>
     "HTML markup is not allowed: no tags, comments, <! or <? declarations",
   );
 // Job data is untrusted and the feed renders the url as a link (A03, A10):
-// https on the NUworks host, no userinfo or port, RFC 3986 characters only.
+// https on the NUworks host, a path starting with / (the DB check on jobs.url requires it),
+// no userinfo or port, RFC 3986 characters only.
 const urlChar = "[-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}";
 const JOB_URL = new RegExp(
-  `^https://northeastern-csm\\.symplicity\\.com(/(${urlChar})*)?(\\?(${urlChar}|\\?)*)?(#(${urlChar}|\\?)*)?$`,
+  `^https://northeastern-csm\\.symplicity\\.com/(${urlChar})*(\\?(${urlChar}|\\?)*)?(#(${urlChar}|\\?)*)?$`,
 );
 
 const Job = z.strictObject({
