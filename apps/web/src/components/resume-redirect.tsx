@@ -11,12 +11,15 @@ export function ResumeRedirect({ store, navigate }: Props) {
   useEffect(() => {
     if (!store) return;
     let live = true;
-    void store.load().then((loaded) => {
-      // Signed out or offline: stay on the landing page and its Sign in button.
-      if (live && loaded.kind === "ok") {
-        navigate(startPath(true, loaded.progress));
-      }
-    });
+    // Signed out, offline or a throw: stay on the landing page and its Sign in button.
+    void store.load().then(
+      (loaded) => {
+        if (live && loaded.kind === "ok") {
+          navigate(startPath(true, loaded.progress));
+        }
+      },
+      () => {},
+    );
     return () => {
       live = false;
     };

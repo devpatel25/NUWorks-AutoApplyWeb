@@ -71,8 +71,7 @@ export function advance(progress: Progress, step: SetupStep): Progress {
 }
 
 export function nextStep(step: SetupStep): SetupStep | null {
-  void step;
-  return "profile";
+  return SETUP_STEPS[SETUP_STEPS.indexOf(step) + 1] ?? null;
 }
 
 export function previousStep(step: SetupStep): SetupStep | null {

@@ -10,6 +10,7 @@ import {
   STEP_INFO,
   type SetupStep,
   advance,
+  nextStep,
   canOpen,
   previousStep,
   startPath,
@@ -24,7 +25,7 @@ type Props = {
 };
 
 const MESSAGES = {
-  notSetUp: "Setup isn't set up on this server yet.",
+  notSetUp: "Sign-in isn't set up on this server yet, so setup can't load.",
   loadFailed: "Couldn't load your setup progress. Check your connection.",
   saveFailed:
     "Couldn't save your progress. Check your connection and try again.",
@@ -46,7 +47,8 @@ export function SetupWizard({ store, navigate }: Props) {
   const load = useCallback(async () => {
     if (!store) return;
     setView({ kind: "loading" });
-    const loaded = await store.load();
+    // A throw (for example blocked browser storage) counts as a failed load.
+    const loaded = await store.load().catch(() => ({ kind: "error" }) as const);
     if (loaded.kind === "error") {
       setView({ kind: "error", message: MESSAGES.loadFailed });
       return;
@@ -101,7 +103,7 @@ export function SetupWizard({ store, navigate }: Props) {
     if (next !== progress) {
       setSaving(true);
       setSaveError(null);
-      const saved = await store.save(next);
+      const saved = await store.save(next).catch(() => false);
       setSaving(false);
       if (!saved) {
         setSaveError(MESSAGES.saveFailed);
@@ -112,7 +114,7 @@ export function SetupWizard({ store, navigate }: Props) {
       navigate("/feed");
       return;
     }
-    const after = SETUP_STEPS[SETUP_STEPS.indexOf(step) + 1] ?? step;
+    const after = nextStep(step) ?? step;
     setSaveError(null);
     setView({ kind: "ready", progress: next, step: after });
   }
