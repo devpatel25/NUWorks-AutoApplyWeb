@@ -17,6 +17,7 @@ dev = [
     "pytest-cov>=5",
     "pip-audit>=2.7",
     "mutmut>=3.10.0",
+    "jsonschema>=4.26.0",
 ]
 
 [build-system]
