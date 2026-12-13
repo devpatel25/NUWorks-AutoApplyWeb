@@ -745,3 +745,99 @@ def test_fr_tlr_5_url_slash_and_credentials_distinct() -> None:
         ], url
     ok = {"title": "G", "url": "HTTPS://Example.org/atlas"}
     assert run({"projects": [ok]}, projects, {}) == []
+
+
+# --- review round 5 (FR-TLR-5) ---
+
+
+def test_fr_tlr_5_only_allowlisted_source_fields_are_evidence() -> None:
+    p = mini({"job_description": "Managed 45 engineers"})
+    assert check("Managed 45 engineers", p) != []
+    assert run({"skills": ["Kubernetes"]}, [], {"skills": {"Kubernetes": "yes"}}) == [
+        Claim("skill", "Kubernetes")
+    ]
+
+
+def test_fr_tlr_5_passive_and_modality_kept() -> None:
+    passive = mini({"bullets": ["The engineer was mentored by the students"]})
+    assert check("The engineer mentored the students", passive) != []
+    assert check("The engineer was mentored by the students", passive) == []
+    proposal = mini({"bullets": ["Proposed to reduce latency by 30%"]})
+    assert check("Reduced latency by 30%", proposal) != []
+    assert check("Proposed to reduce latency by 30%", proposal) == []
+
+
+def test_fr_tlr_5_quantity_role_unit_and_fractions() -> None:
+    baseline = mini({"bullets": ["Raised conversion from a 20% baseline"]})
+    assert check("Raised conversion by 20%", baseline) == [("number", "20%")]
+    approx = mini({"bullets": ["Cut latency by approximately 30%"]})
+    assert check("Cut latency by 30%", approx) == [("number", "30%")]
+    assert check("Cut latency by about 30%", approx) == []
+    euro = mini({"bullets": ["Saved €30 per user"]})
+    assert check("Saved $30 per user", euro) == [("number", "$30")]
+    half = mini({"bullets": ["Cut latency by ½ second"]})
+    assert check("Cut latency by 1 second", half) == [("number", "1")]
+    assert check("Cut latency by ½ second", half) == []
+
+
+def test_fr_tlr_5_bounded_inflections_only() -> None:
+    p = mini({"bullets": ["Designed production systems"]})
+    assert check("Designed product systems", p) != []
+    assert check("Designed production system", p) == []
+
+
+def test_fr_tlr_5_dates_one_record_and_direction() -> None:
+    two = {"experience": [
+        {"employer": "Acme", "title": "Eng", "start": "2020-02", "end": "2020-02",
+         "bullets": ["Cut latency"]},
+        {"employer": "Acme", "title": "Eng", "start": "2022-02", "end": "2022-02",
+         "bullets": ["Cut latency"]},
+    ]}  # fmt: skip
+    assert kinds(run({"body": "Cut latency in Feb 2020 and in Feb 2022"}, [], two)) == [
+        "date"
+    ]
+    p = mini({"start": "2018-01", "end": "2020-06", "bullets": ["Cut latency"]})
+    assert check("Cut latency until 2020", p) == []
+    assert check("Cut latency from 2020", p) == [("date", "from 2020")]
+    tools = mini({"start": "2023-01", "end": "2024-12", "bullets": ["Building tools"]})
+    assert check("From 2023 to 2024 building tools", tools) == []
+
+
+def test_fr_tlr_5_independent_clauses_may_reorder() -> None:
+    p = mini({"bullets": ["Designed databases and wrote tests"]})
+    assert check("Wrote tests and designed databases", p) == []
+
+
+def test_fr_tlr_5_url_port_and_ipv6_exact() -> None:
+    projects = [{"title": "G", "url": "https://example.org/a"}]
+    port0 = "https://example.org:0/a"
+    assert run({"projects": [{"title": "G", "url": port0}]}, projects, {}) == [
+        Claim("project", port0)
+    ]
+    v6 = [{"title": "G", "url": "http://[::1:80]/a"}]
+    other = "http://[::1]:80/a"
+    assert run({"projects": [{"title": "G", "url": other}]}, v6, {}) == [
+        Claim("project", other)
+    ]
+
+
+def test_fr_tlr_5_c_inside_compound_word() -> None:
+    p = {"experience": [{"employer": "A", "title": "B",
+                         "bullets": ["Built a C-based application"]}]}  # fmt: skip
+    assert check("Built a C-based application", p) == [("skill", "C")]
+
+
+def test_fr_tlr_5_every_problem_reported() -> None:
+    p = mini({"bullets": ["Cut latency by 30%"]})
+    row = {
+        "employer": "Acme",
+        "title": "Eng",
+        "bullets": ["Cut latency by 90%", {"x": 1}],
+    }
+    assert run({"experience": [row]}, [], p) == [
+        Claim("shape", "bullets"),
+        Claim("number", "90%"),
+    ]
+    widgets = mini({"bullets": ["Built widgets"]})
+    body = "Built 999 widgets and managed the treasury"
+    assert check(body, widgets) == [("number", "999"), ("prose", body)]
