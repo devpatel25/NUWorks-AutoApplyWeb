@@ -35,6 +35,9 @@ const [app] = responseFixtures.WorkResponse.applications;
 const workDoc = (patch: Record<string, unknown>) => ({
   applications: [{ ...app, documents: [{ ...app.documents[0], ...patch }] }],
 });
+const workApp = (patch: Record<string, unknown>) => ({
+  applications: [{ ...app, ...patch }],
+});
 const doc = requestFixtures.DocumentRegisterRequest;
 const HOST = "https://northeastern-csm.symplicity.com";
 const EMOJI = "\u{1F600}"; // one code point, two UTF-16 units
@@ -387,6 +390,73 @@ const edgeCases: (readonly [Name, string, unknown, boolean])[] = [
   ],
   ["WorkResponse", "extra document key", workDoc({ extra: 1 }), true],
   ["OkResponse", "extra key", { ok: true, extra: 1 }, true],
+  // FR-APR-3: approved_versions on each applications[] entry
+  [
+    "WorkResponse",
+    "approved_versions null",
+    workApp({ approved_versions: null }),
+    true,
+  ],
+  [
+    "WorkResponse",
+    "approved_versions valid map",
+    workApp({
+      status: "approved",
+      approved_versions: { resume: 2, cover_letter: 1 },
+    }),
+    true,
+  ],
+  [
+    "WorkResponse",
+    "approved_versions empty map",
+    workApp({ approved_versions: {} }),
+    true,
+  ],
+  [
+    "WorkResponse",
+    "approved_versions version 0",
+    workApp({ approved_versions: { resume: 0 } }),
+    false,
+  ],
+  [
+    "WorkResponse",
+    "approved_versions string version",
+    workApp({ approved_versions: { resume: "2" } }),
+    false,
+  ],
+  [
+    "WorkResponse",
+    "approved_versions float version",
+    workApp({ approved_versions: { resume: 1.5 } }),
+    false,
+  ],
+  [
+    "WorkResponse",
+    "approved_versions transcript key",
+    workApp({ approved_versions: { transcript: 1 } }),
+    false,
+  ],
+  [
+    "WorkResponse",
+    "approved_versions unknown doc_type key",
+    workApp({ approved_versions: { portfolio: 1 } }),
+    false,
+  ],
+  [
+    "WorkResponse",
+    "approved_versions missing",
+    workApp({ approved_versions: undefined }),
+    false,
+  ],
+  // Zod's record silently drops an own "__proto__" key; JSON Schema rejects it.
+  [
+    "WorkResponse",
+    "approved_versions __proto__ key (JSON.parse)",
+    workApp({
+      approved_versions: JSON.parse('{"resume":2,"__proto__":1}') as unknown,
+    }),
+    false,
+  ],
 ];
 
 describe("FR-AGT-3 Zod and the exported JSON Schema agree", () => {
