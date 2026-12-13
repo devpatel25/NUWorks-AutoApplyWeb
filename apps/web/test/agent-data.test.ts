@@ -105,7 +105,7 @@ test("FR-APR-5 a 23514 from the status trigger maps to illegal", async () => {
 test("FR-APR-4 listWork filters by user_id and tailoring|approved, and since", async () => {
   stub(() => Response.json([]));
   await agentData.listWork(USER, "2026-12-10T09:00:00.000Z");
-  const url = decodeURIComponent(calls[0].url);
+  const url = decodeURIComponent(calls[0]!.url);
   expect(url).toContain(`user_id=eq.${USER}`);
   expect(url).toMatch(/tailoring/);
   expect(url).toMatch(/approved/);
@@ -115,7 +115,7 @@ test("FR-APR-4 listWork filters by user_id and tailoring|approved, and since", a
 test("FR-APR-4 listWork without since adds no updated_at filter", async () => {
   stub(() => Response.json([]));
   await agentData.listWork(USER, null);
-  expect(decodeURIComponent(calls[0].url)).not.toContain("updated_at=gt");
+  expect(decodeURIComponent(calls[0]!.url)).not.toContain("updated_at=gt");
 });
 
 test("FR-APR-4 a failed query throws without echoing the URL or body", async () => {
