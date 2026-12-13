@@ -62,7 +62,12 @@ def check_claude(run: Callable[..., Any] = subprocess.run) -> None:
 def claude_cli(prompt: str) -> str:
     """Real RunClaude: prompt on stdin so job text never lands in argv."""
     r = subprocess.run(
-        ["claude", "-p"], input=prompt, capture_output=True, text=True, timeout=300
+        ["claude", "-p"],
+        check=False,
+        input=prompt,
+        capture_output=True,
+        text=True,
+        timeout=300,
     )
     if r.returncode != 0:
         raise ClaudeUnavailable("`claude -p` failed while generating the resume.")
