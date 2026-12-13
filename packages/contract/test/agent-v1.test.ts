@@ -641,7 +641,7 @@ describe("FR-APR-3 WorkResponse approved_versions", () => {
       }),
     ).toBe(true));
   test("is required (nullable, not optional): server always sends it", () => {
-    const rest: Partial<typeof app> = { ...app };
+    const rest: Record<string, unknown> = { ...app };
     delete rest.approved_versions;
     expect(
       contract.WorkResponse.safeParse({ applications: [rest] }).success,
