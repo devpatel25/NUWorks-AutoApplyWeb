@@ -8,7 +8,7 @@
 create extension if not exists pgtap with schema extensions;
 
 begin;
-select plan(91);
+select plan(94);
 
 -- ---------------------------------------------------------------- seed (as postgres)
 insert into auth.users (id, email, aud, role) values
@@ -156,6 +156,12 @@ select throws_ok($$update public.project_sources set source = 'github'
 select throws_ok($$update public.project_sources set repo_full_name = 'student-a/other'
   where id = 'aaaaaaaa-0000-0000-0000-0000000000f1'$$, '42501', null,
   'FR-TLR-5 owner cannot change repo_full_name');
+select throws_ok($$update public.project_sources set summary = '{"claim": "invented"}'
+  where id = 'aaaaaaaa-0000-0000-0000-0000000000f1'$$, '42501', null,
+  'FR-TLR-5 owner cannot rewrite summary of a github row');
+select throws_ok($$update public.project_sources set title = 'Invented'
+  where id = 'aaaaaaaa-0000-0000-0000-0000000000f1'$$, '42501', null,
+  'FR-TLR-5 owner cannot rewrite title of a github row');
 select throws_ok($$insert into public.project_sources (user_id, source, title)
   values ('11111111-1111-1111-1111-111111111111', 'gitlab', 'x')$$, '42501', null,
   'FR-TLR-8 owner cannot insert any source other than manual');
@@ -278,6 +284,9 @@ select throws_ok($$insert into public.devices (user_id, name, token_hash)
 select throws_ok($$insert into public.devices (user_id, name, token_hash)
   values ('22222222-2222-2222-2222-222222222222', 'no hash', null)$$, '23502', null,
   'FR-ONB-3 devices.token_hash is required');
+select lives_ok($$update public.project_sources set summary = '{"languages": ["python", "sql"]}'
+  where id = 'aaaaaaaa-0000-0000-0000-0000000000f1'$$,
+  'FR-TLR-5 server side (agent route) can refresh a github row summary');
 select throws_ok($$insert into public.project_sources (user_id, source, repo_full_name, title)
   values ('11111111-1111-1111-1111-111111111111', 'github', 'student-a/widget-tool', 'dup')$$, '23505', null,
   'FR-TLR-8 one github row per repo per student');
