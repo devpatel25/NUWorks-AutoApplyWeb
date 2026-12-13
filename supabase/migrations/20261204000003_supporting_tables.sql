@@ -134,6 +134,20 @@ end $$;
 create trigger devices_revoke_guard before update on public.devices
   for each row execute function public.devices_revoke_guard();
 
+-- FR-TLR-5: a student may tick or untick a github row but not rewrite what the agent fetched.
+-- Server-side writes (service role, postgres) are unaffected.
+create function public.project_sources_github_guard() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if old.source = 'github' and current_user in ('authenticated', 'anon')
+     and (new.title is distinct from old.title or new.summary is distinct from old.summary) then
+    raise exception 'github project text is agent-owned' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+create trigger project_sources_github_guard before update on public.project_sources
+  for each row execute function public.project_sources_github_guard();
+
 create policy agent_events_select on public.agent_events for select to authenticated
   using (user_id = (select auth.uid()));
 
