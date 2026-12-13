@@ -41,3 +41,14 @@ def test_fr_agt_4_empty_profile_scores_zero() -> None:
         0,
         [],
     )
+
+
+def test_fr_agt_4_trims_and_dedupes_terms_case_insensitively() -> None:
+    score, matched = score_job(
+        [" Python ", "python", "  ", "Go"],
+        title="Python developer",
+        description_html="",
+        qualifications="",
+    )
+    assert matched == ["Python"]
+    assert score == 50

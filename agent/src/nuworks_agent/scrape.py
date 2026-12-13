@@ -16,12 +16,11 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from nuworks_agent.postings import new_postings
 from nuworks_agent.scoring import score_job
+from nuworks_agent.session import (
+    SessionExpired,
+)  # one definition, defined in session.py
 
 FetchPage = Callable[[int], dict[str, Any]]
-
-
-class SessionExpired(Exception):
-    """NUworks session is gone (401/403 or a login/SSO redirect). FR-AGT-2 re-logs in."""
 
 
 class TransientScrapeError(Exception):
@@ -114,7 +113,7 @@ def scrape(
         if any(posted_date(m) < stop_before for m in page_models):
             complete = True
             break
-    in_window = [m for m in models if posted_date(m) >= window_start]
+    in_window = [_checked(m) for m in models if posted_date(m) >= window_start]
     postings = [
         ScoredPosting(
             m,
@@ -128,6 +127,20 @@ def scrape(
         for m in new_postings(in_window, set(seen))
     ]
     return ScrapeResult(postings, suspicious, complete)
+
+
+def _checked(model: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The hand-off reads job_id, job_title and job_desc: a bad shape is Transient, not a crash."""
+    for key in ("job_id", "job_title"):
+        value = model.get(key)
+        if not isinstance(value, str) or not value:
+            raise TransientScrapeError(f"posting has no usable {key}")
+    desc = model.get("job_desc")
+    if desc is None:
+        return {**model, "job_desc": ""}
+    if not isinstance(desc, str):
+        raise TransientScrapeError("posting job_desc is not text")
+    return model
 
 
 def _is_login_url(url: str) -> bool:
