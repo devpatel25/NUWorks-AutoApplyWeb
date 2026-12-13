@@ -272,7 +272,9 @@ def test_fr_tlr_5_prose_invented_names_without_digits() -> None:
 
 def test_fr_tlr_5_prose_dates_checked_against_supporting_record() -> None:
     assert run({"body": "In 2024 I cut dashboard load time."}) == []
-    assert run({"body": "Since 2024-07 I cut dashboard load time."}) == []
+    assert run({"body": "In 2024-07 I cut dashboard load time."}) == []
+    # "since" means ongoing; Acme ended in Dec 2024.
+    assert kinds(run({"body": "Since 2024-07 I cut dashboard load time."})) == ["date"]
     assert kinds(run({"body": "In 2019 I cut dashboard load time."})) == ["date"]
     # Acme ran Jul-Dec 2024: a March 2024 claim is outside it.
     assert [
@@ -570,3 +572,96 @@ def test_fr_tlr_5_free_text_types_validated() -> None:
         Claim("shape", "summary")
     ]
     assert run({"summary": True}, [], p) == [Claim("shape", "summary")]
+
+
+# --- review round 3 (FR-TLR-5) ---
+
+
+def test_fr_tlr_5_malformed_urls_never_raise() -> None:
+    assert run(
+        {"projects": [{"title": "G", "url": "https://["}]}, [{"title": "G"}], {}
+    ) == [Claim("project", "https://[")]
+    assert run({}, [{"title": "G", "url": "https://["}], {}) == []
+    sel = {"title": "G", "url": "https://x.dev"}
+    assert run({"projects": [sel]}, [{"title": "G", "url": "https://["}], {}) == [
+        Claim("project", "https://x.dev")
+    ]
+
+
+def test_fr_tlr_5_quantities_and_actors_stay_bound() -> None:
+    p = mini({"bullets": ["Managed 5 servers and 12 databases"]})
+    assert check("Managed 5 servers and 12 databases", p) == []
+    assert check("Managed 12 servers and 5 databases", p) != []
+    p2 = mini({"bullets": ["Reduced load time to 30%"]})
+    assert check("Reduced load time by 30%", p2) == [("number", "30%")]
+    assert check("Lowered load time to 30%", p2) == []
+    p3 = mini({"bullets": ["Acme acquired Globex"]})
+    assert check("Globex acquired Acme", p3) == [("prose", "Globex acquired Acme")]
+
+
+def test_fr_tlr_5_between_and_since_are_intervals() -> None:
+    p = mini(
+        {"start": "2020-02", "end": "2020-05", "bullets": ["Cut latency"]},
+        {"start": "2021-03", "end": "2021-06", "bullets": ["Cut latency"]},
+    )
+    assert kinds(run({"body": "Cut latency between 2020-04 and 2021-04"}, [], p)) == [
+        "date"
+    ]
+    assert check("Cut latency between 2020-03 and 2020-04", p) == []
+    assert kinds(run({"body": "Cut latency since 2020-03"}, [], p)) == ["date"]
+    ongoing = mini({"start": "2020-01", "end": "present", "bullets": ["Cut latency"]})
+    assert check("Cut latency since 2020-03", ongoing) == []
+
+
+def test_fr_tlr_5_title_symbols_kept() -> None:
+    p = {"experience": [{"employer": "Acme", "title": "C++ Developer"}]}
+    c = {"experience": [{"employer": "Acme", "title": "C Developer"}]}
+    assert run(c, [], p) == [Claim("title", "C Developer")]
+    c2 = {"experience": [{"employer": "acme", "title": "c++ developer"}]}
+    assert run(c2, [], p) == []
+
+
+def test_fr_tlr_5_tech_scoped_to_authorised_set_and_project() -> None:
+    assert check("Used Go", mini({"bullets": ["Used Go"]})) == [("skill", "Go")]
+    projects = [
+        {"title": "Graph", "summary": "Graph renderer", "tech": ["WebGL"]},
+        {"title": "Chat", "summary": "Chat bot", "tech": ["Rust"]},
+    ]
+    assert run({"projects": [{"title": "Graph", "tech": ["Rust"]}]}, projects, {}) == [
+        Claim("skill", "Rust")
+    ]
+    row = {"title": "Graph", "bullets": ["Graph renderer in Rust"]}
+    assert run({"projects": [row]}, projects, {}) == [Claim("skill", "Rust")]
+    assert run({"projects": [{"title": "Chat", "tech": ["Rust"]}]}, projects, {}) == []
+
+
+def test_fr_tlr_5_contact_url_path_case_kept() -> None:
+    p = {"contact": {"portfolio": "https://x.dev/Ada"}}
+    assert run({"contact": {"portfolio": "https://x.dev/ada"}}, [], p) == [
+        Claim("contact", "https://x.dev/ada")
+    ]
+    assert run({"contact": {"portfolio": "HTTPS://X.dev/Ada/"}}, [], p) == []
+
+
+def test_fr_tlr_5_valid_wording_variants_pass() -> None:
+    assert (
+        check(
+            "Created an internal dashboard",
+            mini({"bullets": ["Built an internal dashboard"]}),
+        )
+        == []
+    )
+    assert (
+        check("Cut latency by 30  percent", mini({"bullets": ["Cut latency by 30%"]}))
+        == []
+    )
+    oct_p = mini({"start": "2020-09", "end": "2020-12", "bullets": ["Cut latency"]})
+    assert check("Cut latency in Oct. 2020", oct_p) == []
+    assert kinds(run({"body": "Cut latency in Oct. 2021"}, [], oct_p)) == ["date"]
+
+
+def test_fr_tlr_5_gpa_is_a_prose_fact() -> None:
+    p = {"education": [{"school": "State University", "degree": "BS", "gpa": "3.8"}]}
+    assert check("I earned a GPA of 3.8 at State University", p) == []
+    assert check("Graduated with a 3.8 GPA", p) == []
+    assert check("I earned a GPA of 3.9 at State University", p) == [("number", "3.9")]
