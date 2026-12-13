@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 8
+    },
+    "device_name": {
+      "type": "string",
+      "maxLength": 500,
+      "allOf": [
+        {
+          "pattern": "^[^\\u0000]*$(?!\\n)"
+        },
+        {
+          "pattern": "[^\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]"
+        }
+      ]
+    }
+  },
+  "required": [
+    "code",
+    "device_name"
+  ],
+  "additionalProperties": false
+}
