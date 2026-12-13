@@ -9,13 +9,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-pnpm workspace with `packages/contract` (status rules, and the agent v1 Zod schemas once #16 lands). `agent/`, `apps/web/` and `supabase/` don't exist yet. These commands work once #15 merges:
+pnpm workspace with `packages/contract` (status rules, and the agent v1 Zod schemas once #16 lands). `apps/web/` exists (Next.js shell). `agent/` and `supabase/` don't exist yet. These commands work:
 
 ```bash
 pnpm install                          # install workspace dependencies
 bash scripts/test.sh                  # every test suite, non-zero on failure
 bash scripts/check.sh                 # Prettier check + tsc --noEmit
 pnpm --filter @nuworks/contract gen   # regenerate packages/contract/generated/ JSON Schema (after #16)
+pnpm --filter @nuworks/web dev        # run the web app at http://localhost:3000
+pnpm --filter @nuworks/web build      # production build of the web app
 ```
 
 Dev owns `docs/api-contract.md`. Once `packages/contract/src/agent-v1.ts` exists, those schemas are the source of truth and the doc only summarises them.
