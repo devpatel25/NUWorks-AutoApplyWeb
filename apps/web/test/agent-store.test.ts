@@ -65,61 +65,41 @@ test("FR-AGT-4 config reads search_configs, profiles and ticked github projects,
   );
 });
 
-test("FR-AGT-3 insertNewJobs inserts jobs ignoring duplicates, then one new_match application per new job", async () => {
-  fetchMock
-    .mockResolvedValueOnce(
-      Response.json([{ id: "job-1", nuworks_job_id: hex(1) }]),
-    )
-    .mockResolvedValueOnce(Response.json([{ id: "app-1", job_id: "job-1" }]));
+test("FR-AGT-3 insertNewJobs is one rpc to insert_new_jobs with the user id from the token", async () => {
+  fetchMock.mockResolvedValueOnce(
+    Response.json([{ application_id: "app-1", nuworks_job_id: hex(1) }]),
+  );
   const out = await agentStore.insertNewJobs("user-1", [job(1), job(2)]);
   expect(out).toEqual([{ application_id: "app-1", nuworks_job_id: hex(1) }]);
-  const jobsCall = at(0);
-  const appsCall = at(1);
-  expect(jobsCall.url).toContain("/jobs?on_conflict=user_id,nuworks_job_id");
-  expect(
-    String(
-      jobsCall.init.headers &&
-        (jobsCall.init.headers as Record<string, string>).prefer,
-    ),
-  ).toMatch(
-    /resolution=ignore-duplicates.*return=representation|return=representation.*resolution=ignore-duplicates/,
-  );
-  const rows = JSON.parse(String(jobsCall.init.body)) as Record<
-    string,
-    unknown
-  >[];
-  expect(rows).toHaveLength(2);
-  for (const r of rows) expect(r.user_id).toBe("user-1");
-  expect(rows[0]).toMatchObject({
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const c = at(0);
+  expect(c.url).toContain("/rpc/insert_new_jobs");
+  expect(c.init.method).toBe("POST");
+  const body = JSON.parse(String(c.init.body)) as {
+    p_user_id: string;
+    p_jobs: Record<string, unknown>[];
+  };
+  expect(body.p_user_id).toBe("user-1");
+  expect(body.p_jobs).toHaveLength(2);
+  expect(body.p_jobs[0]).toMatchObject({
     nuworks_job_id: hex(1),
     deadline: null,
     manual_reason: null,
   });
-  expect(appsCall.url).toContain("/applications?on_conflict=user_id,job_id");
-  expect(JSON.parse(String(appsCall.init.body))).toEqual([
-    { user_id: "user-1", job_id: "job-1" },
-  ]);
+  for (const j of body.p_jobs) expect(j).not.toHaveProperty("user_id");
 });
 
-test("FR-AGT-3 insertNewJobs with only duplicates creates no applications", async () => {
+test("FR-AGT-3 insertNewJobs with only duplicates returns nothing", async () => {
   fetchMock.mockResolvedValueOnce(Response.json([]));
   expect(await agentStore.insertNewJobs("user-1", [job(1)])).toEqual([]);
-  expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
-test("FR-AGT-3 insertNewJobs removes the jobs it just inserted when the applications insert fails", async () => {
-  fetchMock
-    .mockResolvedValueOnce(
-      Response.json([{ id: "job-1", nuworks_job_id: hex(1) }]),
-    )
-    .mockResolvedValueOnce(new Response("boom", { status: 500 }))
-    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+test("FR-AGT-3 insertNewJobs failure throws and never issues a compensating DELETE", async () => {
+  fetchMock.mockResolvedValueOnce(new Response("boom", { status: 500 }));
   await expect(agentStore.insertNewJobs("user-1", [job(1)])).rejects.toThrow();
-  const del = at(2);
-  expect(del.init.method).toBe("DELETE");
-  expect(del.url).toContain("/jobs?");
-  expect(del.url).toContain("user_id=eq.user-1");
-  expect(del.url).toContain("id=in.(job-1)");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  for (const [, init] of fetchMock.mock.calls as [string, RequestInit][])
+    expect(init.method).not.toBe("DELETE");
 });
 
 test("FR-AGT-6 recordHeartbeat appends a heartbeat agent_event for the device", async () => {
