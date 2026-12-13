@@ -129,6 +129,10 @@ describe("AC-4 dates are YYYY-MM and end on or after start", () => {
     bad(withSchool({ start_date: "2028-09", end_date: "2028-05" })));
   test("FR-TLR-1 end in the same month is fine", () =>
     ok(withJob({ start_date: "2025-01", end_date: "2025-01" })));
+  test("FR-TLR-1 a missing end_date also means current", () => {
+    const { end_date: _, ...current } = job;
+    ok({ ...fullProfile, experience: [current] });
+  });
   test("FR-TLR-1 end_date null means current", () =>
     ok(withJob({ end_date: null })));
 });
@@ -175,6 +179,17 @@ describe("AC-8 unknown keys are rejected", () => {
 describe("AC-9 no NUL characters (Postgres jsonb cannot store them)", () => {
   test("FR-TLR-1 in a name", () => bad(withContact({ full_name: "Jo\u0000" })));
   test("FR-TLR-1 in a bullet", () => bad(withJob({ bullets: ["a\u0000b"] })));
+  test("FR-TLR-1 in a link", () =>
+    bad(withLink("https://a.example.com/\u0000")));
+  test("FR-TLR-8 in a manual project link", () =>
+    expect(
+      ManualProject.safeParse({
+        title: "Tracker",
+        what_built: "A tracker.",
+        tech: [],
+        links: ["https://a.example.com/\u0000"],
+      }).success,
+    ).toBe(false));
 });
 
 describe("AC-10 FR-TLR-8 manual project entries", () => {

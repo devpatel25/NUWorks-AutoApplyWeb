@@ -4,14 +4,9 @@
 // Projects are not in the profile: ticked GitHub repos and manual entries live in
 // project_sources and feed the profile's Projects section (tailor spec 5.3).
 import { z } from "zod";
+import { NOT_BLANK, text } from "./text";
 
-// Postgres jsonb cannot store NUL.
-const text = (max: number) =>
-  z
-    .string()
-    .max(max)
-    .regex(/^[^\u0000]*$/, "NUL characters are not allowed");
-const required = (max: number) => text(max).regex(/\S/, "Required");
+const required = (max: number) => text(max).regex(NOT_BLANK, "Required");
 const optional = (max: number) => text(max).nullish();
 
 // https only, a dotted host, no userinfo, no spaces (A03: links are rendered).
@@ -19,26 +14,23 @@ const optional = (max: number) => text(max).nullish();
 const LABEL = "[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?";
 const PORT =
   "(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3})";
-const httpsUrl = z
-  .string()
-  .max(2048)
-  .regex(
-    new RegExp(`^https://${LABEL}(\\.${LABEL})+(:${PORT})?([/?#]\\S*)?$`),
-    "Must be an https:// web address",
-  );
+const httpsUrl = text(2048).regex(
+  new RegExp(`^https://${LABEL}(\\.${LABEL})+(:${PORT})?([/?#]\\S*)?$`),
+  "Must be an https:// web address",
+);
 
 // Month precision, as on a resume.
 const yearMonth = z
   .string()
   .regex(/^(19|20)[0-9]{2}-(0[1-9]|1[0-2])$/, "Use YYYY-MM");
 
-// end_date null means current (or, for school, not finished). YYYY-MM strings
+// end_date null or missing means current (or, for school, not finished). YYYY-MM strings
 // sort the same as dates, so plain comparison is enough.
-const dates = { start_date: yearMonth, end_date: yearMonth.nullable() };
+const dates = { start_date: yearMonth, end_date: yearMonth.nullish() };
 const endNotBeforeStart = (v: {
   start_date: string;
-  end_date: string | null;
-}) => v.end_date === null || v.end_date >= v.start_date;
+  end_date?: string | null;
+}) => v.end_date == null || v.end_date >= v.start_date;
 const endError = {
   path: ["end_date"],
   message: "End date is before start date",
@@ -97,7 +89,9 @@ export const Profile = z.strictObject({
 });
 export type Profile = z.infer<typeof Profile>;
 
-// FR-TLR-8: work not on GitHub, same fields as a ticked repo (tailor spec 5.3).
+// FR-TLR-8: work not on GitHub, with the fields tailor spec 5.3 lists. How an
+// entry maps onto project_sources (title + summary jsonb) is settled with the
+// projects save route.
 export const ManualProject = z.strictObject({
   title: required(200),
   what_built: required(2000),
