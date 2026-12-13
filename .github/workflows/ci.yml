@@ -54,6 +54,18 @@ jobs:
         run: supabase start
       - if: steps.detect.outputs.present == 'true'
         run: supabase test db
+      # FR-ONB-1 anon-key domain block runs here, where the stack is up (never skipped in CI)
+      - if: steps.detect.outputs.present == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: steps.detect.outputs.present == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - if: steps.detect.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.detect.outputs.present == 'true'
+        run: pnpm --filter @nuworks/supabase-tests exec vitest run
 
   security:
     runs-on: ubuntu-latest

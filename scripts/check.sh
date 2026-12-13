@@ -4,4 +4,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 pnpm lint
 pnpm typecheck
-# ponytail: add ESLint (Task 7), ruff and mypy (agent) once they exist.
+# ponytail: add ruff and mypy (agent) once agent/ exists on main.
