@@ -927,3 +927,19 @@ def test_fr_tlr_5_versioned_names_kept() -> None:
         Claim("project", "App v12")
     ]
     assert run({"projects": [{"title": "app V1.2"}]}, projects, {}) == []
+
+
+def test_fr_tlr_5_unsupported_actor_not_hidden_by_quantity() -> None:
+    p = {"experience": [{"employer": "Acme", "title": "B", "start": "2024-01",
+                         "end": "2024-12", "bullets": ["Managed 30 engineers"]}]}  # fmt: skip
+    claims = check("Managed 90 surgeons", p)
+    assert ("number", "90") in claims
+    assert any(k != "number" for k, _ in claims)  # surgeons is reported too
+
+
+def test_fr_tlr_5_tool_relationship_reword_passes() -> None:
+    p = {"skills": ["Python"],
+         "experience": [{"employer": "Acme", "title": "B", "start": "2024-01",
+                         "end": "2024-12", "bullets": ["Built Python tools"]}]}  # fmt: skip
+    assert check("Built tools with Python", p) == []
+    assert check("Built tools with Rust", p) != []
