@@ -41,6 +41,12 @@ begin
   end if;
 
   if v_actor = 'web' then
+    -- Approve reads the documents' pending_request and versions below. Share-lock them first so a
+    -- concurrent Redo/Edit (which updates a document row) either commits before these reads or
+    -- waits for this transaction; Approve can't commit with a stale approved_versions.
+    if v_from = 'pending_approval' and v_to = 'approved' then
+      perform 1 from public.tailored_documents d where d.application_id = new.id for share;
+    end if;
     v_ok := case v_from || ' -> ' || v_to
       when 'new_match -> tailoring' then v_manual_reason is null
       when 'new_match -> skipped' then true
@@ -78,6 +84,8 @@ begin
                                 from public.tailored_documents d where d.application_id = new.id);
   elsif v_to = 'submitted' then
     new.submitted_at := now();
+  elsif v_from = 'failed' and v_to in ('approved', 'tailoring') then
+    new.failure_reason := null;  -- Retry: a stale reason must not show on the card
   end if;
   return new;
 end
@@ -88,6 +96,8 @@ create trigger applications_status_guard
   for each row execute function public.applications_status_guard();
 
 -- ---------------------------------------------------------------- agent moves
+-- Note: the agent has no approved -> failed move. When documents changed after approval (FR-APR-3)
+-- it first moves approved -> submitting, then submitting -> failed with the reason.
 -- Called by the /api/agent/v1 routes with the user_id mapped from the device token. Another
 -- student's user_id matches 0 rows, silently.
 -- app.actor is set transaction-locally and restored before returning, so it never leaks to later
