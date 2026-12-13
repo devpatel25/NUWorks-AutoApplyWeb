@@ -19,26 +19,23 @@ const optional = (max: number) => text(max).nullish();
 const LABEL = "[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?";
 const PORT =
   "(6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3})";
-const httpsUrl = z
-  .string()
-  .max(2048)
-  .regex(
-    new RegExp(`^https://${LABEL}(\\.${LABEL})+(:${PORT})?([/?#]\\S*)?$`),
-    "Must be an https:// web address",
-  );
+const httpsUrl = text(2048).regex(
+  new RegExp(`^https://${LABEL}(\\.${LABEL})+(:${PORT})?([/?#]\\S*)?$`),
+  "Must be an https:// web address",
+);
 
 // Month precision, as on a resume.
 const yearMonth = z
   .string()
   .regex(/^(19|20)[0-9]{2}-(0[1-9]|1[0-2])$/, "Use YYYY-MM");
 
-// end_date null means current (or, for school, not finished). YYYY-MM strings
+// end_date null or missing means current (or, for school, not finished). YYYY-MM strings
 // sort the same as dates, so plain comparison is enough.
-const dates = { start_date: yearMonth, end_date: yearMonth.nullable() };
+const dates = { start_date: yearMonth, end_date: yearMonth.nullish() };
 const endNotBeforeStart = (v: {
   start_date: string;
-  end_date: string | null;
-}) => v.end_date === null || v.end_date >= v.start_date;
+  end_date?: string | null;
+}) => v.end_date == null || v.end_date >= v.start_date;
 const endError = {
   path: ["end_date"],
   message: "End date is before start date",
