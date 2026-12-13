@@ -38,10 +38,15 @@ def plan_cap_reset(
     """Plan deletions so `needed` new documents fit under `max_documents`."""
     if current_count + needed <= max_documents:
         return CapPlan(ok=True, delete_ids=(), failure_reason=None)
-    candidates = dict.fromkeys(  # ordered, de-duplicated
+    tracked = list(tracked)
+    # Last guard before a destructive call: an id protected in ANY row is never a candidate.
+    protected = {
         u.nuworks_document_id
         for u in tracked
-        if not u.is_transcript and u.application_id != submitting_application_id
+        if u.is_transcript or u.application_id == submitting_application_id
+    }
+    candidates = dict.fromkeys(  # ordered, de-duplicated
+        u.nuworks_document_id for u in tracked if u.nuworks_document_id not in protected
     )
     if current_count - len(candidates) + needed > max_documents:
         return CapPlan(ok=False, delete_ids=(), failure_reason=FULL_REASON)
