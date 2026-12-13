@@ -2,6 +2,11 @@
 # Single entry point for every test suite in the repo. Exits non-zero on any failure.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-# pgTAP RLS and constraint tests; needs `supabase start` (Docker).
-supabase test db
-# ponytail: add `pnpm test` (incl. supabase/tests/auth_domain.test.ts) once the workspace from #15 lands.
+pnpm test
+# pgTAP RLS and constraint tests; need a running local stack (`supabase start`, Docker).
+if command -v supabase >/dev/null && supabase status >/dev/null 2>&1; then
+  supabase test db
+else
+  echo "test.sh: local Supabase not running, skipping pgTAP (CI runs it)"
+fi
+# ponytail: add pytest (agent) here once agent/ exists on main.
