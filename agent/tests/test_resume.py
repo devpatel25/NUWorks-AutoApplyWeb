@@ -9,6 +9,7 @@ from nuworks_agent.resume import (
     ClaudeUnavailable,
     FabricationBlocked,
     InvalidOutput,
+    validate,
     build_prompt,
     check_claude,
     generate_resume,
@@ -134,3 +135,50 @@ def test_check_claude_no_seat() -> None:
 
     with pytest.raises(ClaudeUnavailable, match="Claude Code access"):
         check_claude(run)
+
+
+PROJECT = {"title": "Widget tool", "bullets": ["Built a Python CLI"]}
+
+
+@pytest.mark.parametrize(
+    "url", ["javascript:alert(1)", "http://example.com/x", "data:text/html,x", "//x.io"]
+)
+def test_validate_rejects_non_https_project_urls(url: str) -> None:
+    bad = {**GOOD, "projects": [{**PROJECT, "url": url}]}
+    with pytest.raises(InvalidOutput):
+        validate(json.dumps(bad))
+
+
+def test_validate_accepts_https_project_url() -> None:
+    ok = {**GOOD, "projects": [{**PROJECT, "url": "https://github.com/ada/widget"}]}
+    assert validate(json.dumps(ok)) == ok
+
+
+@pytest.mark.parametrize(
+    "empty",
+    [
+        {},
+        {"skills": []},
+        {"contact": {"name": "Ada"}},
+        {"contact": {"name": ""}, "experience": GOOD["experience"]},
+        {"contact": {"name": "Ada"}, "experience": [], "projects": [], "education": []},
+    ],
+)
+def test_validate_rejects_empty_resume(empty: object) -> None:
+    with pytest.raises(InvalidOutput):
+        validate(json.dumps(empty))
+
+
+def test_fabrication_blocked_never_carries_claim_text_in_messages() -> None:
+    bad = {**GOOD, "skills": ["Python", "Rust"]}
+    with pytest.raises(FabricationBlocked) as e:
+        generate_resume(PROFILE, [], JOB, fake_claude(bad))
+    for shown in (str(e.value), repr(e.value), repr(e.value.args)):
+        assert "rust" not in shown.lower()
+
+
+def test_invalid_output_messages_never_echo_content() -> None:
+    secret = "ada-secret@northeastern.edu"
+    with pytest.raises(InvalidOutput) as e:
+        validate(json.dumps({"contact": {"name": 5, "email": secret}}))
+    assert secret not in str(e.value) and secret not in repr(e.value)
