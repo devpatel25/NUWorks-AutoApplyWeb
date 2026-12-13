@@ -6,7 +6,7 @@
 create extension if not exists pgtap with schema extensions;
 
 begin;
-select plan(102);
+select plan(104);
 
 -- ---------------------------------------------------------------- seed (as postgres)
 insert into auth.users (id, email, aud, role) values
@@ -315,6 +315,14 @@ select throws_ok($$insert into public.applications (user_id, job_id)
 select throws_ok($$insert into public.tailored_documents (user_id, application_id, doc_type, content_json, pdf_path)
   values ('22222222-2222-2222-2222-222222222222', 'aaaaaaaa-0000-0000-0000-0000000000a1', 'cover_letter', '{}', '22222222-2222-2222-2222-222222222222/aaaaaaaa-0000-0000-0000-0000000000a1/cover_letter.pdf')$$,
   '23503', null, 'FR-TLR-6 B document cannot point at A application');
+
+-- FR-APR-4: Realtime must publish status/document changes to the agent.
+select is((select count(*)::int from pg_publication_tables
+  where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'applications'),
+  1, 'FR-APR-4 applications is in the supabase_realtime publication');
+select is((select count(*)::int from pg_publication_tables
+  where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'tailored_documents'),
+  1, 'FR-APR-4 tailored_documents is in the supabase_realtime publication');
 
 select * from finish();
 rollback;

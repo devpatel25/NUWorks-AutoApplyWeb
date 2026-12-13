@@ -217,3 +217,7 @@ create policy tailored_documents_update on public.tailored_documents for update 
                 where a.id = application_id and a.user_id = tailored_documents.user_id
                   and a.status = 'pending_approval'))
   with check (user_id = (select auth.uid()) and not (select public.is_agent()));
+
+-- FR-APR-4: the agent subscribes to Postgres Changes on these tables (RLS still scopes
+-- events to the owning student; the agent JWT is read-only).
+alter publication supabase_realtime add table public.applications, public.tailored_documents;
