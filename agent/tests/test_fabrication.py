@@ -285,7 +285,7 @@ def test_fr_tlr_5_prose_dates_checked_against_supporting_record() -> None:
         (x.kind, x.text) for x in run({"body": "In March 2024 I cut load time."})
     ] == [("date", "march 2024")]
     # A bare 4-digit count is a quantity, not a year.
-    assert kinds(run({"body": "I managed 2024 engineers."})) == ["number"]
+    assert kinds(run({"body": "I managed 2024 engineers."})) == ["number", "prose"]
 
 
 def test_fr_tlr_5_unticked_github_row_in_profile_is_not_a_source() -> None:
