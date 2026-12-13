@@ -209,6 +209,22 @@ describe("D2: job text fields are plain text, no HTML tags (A03)", () => {
     expect(withJob({ [field]: value })).toBe(false),
   );
 
+  // Opening tag only, no "</" or "<!" elsewhere, so the tag-name check alone
+  // must reject it.
+  test.each([
+    ["description", "Intro <script>alert(1)"],
+    ["description", "<SCRIPT src=x>"],
+    ["title", "<b>Co-op"],
+    ["title", "<B>Co-op"],
+    ["description", "<details open>more"],
+    ["description", "<source src=x>"],
+    ["description", "long<wbr>word"],
+    ["description", "<s>old price"],
+    ["description", "<svg onload=alert(1)>"],
+  ])("FR-AGT-3 rejects an opening-only tag in %s: %s", (field, value) =>
+    expect(withJob({ [field]: value })).toBe(false),
+  );
+
   test.each(["Pay < $30/hr", "We <3 robots", "x <= y and y > z"])(
     "FR-AGT-3 accepts a bare < in the description: %s",
     (description) => expect(withJob({ description })).toBe(true),
