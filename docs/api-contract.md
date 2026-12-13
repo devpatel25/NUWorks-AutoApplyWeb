@@ -20,7 +20,7 @@ Every route takes `Authorization: Bearer <device token>` (except `/pair`). The s
 
 **Field rules.**
 
-- Job `title`, `employer`, `location` and `description` are plain text: the agent strips HTML before upload. A `<` followed by a letter, `/` or `!` (a tag) is rejected; a bare `<` is fine.
+- Job `title`, `employer`, `location` and `description` are plain text: the agent strips HTML before upload. A tag is rejected: `<` followed by `/`, `!` or `?`, or by an HTML element name (any case; every WHATWG element plus obsolete ones such as `font` and `marquee`, list in `agent-v1.ts`) and then HTML whitespace (tab, LF, FF, CR or space; other Unicode spaces such as U+00A0 do not count), `/` or `>`. Other `<` is fine: `List<T>`, `a<b`, `C<5`, `We <3 robots`. Known limitations: custom elements (`<my-el>`) pass, and an element name used as text, such as `Foo<U>`, `Foo<S>` or `a<b c`, is rejected.
 - Job `url` is `https://northeastern-csm.symplicity.com` with an optional path, query and fragment (RFC 3986 characters), ≤ 2048 chars. Other hosts, userinfo and ports are rejected.
 - Free-text strings reject NUL (`\u0000`); Postgres `text` and `jsonb` cannot store it.
 - Lengths count Unicode code points, as Python's `len` and JSON Schema do.

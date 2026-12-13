@@ -2,16 +2,11 @@
 // snake_case everywhere so the Python agent shares the names. Breaking changes go to /v2.
 import { z } from "zod";
 import { TRANSITIONS } from "./status";
+import { NOT_BLANK, text } from "./text";
 
 const datetime = z.iso.datetime({ offset: true });
 const id = z.uuid();
 const jsonObject = z.record(z.string(), z.unknown());
-// Free text never holds NUL: Postgres text and jsonb cannot store it.
-const text = (max: number) =>
-  z
-    .string()
-    .max(max)
-    .regex(/^[^\u0000]*$/, "NUL characters are not allowed");
 // Same rule for every key and value of request JSON, plus a depth cap so a
 // body of nested "[[[[" cannot overflow the stack (here or in JSON.stringify).
 // Iterative on purpose. Refinements are not in the JSON Schema export: the
@@ -46,11 +41,6 @@ const nuworksJobId = z.string().regex(/^[0-9a-f]{32}$/);
 // ponytail: size caps protect the 500 MB free-tier DB; raise them if real data needs it.
 const short = text(500);
 const tags = z.array(text(100)).max(100);
-// "Not blank" as one pattern so the JSON Schema export keeps it: any char
-// outside JS's \s set (what String.trim strips), spelled out because
-// Python's \s differs.
-const NOT_BLANK =
-  /[^\t\n\v\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]/;
 const title = (s: z.ZodString) => s.regex(NOT_BLANK, "Must not be blank");
 const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 
@@ -76,10 +66,43 @@ const Project = z.strictObject({
   last_commit_at: datetime,
 });
 
-// Job text is plain text: the agent strips HTML before upload (A03). A bare
-// "<" is fine; "<" followed by a letter, "/" or "!" starts a tag.
+// Job text is plain text: the agent strips HTML before upload, so this is a
+// backstop (A03). "<" starts a tag when followed by "/", "!" or "?", or by a
+// known HTML tag name and then HTML whitespace, "/" or ">". Plain-text "<"
+// passes: "List<T>", "a<b", "C<5", "We <3 robots".
+// Every element in the WHATWG HTML index, plus obsolete ones browsers still
+// parse and the svg/math roots.
+// ponytail: fixed tag list; custom elements (<my-el>) pass, and a tag name
+// used as text ("Foo<U>", "Foo<S>", "a<b c") is rejected.
+const TAGS = `
+  a abbr address area article aside audio b base bdi bdo blockquote body br
+  button canvas caption cite code col colgroup data datalist dd del details
+  dfn dialog div dl dt em embed fieldset figcaption figure footer form
+  h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd
+  label legend li link main map mark math menu meta meter nav noscript object
+  ol optgroup option output p param picture pre progress q rp rt ruby s samp
+  script search section select selectedcontent slot small source span strong
+  style sub summary sup svg table tbody td template textarea tfoot th thead
+  time title tr track u ul var video wbr
+  acronym applet basefont bgsound big blink center dir font frame frameset
+  image isindex keygen listing marquee menuitem multicol nextid nobr noembed
+  noframes plaintext rb rtc spacer strike tt xmp
+`
+  .trim()
+  .split(/\s+/);
+// JSON Schema has no regex flags, so spell case-insensitivity out as [Bb]
+// classes, and list HTML whitespace instead of \s, so Python's re matches
+// exactly what JS does.
+const ci = (name: string) =>
+  name.replace(/[a-z]/g, (c) => `[${c.toUpperCase()}${c}]`);
+const TAG_START = new RegExp(
+  `^(?![\\s\\S]*<([/!?]|(${TAGS.map(ci).join("|")})[\\t\\n\\f\\r />]))`,
+);
 const plain = (max: number) =>
-  text(max).regex(/^(?![\s\S]*<[A-Za-z/!])/, "HTML tags are not allowed");
+  text(max).regex(
+    TAG_START,
+    "HTML markup is not allowed: no tags, comments, <! or <? declarations",
+  );
 // Job data is untrusted and the feed renders the url as a link (A03, A10):
 // https on the NUworks host, no userinfo or port, RFC 3986 characters only.
 const urlChar = "[-A-Za-z0-9._~!$&'()*+,;=:@/]|%[0-9A-Fa-f]{2}";

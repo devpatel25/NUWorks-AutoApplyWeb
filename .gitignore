@@ -199,3 +199,6 @@ docs/hw4/*.docx
 
 # HW5 submission file: Canvas only
 docs/hw5/*.docx
+
+# NUworks session cookies (FR-AGT-2): local only, never commit
+nuworks_storage_state.json
