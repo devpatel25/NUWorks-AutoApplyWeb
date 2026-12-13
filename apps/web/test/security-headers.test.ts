@@ -36,8 +36,15 @@ describe.each([false, true])("dev=%s", (dev) => {
   });
 
   test("CSP lets the browser talk only to the app itself and Supabase", () => {
+    // FR-ONB-1: dev builds also reach the local Supabase from `supabase start`.
+    const local = dev ? ["http://127.0.0.1:54321", "ws://127.0.0.1:54321"] : [];
     expect(new Set(csp.get("connect-src"))).toEqual(
-      new Set(["'self'", "https://*.supabase.co", "wss://*.supabase.co"]),
+      new Set([
+        "'self'",
+        "https://*.supabase.co",
+        "wss://*.supabase.co",
+        ...local,
+      ]),
     );
   });
 
