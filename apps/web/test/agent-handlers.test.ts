@@ -108,6 +108,44 @@ test("FR-AGT-4 getConfig maps stored rows, nulls become empty arrays, and reads 
   expect(body.projects[0]).toMatchObject({ repo_full_name: "demo/repo" });
 });
 
+test("FR-AGT-4 getConfig sends only contract columns of search_config", async () => {
+  const res = await getConfig(
+    store({
+      config: async () => ({
+        search_config: {
+          user_id: "user-1",
+          cycle_nudged_at: "2026-12-01T00:00:00Z",
+          updated_at: "2026-12-02T00:00:00Z",
+          posted_within_days: 14,
+        },
+        profile: null,
+        projects: [],
+      }),
+    }),
+    "user-1",
+  );
+  const sc = (await res.json()).search_config;
+  expect(sc.posted_within_days).toBe(14);
+  expect(sc).not.toHaveProperty("user_id");
+  expect(sc).not.toHaveProperty("cycle_nudged_at");
+  expect(sc).not.toHaveProperty("updated_at");
+});
+
+test("FR-AGT-4 getConfig never sends a body that fails ConfigResponse: generic 500", async () => {
+  const res = await getConfig(
+    store({
+      config: async () => ({
+        search_config: { posted_within_days: 99 },
+        profile: null,
+        projects: [],
+      }),
+    }),
+    "user-1",
+  );
+  expect(res.status).toBe(500);
+  expect(await res.json()).toEqual({ error: "internal_error" });
+});
+
 test("FR-AGT-4 getConfig drops project rows that do not fit the contract (manual entries have no commit dates)", async () => {
   const res = await getConfig(
     store({
