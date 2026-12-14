@@ -6,6 +6,7 @@ Order matters: nothing touches NUworks until the approval and document-version c
 Session expiry (`SessionExpired`) is deliberately not caught: the caller waits for a login.
 """
 
+import contextlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +25,13 @@ SELECTORS = {
     "success_text": "Your application has been submitted",
     "not_eligible_text": "don't qualify for this job",
 }
+
+
+def _tag(e: BaseException, uploaded: tuple[str, ...], deleted: tuple[str, ...]) -> None:
+    """Attach what NUworks already changed to an exception on its way out, so the caller
+    can still record it. Best effort: some exception types refuse new attributes."""
+    with contextlib.suppress(AttributeError, TypeError):
+        e.uploaded_ids, e.deleted_ids = uploaded, deleted  # type: ignore[attr-defined]
 
 
 class NuworksError(Exception):
@@ -141,6 +149,9 @@ def submit_application(nw: Nuworks, inp: SubmitInput) -> SubmitResult:
             deleted.append(doc_id)
     except NuworksError as e:
         return _fail(str(e), deleted_ids=tuple(deleted))
+    except Exception as e:  # SessionExpired, a browser timeout, ...: keep the ids
+        _tag(e, (), tuple(deleted))
+        raise
 
     uploaded: list[str] = []
     try:
@@ -156,6 +167,9 @@ def submit_application(nw: Nuworks, inp: SubmitInput) -> SubmitResult:
     except NuworksError as e:
         uploaded.extend(i for i in e.uploaded_ids if i not in uploaded)
         return _fail(str(e), uploaded_ids=tuple(uploaded), deleted_ids=tuple(deleted))
+    except Exception as e:
+        _tag(e, tuple(uploaded), tuple(deleted))
+        raise
     return SubmitResult(
         status="submitted", uploaded_ids=tuple(uploaded), deleted_ids=tuple(deleted)
     )

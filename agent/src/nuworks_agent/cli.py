@@ -1,12 +1,36 @@
-"""`agent` command line. FR-AGT-1: `pair`, `run`. FR-AGT-2: `login`."""
+"""`agent` command line. FR-AGT-1: `pair`, `run`. FR-AGT-2: `login`. FR-AGT-5: `work`."""
 
 import argparse
+import importlib
 import os
 import sys
+from contextlib import AbstractContextManager
+from typing import Any
 
 from nuworks_agent import api, session
+from nuworks_agent.resume import (
+    ClaudeUnavailable,
+    check_claude,
+    claude_cli,
+    generate_resume,
+)
 from nuworks_agent.runner import run_session, summary
 from nuworks_agent.scrape import TransientScrapeError
+from nuworks_agent.session import SessionExpired
+from nuworks_agent.wire import (
+    ENV_ANON,
+    ENV_URL,
+    DryRunClient,
+    DryRunState,
+    LocalState,
+    ReportingClient,
+    StorageUploader,
+    make_submit,
+    make_tailor,
+    pdf_renderer,
+    recover_stuck,
+)
+from nuworks_agent.work import work_once, work_session
 
 _PAIR_AGAIN = "Run `agent pair <code>` with a new code from the web app."
 
@@ -54,6 +78,94 @@ def _run(args: argparse.Namespace) -> int:
     return 1 if result.status == "session_expired" else 0
 
 
+class AdapterMissing(RuntimeError): ...
+
+
+def open_nuworks(
+    dry_run: bool = False,
+) -> AbstractContextManager[Any]:  # pragma: no cover - playwright_nuworks adapter
+    """The real Playwright `Nuworks` adapter (D9). Imported late so the agent still
+    starts (pair, run) in a build without it."""
+    try:
+        mod = importlib.import_module("nuworks_agent.playwright_nuworks")
+    except ImportError:
+        raise AdapterMissing("this build has no NUworks browser adapter yet") from None
+    return mod.open_nuworks(dry_run=dry_run)  # type: ignore[no-any-return]
+
+
+def _work(args: argparse.Namespace) -> int:
+    device = api.load_device()
+    if device is None:
+        print(f"Not paired. {_PAIR_AGAIN}", file=sys.stderr)
+        return 1
+    url, anon = os.environ.get(ENV_URL), os.environ.get(ENV_ANON)
+    if not url or not anon:
+        print(
+            f"Set {ENV_URL} and {ENV_ANON} (the project's public URL and anon key).",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        check_claude()  # FR-AGT-7
+    except ClaudeUnavailable as e:
+        print(f"Claude Code is not ready: {e}", file=sys.stderr)
+        return 1
+    dry = args.dry_run
+    state = DryRunState() if dry else LocalState()
+    app_client = api.ApiClient(device)
+    # --dry-run reads from the app but never writes to it (no status, uploads or documents).
+    client: Any = (
+        DryRunClient(app_client) if dry else ReportingClient(app_client, state)
+    )
+    try:
+        uploader = StorageUploader(app_client, url, anon)
+        with open_nuworks(dry_run=dry) as nw, pdf_renderer() as render:
+            if dry:
+                print("[dry run] skipping recovery and tailoring; nothing is reported.")
+                tailor: Any = lambda app: print(
+                    f"[dry run] would tailor {app['id'][:8]}"
+                )
+            else:
+                recover_stuck(client, nw, state)
+
+                def generate(
+                    profile: Any, projects: Any, job: Any, note: str | None
+                ) -> dict[str, Any]:
+                    return generate_resume(profile, projects, job, claude_cli, note)
+
+                tailor = make_tailor(
+                    client=app_client,
+                    nw=nw,
+                    generate=generate,
+                    render=render,
+                    uploader=uploader,
+                )
+            submit = make_submit(nw=nw, state=state, render=render)
+            if args.once:
+                if work_once(client, tailor=tailor, submit=submit) == "session_expired":
+                    print(
+                        "NUworks session expired. Run `agent login`.", file=sys.stderr
+                    )
+                    return 1
+            else:
+                work_session(client, tailor=tailor, submit=submit)
+    except api.Unauthorized:
+        print(f"This device was revoked or is unknown. {_PAIR_AGAIN}", file=sys.stderr)
+        return 1
+    except SessionExpired:
+        print("NUworks session expired. Run `agent login`.", file=sys.stderr)
+        return 1
+    except (api.ApiError, ValueError) as e:
+        print(f"Work failed: {e}", file=sys.stderr)
+        return 1
+    except AdapterMissing as e:
+        print(f"Cannot start: {e}.", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Stopped.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -64,5 +176,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--device-name", default="My laptop")
     r = sub.add_parser("run", help="check NUworks and upload new matches")
     r.add_argument("--once", action="store_true", help="one pass, then exit")
+    w = sub.add_parser("work", help="tailor and submit applications you approved")
+    w.add_argument("--once", action="store_true", help="one pass, then exit")
+    w.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="go through the NUworks steps without the final submit",
+    )
     args = parser.parse_args(argv)
-    return {"login": lambda a: _login(), "pair": _pair, "run": _run}[args.command](args)
+    return {"login": lambda a: _login(), "pair": _pair, "run": _run, "work": _work}[
+        args.command
+    ](args)

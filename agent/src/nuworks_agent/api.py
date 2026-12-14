@@ -184,6 +184,35 @@ class ApiClient:
             },
         )
 
+    def session(self) -> dict[str, Any]:
+        out = self._do("POST", "session")
+        if not isinstance(out.get("access_token"), str):
+            raise ApiError("session: malformed response")
+        return out
+
+    def register_document(
+        self,
+        app_id: str,
+        doc_type: str,
+        content: dict[str, Any],
+        pdf_path: str,
+        version: int,
+        profile_version: int,
+    ) -> str:
+        out = self._do(
+            "POST",
+            "documents",
+            {
+                "application_id": app_id,
+                "doc_type": doc_type,
+                "content_json": content,
+                "pdf_path": pdf_path,
+                "version": version,
+                "profile_version": profile_version,
+            },
+        )
+        return str(out.get("document_id"))
+
     def work(self) -> dict[str, Any]:
         out = self._do("GET", "work")
         if not isinstance(out.get("applications"), list):

@@ -257,3 +257,29 @@ def test_fr_apr_5_409_raises_conflict() -> None:
     with pytest.raises(Conflict) as e:
         _call(lambda *a: (409, b"{}"), "POST", "https://x.example", "r")
     assert isinstance(e.value, ApiError)
+
+
+def test_fr_agt_5_session_and_register_document_routes() -> None:
+    seen: list[tuple[str, str, Any]] = []
+
+    def transport(
+        m: str, u: str, h: dict[str, str], b: bytes | None
+    ) -> tuple[int, bytes]:
+        seen.append((m, u.rsplit("/", 1)[1], json.loads(b) if b else None))
+        if u.endswith("/documents"):
+            return 200, b'{"document_id": "d1"}'
+        return 200, b'{"access_token": "t", "expires_at": "x"}'
+
+    c = api.ApiClient(
+        api.DeviceConfig("https://app.example", "tok", "dev"), transport=transport
+    )
+    assert c.session()["access_token"] == "t"
+    assert c.register_document("a", "resume", {"k": 1}, "u/a/resume.pdf", 2, 3) == "d1"
+    assert seen[1][2] == {
+        "application_id": "a",
+        "doc_type": "resume",
+        "content_json": {"k": 1},
+        "pdf_path": "u/a/resume.pdf",
+        "version": 2,
+        "profile_version": 3,
+    }

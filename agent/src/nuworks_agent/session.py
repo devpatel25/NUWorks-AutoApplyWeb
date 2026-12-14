@@ -27,7 +27,14 @@ _SSO_HOST = "login.microsoftonline.com"
 
 
 class SessionExpired(Exception):
-    """The NUworks session is dead; the student must run `agent login` again."""
+    """The NUworks session is dead; the student must run `agent login` again.
+
+    `uploaded_ids` / `deleted_ids` hold NUworks documents already changed when it hit,
+    so the caller can still record them (a cap-reset delete must not be forgotten).
+    """
+
+    uploaded_ids: tuple[str, ...] = ()
+    deleted_ids: tuple[str, ...] = ()
 
 
 class Browser(Protocol):

@@ -437,3 +437,56 @@ def test_fr_apr_8_carried_app_survives_a_second_expired_app_in_the_same_pass() -
     c.apps = [app("a3", "approved")]
     work_once(c, tailor=never, submit=expired, interrupted=carry)
     assert [a["id"] for a in carry] == ["a1"]
+
+
+def test_fr_apr_8_submitting_report_blip_skips_to_the_next_app() -> None:
+    c = FlakyReport(
+        [app("a1", "approved"), app("a2", "approved")],
+        "submitting",
+        api.ApiError("status failed (502)"),
+    )
+    submitted: list[str] = []
+
+    def sub(a: dict[str, Any]) -> SubmitResult:
+        submitted.append(a["id"])
+        return ok_submit(a)
+
+    assert work_once(c, tailor=never, submit=sub) == "ok"
+    assert submitted == ["a2"]  # a1 is not submitted without a `submitting` mark
+
+
+def test_fr_apr_8_persistent_submit_api_error_fails_after_three_tries() -> None:
+    def down(_: dict[str, Any]) -> SubmitResult:
+        raise api.ApiError("documents failed (502)")
+
+    c, carry = FakeClient([app("a1", "approved")]), []
+    for _ in range(3):
+        work_once(c, tailor=never, submit=down, interrupted=carry)
+        c.apps = []
+    (_, status, reason) = statuses(c)[-1]
+    assert status == "failed" and reason and "502" not in reason
+    assert carry == []
+
+
+def test_fr_apr_8_session_expiry_still_records_partial_deletes() -> None:
+    def expired(_: dict[str, Any]) -> SubmitResult:
+        e = SessionExpired()
+        e.deleted_ids = ("d0",)  # type: ignore[attr-defined]
+        e.uploaded_ids = ()  # type: ignore[attr-defined]
+        raise e
+
+    c = FakeClient([app("a1", "approved")])
+    assert work_once(c, tailor=never, submit=expired) == "session_expired"
+    assert ("uploads", "a1", (), ("d0",)) in c.calls
+
+
+def test_fr_apr_8_any_submit_exception_still_records_partial_uploads() -> None:
+    def boom(_: dict[str, Any]) -> SubmitResult:
+        e = TimeoutError("playwright")
+        e.deleted_ids = ("d0",)  # type: ignore[attr-defined]
+        raise e
+
+    c = FakeClient([app("a1", "approved")])
+    work_once(c, tailor=never, submit=boom)
+    assert ("uploads", "a1", (), ("d0",)) in c.calls
+    assert statuses(c)[-1][1] == "failed"

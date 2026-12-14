@@ -33,6 +33,17 @@ class WorkClient(Protocol):
     ) -> None: ...
 
 
+MAX_SUBMIT_TRIES = 3
+
+
+def _has(carry: list[App], app: App) -> bool:
+    return any(a is app for a in carry)  # identity: two equal dicts are not one app
+
+
+def _drop(carry: list[App], app: App) -> None:
+    carry[:] = [a for a in carry if a is not app]
+
+
 def _flush(client: WorkClient, app: App) -> bool:
     """Send the app's pending reports in order. False = try again next poll."""
     steps: list[tuple[Any, ...]] = app["_pending"]
@@ -59,7 +70,7 @@ def _report(
 ) -> None:
     """Report now; if the app is down, keep the report in `carry` (work is already done)."""
     app["_pending"] = list(steps)
-    if not _flush(client, app) and app not in carry:
+    if not _flush(client, app) and not _has(carry, app):
         carry.append(app)
 
 
@@ -107,6 +118,11 @@ def _submit(
             client.report_status(app["id"], "submitting")
         except api.Conflict:
             return  # the app moved on (retried or expired): nothing to submit
+        except api.Unauthorized:
+            raise
+        except api.ApiError:
+            return  # not marked `submitting`, so not submitted; D10 recovery covers a
+            # report that reached the server but raised here
     app.pop("_resubmit", None)
     try:
         res = submit(app)  # SessionExpired propagates: the caller waits for a login
@@ -116,17 +132,29 @@ def _submit(
         # The injected submit talks to the app (PDF, tracked uploads). The app is
         # `submitting` on the server and /work will not list it: carry it for a
         # resubmit. Safe: submit_application checks the NUworks applied flag first.
+        app["_tries"] = app.get("_tries", 0) + 1
+        if app["_tries"] >= MAX_SUBMIT_TRIES:
+            _report(
+                client,
+                carry,
+                app,
+                ("status", "failed", "the agent could not reach the app to submit"),
+            )
+            return
         app["_resubmit"] = True
-        if app not in carry:
+        if not _has(carry, app):
             carry.append(app)
         return
-    except Exception:  # noqa: BLE001 - A09: never echo the text
-        _report(
-            client,
-            carry,
-            app,
-            ("status", "failed", "the agent hit an unexpected error while submitting"),
+    except Exception as e:  # noqa: BLE001 - A09: never echo the text
+        failed_steps: list[tuple[Any, ...]] = []
+        up = tuple(getattr(e, "uploaded_ids", ()))
+        dele = tuple(getattr(e, "deleted_ids", ()))
+        if up or dele:  # NUworks changed before it blew up
+            failed_steps.append(("uploads", up, dele))
+        failed_steps.append(
+            ("status", "failed", "the agent hit an unexpected error while submitting")
         )
+        _report(client, carry, app, *failed_steps)
         return
     steps: list[tuple[Any, ...]] = []
     if res.uploaded_ids or res.deleted_ids:  # also when failed: NUworks changed
@@ -168,8 +196,8 @@ def work_once(
     expired = False
     for app, resumed in queue:
         if app.get("_pending"):  # work done, only the report is outstanding
-            if _flush(client, app) and app in carry:
-                carry.remove(app)
+            if _flush(client, app):
+                _drop(carry, app)
             continue
         if app["status"] == "tailoring":
             try:
@@ -181,13 +209,22 @@ def work_once(
                 continue  # one NUworks session: wait for the login (stays carried)
             try:
                 _submit(client, carry, submit, app, resumed=resumed)
-            except SessionExpired:
-                if app not in carry:
+            except SessionExpired as e:
+                if (
+                    e.uploaded_ids or e.deleted_ids
+                ):  # best effort; wire keeps them locally too
+                    try:
+                        client.record_uploads(app["id"], e.uploaded_ids, e.deleted_ids)
+                    except api.Unauthorized:
+                        raise
+                    except api.ApiError:
+                        pass
+                if not _has(carry, app):
                     carry.append(app)
                 expired = True
                 continue
-        if app in carry and not app.get("_pending") and not app.get("_resubmit"):
-            carry.remove(app)
+        if not app.get("_pending") and not app.get("_resubmit"):
+            _drop(carry, app)
     return "session_expired" if expired else "ok"
 
 
