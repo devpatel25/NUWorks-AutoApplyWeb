@@ -478,3 +478,15 @@ def test_fr_apr_8_session_expiry_still_records_partial_deletes() -> None:
     c = FakeClient([app("a1", "approved")])
     assert work_once(c, tailor=never, submit=expired) == "session_expired"
     assert ("uploads", "a1", (), ("d0",)) in c.calls
+
+
+def test_fr_apr_8_any_submit_exception_still_records_partial_uploads() -> None:
+    def boom(_: dict[str, Any]) -> SubmitResult:
+        e = TimeoutError("playwright")
+        e.deleted_ids = ("d0",)  # type: ignore[attr-defined]
+        raise e
+
+    c = FakeClient([app("a1", "approved")])
+    work_once(c, tailor=never, submit=boom)
+    assert ("uploads", "a1", (), ("d0",)) in c.calls
+    assert statuses(c)[-1][1] == "failed"

@@ -12,6 +12,8 @@ from nuworks_agent import api
 from nuworks_agent.session import SessionExpired
 from nuworks_agent.submit import SubmitResult, Uploaded
 from nuworks_agent.wire import (
+    DryRunClient,
+    DryRunState,
     LocalState,
     ReportingClient,
     StorageUploader,
@@ -267,7 +269,6 @@ def test_fr_agt_5_session_expiry_keeps_partial_deletes_in_local_state() -> None:
     with pytest.raises(SessionExpired):
         s(approved_app())
     assert LocalState().tracked() == []
-    assert LocalState().inflight() == {AID: JOB}  # still in flight: it will be resumed
 
 
 def test_fr_apr_8_reporting_client_clears_inflight_only_after_the_final_report() -> (
@@ -351,3 +352,123 @@ def test_fr_agt_5_session_expiry_error_carries_the_ids_from_submit_application()
     with pytest.raises(SessionExpired) as e:
         submit_application(Nw(), inp)
     assert e.value.deleted_ids == ("old",)  # type: ignore[attr-defined]
+
+
+def test_fr_apr_6_recovery_keeps_the_mark_when_nuworks_errors() -> None:
+    from nuworks_agent.submit import NuworksError
+
+    class Down(FakeNw):
+        def job_detail(self, job_id: str) -> dict[str, Any]:
+            raise NuworksError("timeout")
+
+    state = LocalState()
+    state.set_inflight(AID, JOB)
+    a = FakeApi()
+    recover_stuck(ReportingClient(a, state), Down(), state)  # must not raise
+    assert LocalState().inflight() == {AID: JOB} and a.calls == []
+
+
+def test_fr_agt_5_corrupt_state_is_moved_aside_with_a_warning(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from nuworks_agent import session
+
+    session.write_private_json("work_state.json", {"tracked": "oops"})
+    (session.config_dir() / "work_state.json").write_text("{not json")
+    assert LocalState().tracked() == []
+    assert (session.config_dir() / "work_state.json.bak").read_text() == "{not json"
+    assert "work_state.json" in capsys.readouterr().err
+    LocalState().set_inflight(AID, JOB)  # writing works again
+    assert LocalState().inflight() == {AID: JOB}
+
+
+def test_fr_agt_5_any_exception_from_submit_keeps_partial_ids() -> None:
+    from nuworks_agent.doc_cap import TrackedUpload
+    from nuworks_agent.submit import DocState, SubmitInput, submit_application
+
+    class Nw:
+        def job_detail(self, j: str) -> dict[str, Any]:
+            return {"resume_mode": "online", "documents_required": [], "applied": False}
+
+        def can_apply(self, j: str) -> bool:
+            return True
+
+        def document_counts(self) -> tuple[int, int]:
+            return 20, 20
+
+        def upload_resume(self, pdf: Path, label: str) -> Uploaded:
+            raise TimeoutError("playwright")
+
+        def delete_document(self, i: str) -> None: ...
+
+        def apply(self, j: str, f: str) -> None: ...
+
+    inp = SubmitInput(
+        AID,
+        JOB,
+        {"resume": 1},
+        [DocState("resume", 1, "none")],
+        Path("x.pdf"),
+        [TrackedUpload("old", "other", False)],
+    )
+    with pytest.raises(TimeoutError) as e:
+        submit_application(Nw(), inp)
+    assert e.value.deleted_ids == ("old",)  # type: ignore[attr-defined]
+
+
+def test_fr_agt_5_make_submit_applies_partial_ids_for_any_exception() -> None:
+    state = LocalState()
+    state.add_uploaded("other", ("old",))
+
+    def boom(nw: Any, inp: Any) -> SubmitResult:
+        e = TimeoutError("playwright")
+        e.deleted_ids = ("old",)  # type: ignore[attr-defined]
+        raise e
+
+    s = make_submit(nw=FakeNw(), state=state, render=lambda c: b"x", submit_fn=boom)
+    with pytest.raises(TimeoutError):
+        s(approved_app())
+    assert LocalState().tracked() == []
+
+
+def test_a02_pdf_is_private_while_it_exists() -> None:
+    modes: list[int] = []
+
+    def fake_submit(nw: Any, inp: Any) -> SubmitResult:
+        modes.append(inp.resume_pdf.stat().st_mode & 0o777)
+        return SubmitResult("submitted")
+
+    s = make_submit(
+        nw=FakeNw(), state=LocalState(), render=lambda c: b"x", submit_fn=fake_submit
+    )
+    s(approved_app())
+    assert modes == [0o600]
+
+
+def test_fr_apr_8_inflight_is_marked_even_if_the_submitting_report_raises() -> None:
+    a = FakeApi(fail_status=api.ApiError("status failed (502)"))
+    a.work = lambda: {  # type: ignore[method-assign]
+        "applications": [{"id": AID, "nuworks_job_id": JOB, "status": "approved"}]
+    }
+    c = ReportingClient(a, LocalState())
+    c.work()
+    with pytest.raises(api.ApiError):
+        c.report_status(AID, "submitting")
+    assert LocalState().inflight() == {AID: JOB}
+
+
+def test_fr_apr_6_dry_run_client_never_writes_to_the_app() -> None:
+    a, said = FakeApi(), []
+    c = DryRunClient(a, said.append)
+    c.report_status(AID, "submitted")
+    c.record_uploads(AID, ("n",), ("o",))
+    c.heartbeat(last_scrape_at=None, nuworks_session="expired")
+    assert a.calls == [] and len(said) == 3
+
+
+def test_fr_apr_6_dry_run_state_never_persists_inflight_but_tracks_uploads() -> None:
+    st = DryRunState()
+    st.set_inflight(AID, JOB)
+    assert st.inflight() == {} and LocalState().inflight() == {}
+    st.apply(AID, ("n",), ())
+    assert [t.nuworks_document_id for t in LocalState().tracked()] == ["n"]

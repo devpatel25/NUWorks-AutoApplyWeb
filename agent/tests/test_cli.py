@@ -127,6 +127,72 @@ def test_fr_agt_5_work_once_recovers_then_runs_one_pass_and_reports_expiry(
     monkeypatch.setattr(
         cli, "work_once", lambda *a, **k: (order.append("pass"), "session_expired")[1]
     )
-    assert cli.main(["work", "--once", "--dry-run"]) == 1  # expired: login again
-    assert order == ["recover", "pass"] and dry == [True]
+    assert cli.main(["work", "--once"]) == 1  # expired session: login again
+    assert order == ["recover", "pass"] and dry == [False]
     assert "agent login" in capsys.readouterr().err
+
+
+def test_fr_apr_6_dry_run_sends_no_writes_to_the_app(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from contextlib import contextmanager
+
+    from nuworks_agent.submit import SubmitResult
+
+    api.save_device(DEVICE)
+    monkeypatch.setenv("NUWORKS_AGENT_SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("NUWORKS_AGENT_SUPABASE_ANON_KEY", "anon")
+    monkeypatch.setattr(cli, "check_claude", lambda: None)
+    writes: list[tuple[Any, ...]] = []
+
+    class Server:
+        def __init__(self, *_: Any, **__: Any) -> None: ...
+
+        def work(self) -> dict[str, Any]:
+            return {
+                "applications": [
+                    {
+                        "id": "a1",
+                        "status": "approved",
+                        "nuworks_job_id": "j",
+                        "documents": [],
+                    },
+                    {
+                        "id": "a2",
+                        "status": "tailoring",
+                        "nuworks_job_id": "j",
+                        "documents": [],
+                    },
+                ]
+            }
+
+        def __getattr__(self, name: str) -> Any:  # any other call is a write or a read
+            def call(*a: Any, **k: Any) -> Any:
+                writes.append((name, *a))
+                return {}
+
+            return call
+
+    @contextmanager
+    def fake_nw(dry_run: bool = False) -> Any:
+        yield object()
+
+    @contextmanager
+    def fake_render() -> Any:
+        yield lambda c: b"%PDF"
+
+    submitted: list[str] = []
+    monkeypatch.setattr(cli.api, "ApiClient", Server)
+    monkeypatch.setattr(cli, "open_nuworks", fake_nw)
+    monkeypatch.setattr(cli, "pdf_renderer", fake_render)
+    monkeypatch.setattr(
+        cli,
+        "make_submit",
+        lambda **k: (
+            lambda app: (submitted.append(app["id"]), SubmitResult("submitted"))[1]
+        ),
+    )
+    assert cli.main(["work", "--once", "--dry-run"]) == 0
+    assert submitted == ["a1"]  # the submit path ran...
+    assert writes == []  # ...and nothing was reported, registered or uploaded
+    assert "dry run" in capsys.readouterr().out
