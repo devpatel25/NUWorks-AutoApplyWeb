@@ -9,8 +9,8 @@ import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from nuworks_agent.doc_cap import TrackedUpload
-from nuworks_agent.playwright_nuworks import PlaywrightNuworks
-from nuworks_agent.session import HOST, SessionExpired
+from nuworks_agent.playwright_nuworks import PlaywrightNuworks, open_nuworks
+from nuworks_agent.session import HOST, PROBE_URL, STATE_FILENAME, SessionExpired
 from nuworks_agent.submit import (
     DocState,
     NuworksError,
@@ -456,3 +456,98 @@ def test_dry_run_is_off_by_default_and_enabled_only_by_flag_or_env(
     monkeypatch.setenv("NUWORKS_AGENT_DRY_RUN", "1")
     assert PlaywrightNuworks(FakePage()).dry_run is True
     assert PlaywrightNuworks(FakePage(), dry_run=False).dry_run is False
+
+
+# --- open_nuworks: persisted-session browser, closed on exit
+class _ProbeResp:
+    def __init__(self, status: int, login: bool) -> None:
+        self.status, self.url, self._login = status, PROBE_URL, login
+
+    def json(self) -> Any:
+        return {"login": self._login}
+
+
+class _Ctx:
+    def __init__(self, browser: "_Browser") -> None:
+        self.request = self
+        self.browser = browser
+
+    def get(self, url: str, **kw: Any) -> _ProbeResp:
+        return _ProbeResp(200, self.browser.logged_in)
+
+    def new_page(self) -> FakePage:
+        return self.browser.page
+
+
+class _Browser:
+    def __init__(self, logged_in: bool) -> None:
+        self.logged_in, self.page, self.closed, self.launches = (
+            logged_in,
+            FakePage(),
+            False,
+            0,
+        )
+
+    def new_context(self, **kw: Any) -> _Ctx:
+        return _Ctx(self)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _launcher(browsers: list[_Browser], logged_in: bool) -> Callable[[bool], _Browser]:
+    def launch(headless: bool) -> _Browser:
+        assert headless is True
+        b = _Browser(logged_in)
+        browsers.append(b)
+        return b
+
+    return launch
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("NUWORKS_AGENT_HOME", str(tmp_path))
+    (tmp_path / STATE_FILENAME).write_text("{}")
+    monkeypatch.delenv("NUWORKS_AGENT_DRY_RUN", raising=False)
+    return tmp_path
+
+
+def test_open_nuworks_yields_adapter_and_closes_browser(home: Path) -> None:
+    browsers: list[_Browser] = []
+    with open_nuworks(launch=_launcher(browsers, True)) as nw:
+        assert isinstance(nw, PlaywrightNuworks) and nw.dry_run is False
+        assert not browsers[-1].closed
+    assert all(b.closed for b in browsers)
+
+
+def test_open_nuworks_dry_run_flag_and_env_default(
+    home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with open_nuworks(dry_run=True, launch=_launcher([], True)) as nw:
+        assert nw.dry_run is True
+    monkeypatch.setenv("NUWORKS_AGENT_DRY_RUN", "1")
+    with open_nuworks(launch=_launcher([], True)) as nw:
+        assert nw.dry_run is True
+    with open_nuworks(dry_run=False, launch=_launcher([], True)) as nw:
+        assert nw.dry_run is False
+
+
+def test_open_nuworks_expired_session_raises_and_closes(home: Path) -> None:
+    browsers: list[_Browser] = []
+    with pytest.raises(SessionExpired), open_nuworks(launch=_launcher(browsers, False)):
+        pytest.fail("must not yield")
+    assert all(b.closed for b in browsers)
+
+
+def test_open_nuworks_without_saved_state_is_expired(home: Path) -> None:
+    (home / STATE_FILENAME).unlink()
+    with pytest.raises(SessionExpired), open_nuworks(launch=_launcher([], True)):
+        pytest.fail("must not yield")
+
+
+def test_open_nuworks_closes_browser_when_body_raises(home: Path) -> None:
+    browsers: list[_Browser] = []
+    with pytest.raises(RuntimeError), open_nuworks(launch=_launcher(browsers, True)):
+        raise RuntimeError("boom")
+    assert all(b.closed for b in browsers)
