@@ -386,3 +386,73 @@ def test_full_submit_at_cap_deletes_only_tracked_then_applies(tmp_path: Path) ->
     res = submit_application(nw, inp)
     assert res.status == "submitted", res.failure_reason
     assert res.deleted_ids == ("7001",)
+
+
+# --- dry run: everything except delete and the final POST
+def _dry_inp(tmp_path: Path) -> SubmitInput:
+    pdf = tmp_path / "resume.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    return SubmitInput(
+        application_id="app-1",
+        nuworks_job_id=JOB,
+        approved_versions={"resume": 1},
+        documents=[DocState("resume", 1, "none")],
+        resume_pdf=pdf,
+        tracked=[TrackedUpload("7001", "app-0", False)],
+    )
+
+
+def _dry_page() -> tuple[PlaywrightNuworks, FakePage, list[str]]:
+    ticks = iter(range(10_000))
+    lines: list[str] = []
+    nw, page = make(clock=lambda: float(next(ticks)), dry_run=True, report=lines.append)
+    page.emit_request(f"https://{HOST}/api/v3/x", {"authorization": SECRET})
+    full = {
+        "metadata": {"maxDocumentsAllowed": 2},
+        "models": [{"student_document_id": "7001"}, {"student_document_id": "9"}],
+    }
+    up = fx("submit_documents_list.json")
+    up["models"][0]["document_label"] = "Resume app-1"
+    page.api[("GET", DOCS)] = [(200, full), (200, up)]
+    page.api[("GET", "/api/v3/student/documents/7001/conversion-status")] = (
+        200,
+        "complete",
+    )
+    detail = fx("job_detail_qualified_empty.json")
+    page.api[("GET", f"/api/v3/jobs/{JOB}")] = (200, detail)
+    return nw, page, lines
+
+
+def test_dry_run_never_deletes_or_posts_but_uploads_and_cancels(tmp_path: Path) -> None:
+    nw, page, lines = _dry_page()
+    res = submit_application(nw, _dry_inp(tmp_path))
+    assert res.status == "failed" and res.failure_reason == "dry run"
+    urls = [(c["method"], c["url"]) for c in page.calls]
+    assert not any("mode=del" in u for _, u in urls)
+    assert not any(m == "POST" for m, _ in urls)
+    assert ("role", "button", "Cancel") in page.clicks
+    assert page.files  # upload + conversion did run
+    assert res.uploaded_ids  # so the caller can track the leftover document
+
+
+def test_dry_run_reports_exact_ids_it_would_delete_and_would_submit(
+    tmp_path: Path,
+) -> None:
+    nw, _, lines = _dry_page()
+    submit_application(nw, _dry_inp(tmp_path))
+    text = "\n".join(lines)
+    assert "would delete 7001" in text
+    assert f"would submit job {JOB}" in text
+    assert SECRET not in text
+
+
+def test_dry_run_is_off_by_default_and_enabled_only_by_flag_or_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("NUWORKS_AGENT_DRY_RUN", raising=False)
+    assert PlaywrightNuworks(FakePage()).dry_run is False
+    monkeypatch.setenv("NUWORKS_AGENT_DRY_RUN", "0")
+    assert PlaywrightNuworks(FakePage()).dry_run is False
+    monkeypatch.setenv("NUWORKS_AGENT_DRY_RUN", "1")
+    assert PlaywrightNuworks(FakePage()).dry_run is True
+    assert PlaywrightNuworks(FakePage(), dry_run=False).dry_run is False
