@@ -8,7 +8,7 @@ import pytest
 from nuworks_agent import api
 from nuworks_agent.resume import FabricationBlocked, InvalidOutput
 from nuworks_agent.session import SessionExpired
-from nuworks_agent.submit import SubmitResult
+from nuworks_agent.submit import NuworksError, SubmitResult
 from nuworks_agent.work import work_once, work_session
 
 
@@ -165,3 +165,77 @@ def test_fr_apr_4_session_polls_every_30s_and_survives_api_errors() -> None:
     )
     assert sleeps and all(30 <= s <= 60 for s in sleeps)
     assert ("a1", "submitted", None) in statuses(c)
+
+
+def test_fr_apr_8_transient_api_error_while_tailoring_retries_once() -> None:
+    n = {"i": 0}
+
+    def flaky(_: dict[str, Any]) -> None:
+        n["i"] += 1
+        if n["i"] == 1:
+            raise api.ApiError("documents failed (502)")
+
+    c = FakeClient([app("a1", "tailoring")])
+    work_once(c, tailor=flaky, submit=never)
+    assert n["i"] == 2
+    assert statuses(c) == [("a1", "pending_approval", None)]
+
+
+def test_fr_apr_8_failed_submit_still_records_uploaded_and_deleted_ids() -> None:
+    c = FakeClient([app("a1", "approved")])
+    work_once(
+        c,
+        tailor=never,
+        submit=lambda _: SubmitResult(
+            "failed", "NUworks rejected the application", False, ("d1",), ("d0",)
+        ),
+    )
+    assert ("uploads", "a1", ("d1",), ("d0",)) in c.calls
+    assert statuses(c)[-1][1] == "failed"
+
+
+def test_fr_apr_8_relogin_continues_the_interrupted_app_once() -> None:
+    n = {"i": 0}
+
+    def flaky(a: dict[str, Any]) -> SubmitResult:
+        n["i"] += 1
+        if n["i"] == 1:
+            raise SessionExpired()
+        return ok_submit(a)
+
+    c, carry = FakeClient([app("a1", "approved")]), []
+    assert work_once(c, tailor=never, submit=flaky, interrupted=carry) == (
+        "session_expired"
+    )
+    c.apps = []  # the server moved a1 to submitting, so /work no longer lists it
+    assert work_once(c, tailor=never, submit=flaky, interrupted=carry) == "ok"
+    assert statuses(c) == [("a1", "submitting", None), ("a1", "submitted", None)]
+    assert carry == []
+
+
+def test_fr_apr_8_session_loop_waits_and_tells_the_app_the_session_expired() -> None:
+    sleeps: list[float] = []
+    beats: list[str] = []
+    n = {"i": 0}
+
+    class C(FakeClient):
+        def work(self) -> dict[str, Any]:
+            n["i"] += 1
+            return super().work()
+
+        def heartbeat(
+            self, *, last_scrape_at: str | None, nuworks_session: str
+        ) -> None:
+            beats.append(nuworks_session)
+
+    def expired(_: dict[str, Any]) -> SubmitResult:
+        raise SessionExpired()
+
+    work_session(
+        C([app("a1", "approved")]),
+        tailor=never,
+        submit=expired,
+        sleep=sleeps.append,
+        stop=lambda: n["i"] >= 2,
+    )
+    assert len(sleeps) == 2 and beats == ["expired", "expired"]

@@ -211,3 +211,40 @@ def test_api_url_with_credentials_is_refused() -> None:
             "laptop",
             transport=FakeTransport(200, {"token": "t", "device_id": DEVICE_ID}),
         )
+
+
+def test_work_status_and_uploads_calls_match_contract() -> None:
+    t = FakeTransport(body={"applications": []})
+    c = client(t)
+    assert c.work() == {"applications": []}
+    c.report_status("app-1", "submitting")
+    c.report_status("app-1", "failed", "documents changed after approval")
+    c.record_uploads("app-1", ("d1",), ("d0",))
+    assert [(m, u.removeprefix(f"{BASE}/api/agent/v1/")) for m, u, *_ in t.calls] == [
+        ("GET", "work"),
+        ("POST", "applications/app-1/status"),
+        ("POST", "applications/app-1/status"),
+        ("POST", "uploads"),
+    ]
+    validate("StatusUpdateRequest", t.calls[1][3])
+    assert t.calls[2][3] == {
+        "status": "failed",
+        "failure_reason": "documents changed after approval",
+    }
+    assert t.calls[3][3] == {
+        "uploads": [
+            {
+                "nuworks_document_id": "d1",
+                "application_id": "app-1",
+                "is_transcript": False,
+            }
+        ],
+        "deleted_ids": ["d0"],
+    }
+    validate("UploadsRecordRequest", t.calls[3][3])
+
+
+def test_report_status_cannot_escape_the_route_with_a_hostile_id() -> None:
+    t = FakeTransport()
+    client(t).report_status("../config", "submitted")
+    assert t.calls[0][1] == f"{BASE}/api/agent/v1/applications/..%2Fconfig/status"
