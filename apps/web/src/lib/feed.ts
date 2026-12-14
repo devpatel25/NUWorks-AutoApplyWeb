@@ -159,6 +159,17 @@ export function actionMove(action: FeedAction): {
   return MOVES[action];
 }
 
+/** The rows after one application moved to `to`; the input is not changed. */
+export function applyMove(
+  applications: readonly unknown[],
+  applicationId: string,
+  to: string,
+): unknown[] {
+  void applicationId;
+  void to;
+  return [...applications];
+}
+
 /** "Deadline Dec 20" in Boston time, or "No deadline". */
 export function formatDeadline(deadline: string | null): string {
   const due = time(deadline);

@@ -41,7 +41,7 @@ describe("FR-APR-2 feedStore.load", () => {
     expect(f.calls).toEqual([]);
   });
 
-  test("FR-APR-2 reads feed applications, then only their jobs", async () => {
+  test("FR-APR-2 reads feed applications, then the student's jobs (no id list in the URL)", async () => {
     const f = fakeClient([
       { data: APPS, error: null },
       { data: JOBS, error: null },
@@ -60,7 +60,6 @@ describe("FR-APR-2 feedStore.load", () => {
         "select",
         "id, title, employer, location, deadline, url, score, matched_terms, manual_reason",
       ],
-      ["in", "id", ["j1"]],
     ]);
   });
 

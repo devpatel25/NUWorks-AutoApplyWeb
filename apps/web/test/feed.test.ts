@@ -2,6 +2,7 @@
 import { describe, expect, test } from "vitest";
 import {
   actionMove,
+  applyMove,
   buildFeed,
   formatDeadline,
   safeNuworksUrl,
@@ -193,5 +194,17 @@ describe("FR-APR-2 safeNuworksUrl", () => {
       NOW,
     ).fresh;
     expect(card?.nuworksUrl).toBeNull();
+  });
+});
+
+describe("FR-APR-2 applyMove", () => {
+  test("FR-APR-2 changes only that application's status", () => {
+    const rows = [app("a1", "j1"), app("a2", "j2"), { junk: true }];
+    expect(applyMove(rows, "a2", "skipped")).toEqual([
+      app("a1", "j1"),
+      app("a2", "j2", "skipped"),
+      { junk: true },
+    ]);
+    expect(rows[1]).toEqual(app("a2", "j2"));
   });
 });
