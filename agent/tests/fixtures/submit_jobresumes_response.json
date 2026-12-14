@@ -1,0 +1,27 @@
+{
+  "_synthetic": true,
+  "_note": "200 response, trimmed. The real body also has a student{} object (PII), dropped here. resume.file_id differs from the request value: the server re-ids the stored copy.",
+  "resume_id": "0000000000000000000000000000d001",
+  "position": {
+    "job_id": "0000000000000000000000000000a001",
+    "job_title": "Software Engineering Co-op",
+    "_id": "0000000000000000000000000000a001",
+    "_label": "Software Engineering Co-op"
+  },
+  "resume": {
+    "file_id": "0000000000000000000000000000c001",
+    "user_file_name": "resume.pdf",
+    "size": 52114,
+    "title": "Agent Resume",
+    "_id": "0000000000000000000000000000c001",
+    "_label": "Agent Resume"
+  },
+  "cover_letter": { "_id": null, "_label": null },
+  "transcript": { "_id": null, "_label": null },
+  "writing_sample": { "_id": null, "_label": null },
+  "eportfolio": { "_id": null, "_label": null },
+  "student_employment": { "_id": null, "_label": null },
+  "notes": "",
+  "additional_documents": [],
+  "external": false
+}

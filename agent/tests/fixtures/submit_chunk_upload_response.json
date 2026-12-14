@@ -1,0 +1,5 @@
+{
+  "_synthetic": true,
+  "_note": "POST /api/v3/files/chunk-file-upload, 200. Only file_id is relied on; the request is a multipart upload (body not captured).",
+  "file_id": "0000000000000000000000000000b001"
+}

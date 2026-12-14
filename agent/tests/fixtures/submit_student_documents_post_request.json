@@ -1,0 +1,13 @@
+{
+  "_synthetic": true,
+  "_note": "POST /api/v3/student/documents?document_processed=true, 200. size is a string. Then poll GET /api/v3/student/documents/{student_document_id}/conversion-status until the body is complete.",
+  "document_label": "Agent Resume",
+  "document_type": "resume",
+  "uploaded_file": {
+    "file_id": "0000000000000000000000000000b001",
+    "size": "52114",
+    "filetype": "application/pdf",
+    "user_file_name": "resume.pdf",
+    "url": "/api/files/0000000000000000000000000000b001"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "_synthetic": true,
+  "_note": "POST /api/v3/jobresumes. Body is exactly these two keys. resume = file_id from the chunk upload, NOT student_document_id. Headers (not stored): authorization Basic <static, read from the page's own requests at runtime>, x-requested-system-user: students, content-type: application/json.",
+  "position": "0000000000000000000000000000a001",
+  "resume": "0000000000000000000000000000b001"
+}
