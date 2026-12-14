@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { LandingRedirect } from "@/components/landing-redirect";
 import { Button } from "@/components/ui/button";
 
-// Landing page: what the product does, and the way in (FR-ONB-1).
+// Landing page: what the product does, and the way in (FR-ONB-1). A signed-in
+// student is sent on to setup or the feed (FR-ONB-2).
 export default function Home() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
@@ -18,6 +20,7 @@ export default function Home() {
       <Button size="lg" asChild>
         <Link href="/sign-in">Sign in with your @northeastern.edu email</Link>
       </Button>
+      <LandingRedirect />
     </main>
   );
 }

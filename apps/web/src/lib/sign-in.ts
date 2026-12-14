@@ -3,8 +3,8 @@
 // components). The server-side guard is Dev's "before user created" hook (#25).
 import { z } from "zod";
 
-/** Where a student goes after signing in. The setup wizard (#10) starts with the profile. */
-export const AFTER_SIGN_IN = "/profile";
+/** Where a student goes after signing in: the setup wizard resumes or opens the feed. */
+export const AFTER_SIGN_IN = "/setup";
 
 /** The parts of a Supabase AuthError this module reads. */
 export type AuthErrorLike = {
