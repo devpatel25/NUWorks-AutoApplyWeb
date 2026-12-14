@@ -105,14 +105,25 @@ def _submit(
             client.report_status(app["id"], "submitting")
         except api.Conflict:
             return  # the app moved on (retried or expired): nothing to submit
+    app.pop("_resubmit", None)
     try:
         res = submit(app)  # SessionExpired propagates: the caller waits for a login
-    except (KeyError, TypeError):
+    except (api.Unauthorized, SessionExpired):
+        raise
+    except api.ApiError:
+        # The injected submit talks to the app (PDF, tracked uploads). The app is
+        # `submitting` on the server and /work will not list it: carry it for a
+        # resubmit. Safe: submit_application checks the NUworks applied flag first.
+        app["_resubmit"] = True
+        if app not in carry:
+            carry.append(app)
+        return
+    except Exception:  # noqa: BLE001 - A09: never echo the text
         _report(
             client,
             carry,
             app,
-            ("status", "failed", "the work item from the app was malformed"),
+            ("status", "failed", "the agent hit an unexpected error while submitting"),
         )
         return
     steps: list[tuple[Any, ...]] = []
@@ -166,7 +177,7 @@ def work_once(
                 if app not in carry:
                     carry.append(app)
                 return "session_expired"
-        if app in carry and not app.get("_pending"):
+        if app in carry and not app.get("_pending") and not app.get("_resubmit"):
             carry.remove(app)
     return "ok"
 
