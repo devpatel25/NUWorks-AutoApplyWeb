@@ -206,7 +206,16 @@ def work_once(
                 continue  # one NUworks session: wait for the login (stays carried)
             try:
                 _submit(client, carry, submit, app, resumed=resumed)
-            except SessionExpired:
+            except SessionExpired as e:
+                if (
+                    e.uploaded_ids or e.deleted_ids
+                ):  # best effort; wire keeps them locally too
+                    try:
+                        client.record_uploads(app["id"], e.uploaded_ids, e.deleted_ids)
+                    except api.Unauthorized:
+                        raise
+                    except api.ApiError:
+                        pass
                 if not _has(carry, app):
                     carry.append(app)
                 expired = True

@@ -147,7 +147,7 @@ def test_fr_tlr_6_tailor_generates_renders_uploads_and_registers_v1() -> None:
     t(tailor_app())
     assert prompts[0][0]["title"] == "Dev" and "<" not in prompts[0][0]["description"]
     assert up.pdfs == [b"%PDF"]
-    reg = [c for c in a.calls if c[0] == "register"][0]
+    reg = next(c for c in a.calls if c[0] == "register")
     assert reg[1:] == (
         AID,
         "resume",
@@ -177,7 +177,7 @@ def test_fr_tlr_7_redo_passes_the_note_and_bumps_the_version() -> None:
     )
     t(tailor_app(documents=[doc]))
     assert notes == ["shorter"]
-    assert [c for c in a.calls if c[0] == "register"][0][5] == 3
+    assert next(c for c in a.calls if c[0] == "register")[5] == 3
 
 
 def test_fr_tlr_7_edit_rerenders_the_edited_content_without_claude() -> None:
@@ -202,7 +202,7 @@ def test_fr_tlr_7_edit_rerenders_the_edited_content_without_claude() -> None:
     )
     t(tailor_app(documents=[doc]))
     assert rendered == [edited]
-    assert [c for c in a.calls if c[0] == "register"][0][3] == edited
+    assert next(c for c in a.calls if c[0] == "register")[3] == edited
 
 
 def approved_app(**kw: Any) -> dict[str, Any]:
@@ -224,10 +224,11 @@ def approved_app(**kw: Any) -> dict[str, Any]:
 
 
 def test_fr_agt_5_submit_builds_input_tracks_uploads_and_marks_inflight() -> None:
-    state, got = LocalState(), []
+    state, got, pdfs = LocalState(), [], []
 
     def fake_submit(nw: Any, inp: Any) -> SubmitResult:
         got.append(inp)
+        pdfs.append(inp.resume_pdf.read_bytes())
         assert LocalState().inflight() == {
             AID: JOB
         }  # persisted before NUworks is touched
@@ -245,7 +246,7 @@ def test_fr_agt_5_submit_builds_input_tracks_uploads_and_marks_inflight() -> Non
         ("resume", 1, "none")
     ]
     assert [t.nuworks_document_id for t in inp.tracked] == ["old"]
-    assert inp.resume_pdf.read_bytes() == b"%PDF"
+    assert pdfs == [b"%PDF"] and not inp.resume_pdf.exists()  # removed after submit
     assert res.status == "submitted"
     assert [t.nuworks_document_id for t in LocalState().tracked()] == ["new"]
 

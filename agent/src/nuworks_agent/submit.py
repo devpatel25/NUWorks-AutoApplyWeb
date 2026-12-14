@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from nuworks_agent.doc_cap import TrackedUpload, plan_cap_reset
+from nuworks_agent.session import SessionExpired
 
 CHANGED_REASON = "documents changed after approval"
 
@@ -133,6 +134,9 @@ def submit_application(nw: Nuworks, inp: SubmitInput) -> SubmitResult:
             deleted.append(doc_id)
     except NuworksError as e:
         return _fail(str(e), deleted_ids=tuple(deleted))
+    except SessionExpired as e:
+        e.deleted_ids = tuple(deleted)
+        raise
 
     uploaded: list[str] = []
     try:
@@ -147,6 +151,9 @@ def submit_application(nw: Nuworks, inp: SubmitInput) -> SubmitResult:
             )
     except NuworksError as e:
         return _fail(str(e), uploaded_ids=tuple(uploaded), deleted_ids=tuple(deleted))
+    except SessionExpired as e:
+        e.uploaded_ids, e.deleted_ids = tuple(uploaded), tuple(deleted)
+        raise
     return SubmitResult(
         status="submitted", uploaded_ids=tuple(uploaded), deleted_ids=tuple(deleted)
     )
