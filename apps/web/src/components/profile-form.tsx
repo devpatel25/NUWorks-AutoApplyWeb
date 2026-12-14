@@ -1,7 +1,13 @@
 "use client";
 // FR-TLR-1 profile editor. Rules live in lib/profile-form.ts and the shared
 // Profile schema; this file only wires them to inputs.
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -60,19 +66,35 @@ export function ProfileForm({
   /** The student's account, or null when Supabase isn't configured. */
   account?: ProfileAccount | null;
 } = {}) {
-  void account;
   const [draft, setDraft] = useState<ProfileDraft>(EMPTY_DRAFT);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<Status>("idle");
+  // Set on the first edit, so a slow account load never overwrites typing.
+  const touched = useRef(false);
 
+  // An unsaved draft on this device wins (it's newer); otherwise the saved
+  // profile from the account fills the form.
   useEffect(() => {
     const store = deviceStorage();
     const saved = store && loadSavedProfile(store);
-    if (saved) setDraft(profileToDraft(saved));
-  }, []);
+    if (saved) return setDraft(profileToDraft(saved));
+    if (!account) return;
+    let live = true;
+    void account
+      .load()
+      .catch(() => ({ kind: "error" }) as const)
+      .then((loaded) => {
+        if (live && !touched.current && loaded.kind === "ok" && loaded.profile)
+          setDraft(profileToDraft(loaded.profile));
+      });
+    return () => {
+      live = false;
+    };
+  }, [account]);
 
   // Any edit clears "Saved", so unsaved changes never look saved.
   const edit = (update: (d: ProfileDraft) => ProfileDraft) => {
+    touched.current = true;
     setDraft(update);
     setStatus("idle");
   };
@@ -105,9 +127,13 @@ export function ProfileForm({
     setErrors({});
     setStatus("saving");
     try {
+      const token = account ? await account.accessToken() : null;
       const res = await fetch("/api/profile", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify(checked.profile),
       });
       if (res.status === 400) {
@@ -115,9 +141,11 @@ export function ProfileForm({
         setErrors(body.field_errors ?? { _form: "Please check the form." });
         return setStatus("idle");
       }
-      if (!res.ok) return setStatus("failed");
+      // Signed out (401): not saved, so keep it as a draft on this device.
+      const body: { persisted?: boolean } =
+        res.status === 401 ? {} : res.ok ? await res.json() : null;
+      if (!body) return setStatus("failed");
       // The route says whether it stored the profile; only then call it saved.
-      const body: { persisted?: boolean } = await res.json();
       const store = deviceStorage();
       if (body.persisted === true) {
         if (store) clearSavedProfile(store);
@@ -375,7 +403,7 @@ export function ProfileForm({
             className="w-full"
             disabled={status === "saving"}
           >
-            {status === "saving" ? "Saving..." : "Save draft"}
+            {status === "saving" ? "Saving..." : "Save profile"}
           </Button>
           <Button
             type="button"
@@ -387,7 +415,7 @@ export function ProfileForm({
           </Button>
           <p role="status" className="text-sm text-muted-foreground">
             {status === "draft" &&
-              "Checked. Kept as a draft on this device only, not in your account yet. Saving to your account comes with sign-in."}
+              "Checked. Kept as a draft on this device only, not in your account. Sign in to save it to your account."}
             {status === "persisted" && "Saved to your account."}
             {status === "checked" &&
               "Checked, but this browser blocks keeping a draft on this device."}
