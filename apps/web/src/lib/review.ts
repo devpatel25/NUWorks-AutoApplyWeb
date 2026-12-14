@@ -1,7 +1,10 @@
-// FR-APR-2 / FR-APR-3 the review screen. Red-test stub: every function returns
-// a wrong value until the implementation lands.
-import { APPLICATION_STATUSES } from "@nuworks/contract";
+// FR-APR-2 / FR-APR-3 the review screen: the posting next to its documents,
+// and when Approve and Skip are allowed. Pure functions, so the component only
+// shows them. Status moves use the shared rules from @nuworks/contract;
+// Postgres checks them again (#31), including the pending-request rule.
+import { APPLICATION_STATUSES, canTransition } from "@nuworks/contract";
 import { z } from "zod";
+import { formatDay } from "@/lib/applications";
 
 export const DOC_LABELS = {
   resume: "Resume",
@@ -87,17 +90,93 @@ export type ReviewInput = {
   pdfUrls: Record<string, string>;
 };
 
-export function buildReview(input: ReviewInput, now: Date): Review | null {
-  void input;
-  void now;
-  return null;
+const DOC_ORDER = Object.keys(DOC_LABELS);
+
+// Only the fields Approve rechecks right before saving.
+const VersionRow = ReviewDocumentRow.pick({
+  doc_type: true,
+  version: true,
+  pending_request: true,
+});
+
+function parseAll<T>(schema: z.ZodType<T>, rows: readonly unknown[]): T[] {
+  return rows.flatMap((row) => {
+    const parsed = schema.safeParse(row);
+    return parsed.success ? [parsed.data] : [];
+  });
 }
 
+/** The review, or null when the rows don't parse or don't belong together. */
+export function buildReview(input: ReviewInput, now: Date): Review | null {
+  const job = ReviewJobRow.safeParse(input.job);
+  const application = ReviewApplicationRow.safeParse(input.application);
+  if (!job.success || !application.success) return null;
+  if (application.data.job_id !== job.data.id) return null;
+  const { status, approved_at } = application.data;
+  const { deadline, manual_reason } = job.data;
+
+  const rows = parseAll(ReviewDocumentRow, input.documents).sort(
+    (a, b) => DOC_ORDER.indexOf(a.doc_type) - DOC_ORDER.indexOf(b.doc_type),
+  );
+  const documents: ReviewDocument[] = rows.map((d) => ({
+    id: d.id,
+    label: DOC_LABELS[d.doc_type],
+    version: d.version,
+    regenerating: d.pending_request !== "none",
+    pdfUrl: d.pdf_path === null ? null : (input.pdfUrls[d.id] ?? null),
+  }));
+
+  const due = deadline === null ? null : Date.parse(deadline);
+  // Same rule as the status guard: the deadline itself still counts as in time.
+  const deadlinePassed =
+    due !== null && !Number.isNaN(due) && due < now.getTime();
+  const ctx = {
+    approvedAt: approved_at,
+    deadlinePassed,
+    manualReason: manual_reason,
+  };
+  const pending = status === "pending_approval";
+
+  const blocker = !pending
+    ? REVIEW_MESSAGES.notPending
+    : !canTransition("web", status, "approved", ctx)
+      ? REVIEW_MESSAGES.deadlinePassed
+      : documents.length === 0
+        ? REVIEW_MESSAGES.noDocuments
+        : documents.some((d) => d.regenerating)
+          ? REVIEW_MESSAGES.regenerating
+          : documents.some((d) => d.pdfUrl === null)
+            ? REVIEW_MESSAGES.missingPdf
+            : null;
+
+  const day = formatDay(deadline);
+  return {
+    applicationId: application.data.id,
+    title: job.data.title,
+    employer: job.data.employer,
+    location: job.data.location,
+    deadlineText: day === null ? "No deadline" : `Deadline ${day}`,
+    description: job.data.description,
+    documents,
+    versions: Object.fromEntries(rows.map((d) => [d.doc_type, d.version])),
+    canApprove: blocker === null,
+    canSkip: pending && canTransition("web", status, "skipped", ctx),
+    blocker,
+  };
+}
+
+/**
+ * True when the documents now are exactly the ones approved on screen: same
+ * types, same versions, none waiting for a Redo or Edit (FR-APR-3).
+ */
 export function sameVersions(
   shown: Record<string, number>,
   current: readonly unknown[],
 ): boolean {
-  void shown;
-  void current;
-  return true;
+  const rows = parseAll(VersionRow, current);
+  if (rows.length === 0 || rows.length !== current.length) return false;
+  if (rows.length !== Object.keys(shown).length) return false;
+  return rows.every(
+    (d) => d.pending_request === "none" && shown[d.doc_type] === d.version,
+  );
 }

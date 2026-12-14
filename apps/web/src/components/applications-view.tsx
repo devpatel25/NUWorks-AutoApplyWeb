@@ -150,6 +150,14 @@ function ApplicationRow({ item }: { item: ListItem }) {
         <p className="text-sm text-destructive">Reason: {item.failureReason}</p>
       )}
       {item.outcome && <p className="text-sm">Outcome: {item.outcome}</p>}
+      {item.status === "pending_approval" && (
+        <Link
+          href={`/review/${item.applicationId}`}
+          className="inline-block text-sm font-medium underline underline-offset-4"
+        >
+          Review and approve
+        </Link>
+      )}
     </article>
   );
 }

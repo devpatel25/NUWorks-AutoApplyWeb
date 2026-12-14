@@ -136,7 +136,11 @@ describe("FR-APR-3 review screen", () => {
     expect(approve().hasAttribute("disabled")).toBe(true);
     expect(skip().hasAttribute("disabled")).toBe(false);
     expect(screen.getByText(REVIEW_MESSAGES.regenerating)).toBeTruthy();
-    expect(screen.getByText(/being redone/i)).toBeTruthy();
+    expect(
+      within(screen.getByRole("list", { name: "Documents" })).getByText(
+        /being redone/i,
+      ),
+    ).toBeTruthy();
   });
 
   test("FR-APR-3 Skip skips and says where it went", async () => {
