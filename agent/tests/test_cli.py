@@ -196,3 +196,34 @@ def test_fr_apr_6_dry_run_sends_no_writes_to_the_app(
     assert submitted == ["a1"]  # the submit path ran...
     assert writes == []  # ...and nothing was reported, registered or uploaded
     assert "dry run" in capsys.readouterr().out
+
+
+def test_nuworks_check_runs_dry_with_no_pairing_and_no_app_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import contextmanager
+
+    seen: list[Any] = []
+
+    @contextmanager
+    def fake_nw(dry_run: bool = False) -> Any:
+        seen.append(dry_run)
+        yield object()
+
+    monkeypatch.setattr(cli, "open_nuworks", fake_nw)
+    monkeypatch.setattr(
+        cli, "nuworks_check", lambda nw, job, **kw: seen.append(job) or 0
+    )
+    monkeypatch.setattr(
+        api, "load_device", lambda: pytest.fail("must not touch the app")
+    )
+    job = "0000000000000000000000000000a001"
+    assert cli.main(["nuworks-check", job]) == 0
+    assert seen == [True, job]
+
+
+def test_nuworks_check_rejects_a_malformed_job_id(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["nuworks-check", "../x"]) == 1
+    assert "job id" in capsys.readouterr().err
