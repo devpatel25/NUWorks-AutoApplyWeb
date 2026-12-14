@@ -1,21 +1,24 @@
 // The seed writes demo rows with a database owner connection, so it only runs against a local
-// stack or a staging host the operator names exactly. Messages never include the URL.
+// stack or a hosted project the operator names by ref. Messages never include the URL.
+//
+// Limit: the guard cannot know which project is production. It trusts SEED_STAGING_REF to be
+// staging; naming the production ref there passes. What it does catch is a URL that points at
+// some other project than the one named, including shared poolers (ref only in the username).
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 export function assertSafeTarget(
   dbUrl: string,
   env: Record<string, string | undefined>,
 ): void {
-  let host: string;
+  let url: URL;
   try {
-    host = new URL(dbUrl).hostname.toLowerCase();
+    url = new URL(dbUrl);
   } catch {
     throw new Error("seed: database url is not a valid URL");
   }
+  const host = url.hostname.toLowerCase();
   if (env.NODE_ENV === "production" || env.VERCEL_ENV === "production")
     throw new Error("seed: refusing to run in a production environment");
-  if (/prod/.test(host))
-    throw new Error("seed: target host looks like production, refusing");
 
   if (env.SEED_TARGET === "local") {
     if (!LOCAL_HOSTS.has(host))
@@ -23,9 +26,16 @@ export function assertSafeTarget(
     return;
   }
   if (env.SEED_TARGET === "staging") {
-    if (!env.SEED_STAGING_HOST || env.SEED_STAGING_HOST.toLowerCase() !== host)
+    const ref = env.SEED_STAGING_REF?.toLowerCase();
+    if (!ref || !/^[a-z0-9]+$/.test(ref))
+      throw new Error("seed: SEED_STAGING_REF must be the staging project ref");
+    if (!/\.supabase\.(co|com)$/.test(host))
+      throw new Error("seed: staging target is not a supabase host");
+    // db.<ref>.supabase.co, or a shared pooler host with the ref in the user: postgres.<ref>
+    const user = decodeURIComponent(url.username).toLowerCase();
+    if (host !== `db.${ref}.supabase.co` && user !== `postgres.${ref}`)
       throw new Error(
-        "seed: SEED_STAGING_HOST must equal the target host exactly",
+        "seed: SEED_STAGING_REF matches neither the host nor the username",
       );
     return;
   }

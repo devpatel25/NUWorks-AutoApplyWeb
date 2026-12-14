@@ -13,8 +13,9 @@ Fictional student, 13 postings and one application per status and outcome. Local
 ```bash
 # local stack (DB url from `supabase status`, not printed here)
 SEED_TARGET=local SEED_DATABASE_URL=<local db url> pnpm --filter @nuworks/supabase-tests seed
-# staging: name the host exactly; anything containing "prod" is refused
-SEED_TARGET=staging SEED_STAGING_HOST=<db host> SEED_DATABASE_URL=<owner url> pnpm --filter @nuworks/supabase-tests seed
+# staging: the project ref must appear in the host (db.<ref>.supabase.co) or the username (postgres.<ref>).
+# Hosted URLs need ?sslmode=require. The guard trusts that the ref you name is staging.
+SEED_TARGET=staging SEED_STAGING_REF=<project ref> SEED_DATABASE_URL='<owner url>?sslmode=require' pnpm --filter @nuworks/supabase-tests seed
 ```
 
-Rerunning replaces the demo student's rows. The status guard is switched off only inside the seed transaction.
+Rerunning replaces the demo student's rows, including devices, pushes, agent events, pairing codes and filter snapshots. The status guard is switched off only inside the seed transaction.

@@ -9,6 +9,21 @@ export interface Queryable {
   query(sql: string, args?: unknown[]): Promise<unknown>;
 }
 
+// begin/commit around fn. A failing rollback (dead connection) must not hide the real error.
+export async function runInTransaction(
+  db: Queryable,
+  fn: () => Promise<void>,
+): Promise<void> {
+  await db.query("begin");
+  try {
+    await fn();
+    await db.query("commit");
+  } catch (e) {
+    await db.query("rollback").catch(() => {});
+    throw e;
+  }
+}
+
 export async function applySeed(db: Queryable, s: SeedData): Promise<void> {
   const u = s.user.id;
   // auth.users insert: GoTrue's sign-up hook is bypassed on purpose, no email is sent.
@@ -20,6 +35,7 @@ export async function applySeed(db: Queryable, s: SeedData): Promise<void> {
     [u, s.user.email],
   );
 
+  // Children before parents: agent_events references devices.
   for (const t of [
     "tailored_documents",
     "agent_uploads",
@@ -27,6 +43,12 @@ export async function applySeed(db: Queryable, s: SeedData): Promise<void> {
     "jobs",
     "project_sources",
     "search_configs",
+    "agent_events",
+    "held_pushes",
+    "push_subscriptions",
+    "pairing_codes",
+    "devices",
+    "nuworks_filter_snapshots",
   ])
     await db.query(`delete from public.${t} where user_id = $1`, [u]);
 
