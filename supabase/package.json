@@ -6,7 +6,10 @@
     "test": "if supabase status >/dev/null 2>&1; then vitest run; else echo 'supabase not running, skipping auth_domain tests'; fi"
   },
   "devDependencies": {
+    "@nuworks/contract": "workspace:*",
     "@supabase/supabase-js": "^2.58.0",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
     "vitest": "^5.1.2"
   }
 }
