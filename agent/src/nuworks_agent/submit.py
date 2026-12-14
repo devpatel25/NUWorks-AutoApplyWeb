@@ -27,7 +27,15 @@ SELECTORS = {
 
 
 class NuworksError(Exception):
-    """A readable NUworks-side failure; the message becomes `failure_reason`."""
+    """A readable NUworks-side failure; the message becomes `failure_reason`.
+
+    `uploaded_ids`: documents already created on NUworks before the failure (an orphan
+    the caller must still track, and may later clean up).
+    """
+
+    def __init__(self, message: str, *, uploaded_ids: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.uploaded_ids = uploaded_ids
 
 
 @dataclass(frozen=True)
@@ -146,6 +154,7 @@ def submit_application(nw: Nuworks, inp: SubmitInput) -> SubmitResult:
                 deleted_ids=tuple(deleted),
             )
     except NuworksError as e:
+        uploaded.extend(i for i in e.uploaded_ids if i not in uploaded)
         return _fail(str(e), uploaded_ids=tuple(uploaded), deleted_ids=tuple(deleted))
     return SubmitResult(
         status="submitted", uploaded_ids=tuple(uploaded), deleted_ids=tuple(deleted)
