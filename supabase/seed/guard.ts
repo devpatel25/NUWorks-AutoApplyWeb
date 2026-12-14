@@ -29,6 +29,8 @@ export function assertSafeTarget(
     const ref = env.SEED_STAGING_REF?.toLowerCase();
     if (!ref || !/^[a-z0-9]+$/.test(ref))
       throw new Error("seed: SEED_STAGING_REF must be the staging project ref");
+    if (env.PROD_REF && ref === env.PROD_REF.toLowerCase())
+      throw new Error("seed: SEED_STAGING_REF equals PROD_REF, refusing");
     if (!/\.supabase\.(co|com)$/.test(host))
       throw new Error("seed: staging target is not a supabase host");
     // db.<ref>.supabase.co, or a shared pooler host with the ref in the user: postgres.<ref>
