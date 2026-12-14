@@ -1,0 +1,24 @@
+{
+  "_synthetic": true,
+  "_note": "GET /api/v2/student/documents?all=1&json_mode=raw, trimmed to the fields seen. Values are invented; key names are observed. A fresh upload arrives approved=1, status Ready. Check models length against maxDocumentsAllowed before uploading (a 21st upload is untested).",
+  "metadata": { "maxDocumentsAllowed": 20, "canUpload": true },
+  "models": [
+    {
+      "student_document_id": "7001",
+      "document_type": "Resume",
+      "document_label": "Agent Resume",
+      "locked": 0,
+      "private": 0,
+      "modified": "Dec 13, 2026",
+      "default_resume": 0,
+      "approved": 1,
+      "review_comment": null,
+      "resubmitted": null,
+      "review_status": null,
+      "subtitle": "",
+      "status": "Ready",
+      "approvedStatus": "Approved",
+      "uploadedFileId": "0000000000000000000000000000b001"
+    }
+  ]
+}

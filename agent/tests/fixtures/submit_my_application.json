@@ -1,0 +1,10 @@
+{
+  "_synthetic": true,
+  "_note": "GET /api/v3/jobs/{id}/my/application right after submit, 200. Key names observed; values invented.",
+  "applicationId": "0000000000000000000000000000d001",
+  "documents": [],
+  "external": false,
+  "notes": "",
+  "submissionDate": "2026-12-13T12:00:00-05:00",
+  "show_promote_me": false
+}

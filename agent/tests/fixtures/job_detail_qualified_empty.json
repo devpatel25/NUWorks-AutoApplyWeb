@@ -1,0 +1,12 @@
+{
+  "_synthetic": true,
+  "_note": "GET /api/v3/jobs/{id}, trimmed. qualified is \"\" and application_deadline is null, yet the page showed \"You don't qualify for this job because: Degree Level, Applicant Type\", the Apply button opened no modal, and the page showed a deadline. Do not trust qualified alone.",
+  "job_id": "0000000000000000000000000000a001",
+  "job_title": "Data Engineering Co-op",
+  "qualified": "",
+  "application_deadline": null,
+  "resume_mode": "online,other",
+  "documents_required": [],
+  "additional_documents": [],
+  "applied": false
+}
