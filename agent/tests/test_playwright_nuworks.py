@@ -3,7 +3,7 @@
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -73,7 +73,7 @@ class _Expect:
         self.page = page
         self.value: FakeResp = FakeResp(None)
 
-    def __enter__(self) -> "_Expect":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *a: object) -> None:
