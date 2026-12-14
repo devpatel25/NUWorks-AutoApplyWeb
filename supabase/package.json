@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "if supabase status >/dev/null 2>&1; then vitest run; else echo 'supabase not running, skipping auth_domain tests'; fi"
+    "test": "vitest run seed/ && if supabase status >/dev/null 2>&1; then vitest run tests/; else echo 'supabase not running, skipping auth_domain tests'; fi",
+    "seed": "node --experimental-strip-types seed/run.ts"
   },
   "devDependencies": {
     "@nuworks/contract": "workspace:*",

@@ -1,6 +1,6 @@
 // The seed must never touch production: local, or an explicitly named staging host only.
 import { describe, expect, it } from "vitest";
-import { assertSafeTarget } from "./guard";
+import { assertSafeTarget } from "./guard.ts";
 
 const LOCAL = "postgresql://postgres:x@127.0.0.1:54322/postgres";
 const HOSTED =

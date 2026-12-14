@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { applySeed } from "./apply-seed";
-import { buildSeed } from "./seed-data";
+import { applySeed } from "./apply-seed.ts";
+import { buildSeed } from "./seed-data.ts";
 
 const supabaseDir = fileURLToPath(new URL("..", import.meta.url));
 

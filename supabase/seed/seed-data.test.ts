@@ -2,7 +2,7 @@
 // application status and outcome. Pure data, no database.
 import { JobsUploadRequest, Profile } from "@nuworks/contract";
 import { describe, expect, it } from "vitest";
-import { buildSeed } from "./seed-data";
+import { buildSeed } from "./seed-data.ts";
 
 const NOW = new Date("2026-12-13T15:00:00Z");
 const STATUSES = [
@@ -53,7 +53,11 @@ describe("buildSeed", () => {
 
   it("jobs pass the agent contract (hex id, NUworks https url)", () => {
     for (let i = 0; i < seed.jobs.length; i += 5) {
-      const jobs = seed.jobs.slice(i, i + 5).map(({ id: _id, ...j }) => j);
+      const jobs = seed.jobs.slice(i, i + 5).map((j) => {
+        const { id, ...rest } = j;
+        void id;
+        return rest;
+      });
       expect(() =>
         JobsUploadRequest.parse({ jobs, silent: true }),
       ).not.toThrow();
