@@ -2,7 +2,7 @@
 // and which actions each card offers. Pure functions, so the feed component only
 // shows them. Status moves use the shared rules from @nuworks/contract; Postgres
 // checks them again (#31).
-import { APPLICATION_STATUSES } from "@nuworks/contract";
+import { APPLICATION_STATUSES, canTransition } from "@nuworks/contract";
 import { z } from "zod";
 
 export const NUWORKS_ORIGIN = "https://northeastern-csm.symplicity.com/";
@@ -64,34 +64,119 @@ export const FEED_MESSAGES = {
   emptySkipped: "Nothing skipped.",
 } as const;
 
+const NUWORKS_HOST = new URL(NUWORKS_ORIGIN).hostname;
+const DAY = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "America/New_York",
+});
+
+function time(deadline: string | null): number | null {
+  if (deadline === null) return null;
+  const t = Date.parse(deadline);
+  return Number.isNaN(t) ? null : t;
+}
+
+function parseAll<T>(schema: z.ZodType<T>, rows: readonly unknown[]): T[] {
+  return rows.flatMap((row) => {
+    const parsed = schema.safeParse(row);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+function toCard(
+  application: FeedApplicationRow & { status: "new_match" | "skipped" },
+  job: FeedJobRow,
+  now: Date,
+): FeedCard {
+  const due = time(job.deadline);
+  // Same rule as the status guard: the deadline itself still counts as in time.
+  const deadlinePassed = due !== null && due < now.getTime();
+  const ctx = {
+    approvedAt: null,
+    deadlinePassed,
+    manualReason: job.manual_reason,
+  };
+  const { status } = application;
+  return {
+    applicationId: application.id,
+    status,
+    title: job.title,
+    employer: job.employer,
+    location: job.location,
+    deadline: job.deadline,
+    score: job.score,
+    matchedTerms: job.matched_terms ?? [],
+    nuworksUrl: safeNuworksUrl(job.url),
+    manualReason: job.manual_reason,
+    deadlinePassed,
+    canTailor: canTransition("web", status, "tailoring", ctx),
+    canSkip: canTransition("web", status, "skipped", ctx),
+    canRestore: canTransition("web", status, "new_match", ctx),
+  };
+}
+
+/** Highest score first, then the nearest deadline (none last), then title. */
+function byScore(a: FeedCard, b: FeedCard): number {
+  if (a.score !== b.score) return b.score - a.score;
+  const da = time(a.deadline) ?? Number.POSITIVE_INFINITY;
+  const db = time(b.deadline) ?? Number.POSITIVE_INFINITY;
+  if (da !== db) return da < db ? -1 : 1;
+  return a.title.localeCompare(b.title);
+}
+
 /** Rows that fail to parse are left out, never shown half-filled. */
 export function buildFeed(
   jobs: readonly unknown[],
   applications: readonly unknown[],
   now: Date,
 ): Feed {
-  void jobs;
-  void applications;
-  void now;
-  return { fresh: [], skipped: [] };
+  const jobsById = new Map(
+    parseAll(FeedJobRow, jobs).map((job) => [job.id, job]),
+  );
+  const cards = parseAll(FeedApplicationRow, applications).flatMap((a) => {
+    const job = jobsById.get(a.job_id);
+    if (!job || (a.status !== "new_match" && a.status !== "skipped")) return [];
+    return [toCard({ ...a, status: a.status }, job, now)];
+  });
+  return {
+    fresh: cards.filter((c) => c.status === "new_match").sort(byScore),
+    skipped: cards.filter((c) => c.status === "skipped").sort(byScore),
+  };
 }
+
+const MOVES = {
+  tailor: { from: "new_match", to: "tailoring" },
+  skip: { from: "new_match", to: "skipped" },
+  restore: { from: "skipped", to: "new_match" },
+} as const;
 
 /** The status move behind each button. */
 export function actionMove(action: FeedAction): {
   from: "new_match" | "skipped";
   to: "tailoring" | "skipped" | "new_match";
 } {
-  void action;
-  return { from: "new_match", to: "tailoring" };
+  return MOVES[action];
 }
 
 /** "Deadline Dec 20" in Boston time, or "No deadline". */
 export function formatDeadline(deadline: string | null): string {
-  void deadline;
-  return "";
+  const due = time(deadline);
+  return due === null ? "No deadline" : `Deadline ${DAY.format(due)}`;
 }
 
 /** The link to NUworks, or null if the url isn't on NUworks' host. */
 export function safeNuworksUrl(url: string): string | null {
-  return url;
+  try {
+    const u = new URL(url);
+    const ok =
+      u.protocol === "https:" &&
+      u.hostname === NUWORKS_HOST &&
+      u.port === "" &&
+      u.username === "" &&
+      u.password === "";
+    return ok ? url : null;
+  } catch {
+    return null;
+  }
 }
