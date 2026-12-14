@@ -28,7 +28,9 @@ def fx(name: str) -> dict[str, Any]:
 
 @dataclass
 class FakeNuworks:
-    detail: dict[str, Any] = field(default_factory=lambda: fx("job_detail_qualified_empty.json"))
+    detail: dict[str, Any] = field(
+        default_factory=lambda: fx("job_detail_qualified_empty.json")
+    )
     eligible: bool = True
     count: int = 5
     maximum: int = 20
@@ -63,14 +65,14 @@ class FakeNuworks:
 
 
 def inp(**kw: Any) -> SubmitInput:
-    base: dict[str, Any] = dict(
-        application_id="app-1",
-        nuworks_job_id=JOB,
-        approved_versions={"resume": 2},
-        documents=[DocState("resume", 2, "none")],
-        resume_pdf=Path("resume.pdf"),
-        tracked=[],
-    )
+    base: dict[str, Any] = {
+        "application_id": "app-1",
+        "nuworks_job_id": JOB,
+        "approved_versions": {"resume": 2},
+        "documents": [DocState("resume", 2, "none")],
+        "resume_pdf": Path("resume.pdf"),
+        "tracked": [],
+    }
     base.update(kw)
     return SubmitInput(**base)
 
@@ -115,10 +117,15 @@ def test_fr_apr_3_not_approved_fails_without_touching_nuworks() -> None:
         [],
     ],
 )
-def test_fr_apr_3_changed_documents_fail_without_submitting(docs: list[DocState]) -> None:
+def test_fr_apr_3_changed_documents_fail_without_submitting(
+    docs: list[DocState],
+) -> None:
     n = FakeNuworks()
     r = submit_application(n, inp(documents=docs))
-    assert (r.status, r.failure_reason) == ("failed", "documents changed after approval")
+    assert (r.status, r.failure_reason) == (
+        "failed",
+        "documents changed after approval",
+    )
     assert n.calls == []
 
 
@@ -137,14 +144,19 @@ def test_fr_agt_5_email_only_posting_fails_readably() -> None:
 
 
 def test_fr_agt_5_unsupplied_required_document_fails() -> None:
-    d = {**fx("job_detail_qualified_empty.json"), "documents_required": ["Writing Sample"]}
+    d = {
+        **fx("job_detail_qualified_empty.json"),
+        "documents_required": ["Writing Sample"],
+    }
     n = FakeNuworks(detail=d)
     r = submit_application(n, inp())
     assert r.status == "failed" and "upload" not in names(n)
 
 
 def test_fr_agt_5_qualified_empty_but_modal_blocked_fails() -> None:
-    n = FakeNuworks(eligible=False)  # fixture has qualified "" yet the page says not eligible
+    n = FakeNuworks(
+        eligible=False
+    )  # fixture has qualified "" yet the page says not eligible
     r = submit_application(n, inp())
     assert r.status == "failed" and "qualify" in (r.failure_reason or "")
     assert "upload" not in names(n)
@@ -169,7 +181,10 @@ def test_fr_agt_5_full_cap_without_room_fails_and_deletes_nothing() -> None:
 
 def test_fr_agt_5_nuworks_error_becomes_readable_failure() -> None:
     r = submit_application(FakeNuworks(fail_apply=True), inp())
-    assert (r.status, r.failure_reason) == ("failed", "NUworks rejected the application")
+    assert (r.status, r.failure_reason) == (
+        "failed",
+        "NUworks rejected the application",
+    )
     assert r.uploaded_ids == ("doc-new",)  # reported so a retry can reuse it
 
 
