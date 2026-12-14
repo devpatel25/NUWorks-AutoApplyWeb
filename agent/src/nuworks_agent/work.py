@@ -83,8 +83,10 @@ def _tailor(
             if attempt == 1:
                 continue
             reason = "could not prepare documents"  # A09: never echo exception text
-        except (KeyError, TypeError):
-            reason = "the work item from the app was malformed"
+        except SessionExpired:
+            raise  # not the app's fault: the caller waits for a login
+        except Exception:  # noqa: BLE001 - A09: never echo the text
+            reason = "the agent hit an unexpected error while preparing documents"
         else:
             _report(client, carry, app, ("status", "pending_approval", None))
             return
@@ -152,9 +154,9 @@ def work_once(
     submits cut short by an expired session, and finished work whose report failed.
 
     The agent may not move `submitting` back to `approved`, and /work lists only
-    `tailoring` and `approved`, so these are kept here and finished first. ponytail:
-    lost if the agent restarts (issue: persist carry); D10 adds stuck-`submitting`
-    recovery.
+    `tailoring` and `approved`, so these are kept here and finished first. They are
+    lost if the agent restarts (see the persist-carry issue); D10 adds stuck-
+    `submitting` recovery.
     """
     carry = interrupted if interrupted is not None else []
     carried = {a["id"] for a in carry}
@@ -163,23 +165,30 @@ def work_once(
         for a in client.work()["applications"]
         if _valid(a) and a["id"] not in carried
     ]
+    expired = False
     for app, resumed in queue:
         if app.get("_pending"):  # work done, only the report is outstanding
             if _flush(client, app) and app in carry:
                 carry.remove(app)
             continue
         if app["status"] == "tailoring":
-            _tailor(client, carry, tailor, app)
+            try:
+                _tailor(client, carry, tailor, app)
+            except SessionExpired:
+                expired = True  # the app stays `tailoring` and is listed again
         elif app["status"] == "approved":
+            if expired:
+                continue  # one NUworks session: wait for the login (stays carried)
             try:
                 _submit(client, carry, submit, app, resumed=resumed)
             except SessionExpired:
                 if app not in carry:
                     carry.append(app)
-                return "session_expired"
+                expired = True
+                continue
         if app in carry and not app.get("_pending") and not app.get("_resubmit"):
             carry.remove(app)
-    return "ok"
+    return "session_expired" if expired else "ok"
 
 
 def work_session(

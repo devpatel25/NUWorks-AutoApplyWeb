@@ -426,3 +426,14 @@ def test_fr_apr_4_tailoring_still_runs_after_an_expired_submit() -> None:
     c = FakeClient([app("a1", "approved"), app("a2", "tailoring")])
     res = work_once(c, tailor=lambda a: seen.append(a["id"]), submit=expired)
     assert res == "session_expired" and seen == ["a2"]
+
+
+def test_fr_apr_8_carried_app_survives_a_second_expired_app_in_the_same_pass() -> None:
+    def expired(_: dict[str, Any]) -> SubmitResult:
+        raise SessionExpired()
+
+    c, carry = FakeClient([app("a1", "approved"), app("a2", "approved")]), []
+    work_once(c, tailor=never, submit=expired, interrupted=carry)
+    c.apps = [app("a3", "approved")]
+    work_once(c, tailor=never, submit=expired, interrupted=carry)
+    assert [a["id"] for a in carry] == ["a1"]
