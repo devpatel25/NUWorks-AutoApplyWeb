@@ -7,11 +7,13 @@ application currently being submitted) lives only on this laptop, 0600.
 
 import base64
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from typing import Any, Protocol
 
 from nuworks_agent import api, session
 from nuworks_agent.doc_cap import TrackedUpload
+from nuworks_agent.resume import render_pdf
 from nuworks_agent.runner import _plain
 from nuworks_agent.session import SessionExpired
 from nuworks_agent.submit import (
@@ -279,3 +281,17 @@ def recover_stuck(client: ReportingClient, nw: Any, state: LocalState) -> None:
             pass  # the app moved on; ReportingClient already cleared the mark
         except api.ApiError:
             pass  # keep the mark, try again next start
+
+
+@contextmanager
+def pdf_renderer() -> Iterator[Render]:  # pragma: no cover - needs a real browser
+    """Headless Chromium that turns resume content into a PDF (resume.render_pdf)."""
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page()
+            yield lambda content: render_pdf(page, content)  # type: ignore[arg-type]
+        finally:
+            browser.close()
