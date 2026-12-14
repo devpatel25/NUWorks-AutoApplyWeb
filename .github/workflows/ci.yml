@@ -119,3 +119,17 @@ jobs:
           uv run --group dev mypy src
           uv run --group dev pytest -q --cov --cov-fail-under=70
           uv run --group dev pip-audit
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @nuworks/web exec playwright install --with-deps chromium
+      # auth is mocked in the browser and the build gets a fake Supabase URL: no secrets, no network services
+      - run: pnpm --filter @nuworks/web test:e2e

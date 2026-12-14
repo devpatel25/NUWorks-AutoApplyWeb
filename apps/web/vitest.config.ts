@@ -5,6 +5,7 @@ export default defineConfig({
   // The "@/..." imports from tsconfig paths, so component tests can load them.
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   test: {
+    exclude: ["e2e/**", "node_modules/**"],
     coverage: {
       enabled: true,
       provider: "v8",

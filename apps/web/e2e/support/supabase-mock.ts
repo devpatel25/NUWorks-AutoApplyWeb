@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
 
-// Mocked auth (PRD section 8): the browser never reaches a real Supabase. The
-// dev server runs with a fake NEXT_PUBLIC_SUPABASE_URL (see playwright.config.ts),
-// and these routes answer the two Auth calls sign-in makes.
-export const SUPABASE_ORIGIN = "http://127.0.0.1:54399";
+// Mocked auth (PRD section 8): the browser never reaches a real Supabase. The app is
+// built with a fake *.supabase.co URL (the CSP only allows that host family), and
+// these routes answer the two Auth calls sign-in makes.
+export const SUPABASE_ORIGIN = "https://e2e-fake.supabase.co";
 export const GOOD_CODE = "123456";
 export const TEST_EMAIL = "demo.student@northeastern.edu";
 
@@ -45,4 +45,15 @@ export async function mockSupabaseAuth(page: Page): Promise<string[]> {
     return route.fulfill({ status: 200, json: {} });
   });
   return seen;
+}
+
+/** Open /sign-in and wait for React to hydrate, so a click is not a native form post. */
+export async function openSignIn(page: Page): Promise<void> {
+  await page.goto("/sign-in");
+  // React puts __reactProps on a node once it has hydrated it.
+  await page.waitForFunction(() =>
+    Object.keys(document.querySelector("form") ?? {}).some((k) =>
+      k.startsWith("__reactProps"),
+    ),
+  );
 }
