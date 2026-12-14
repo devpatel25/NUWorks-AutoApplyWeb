@@ -31,7 +31,11 @@ def _tag(e: BaseException, uploaded: tuple[str, ...], deleted: tuple[str, ...]) 
     """Attach what NUworks already changed to an exception on its way out, so the caller
     can still record it. Best effort: some exception types refuse new attributes."""
     with contextlib.suppress(AttributeError, TypeError):
-        e.uploaded_ids, e.deleted_ids = uploaded, deleted  # type: ignore[attr-defined]
+        # Union with what the adapter already attached (an orphan found before it failed).
+        have_up = tuple(getattr(e, "uploaded_ids", ()))
+        have_del = tuple(getattr(e, "deleted_ids", ()))
+        e.uploaded_ids = have_up + tuple(i for i in uploaded if i not in have_up)  # type: ignore[attr-defined]
+        e.deleted_ids = have_del + tuple(i for i in deleted if i not in have_del)  # type: ignore[attr-defined]
 
 
 class NuworksError(Exception):

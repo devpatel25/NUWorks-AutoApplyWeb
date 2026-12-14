@@ -196,3 +196,58 @@ def test_fr_apr_6_dry_run_sends_no_writes_to_the_app(
     assert submitted == ["a1"]  # the submit path ran...
     assert writes == []  # ...and nothing was reported, registered or uploaded
     assert "dry run" in capsys.readouterr().out
+
+
+def test_nuworks_check_runs_dry_with_no_pairing_and_no_app_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import contextmanager
+
+    seen: list[Any] = []
+
+    @contextmanager
+    def fake_nw(dry_run: bool = False) -> Any:
+        seen.append(dry_run)
+        yield object()
+
+    monkeypatch.setattr(cli, "open_nuworks", fake_nw)
+    monkeypatch.setattr(
+        cli, "nuworks_check", lambda nw, job, **kw: seen.append(job) or 0
+    )
+    monkeypatch.setattr(
+        api, "load_device", lambda: pytest.fail("must not touch the app")
+    )
+    job = "0000000000000000000000000000a001"
+    assert cli.main(["nuworks-check", job]) == 0
+    assert seen == [True, job]
+
+
+def test_nuworks_check_rejects_a_malformed_job_id(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["nuworks-check", "../x"]) == 1
+    assert "job id" in capsys.readouterr().err
+
+
+def test_nuworks_check_default_label_is_neutral_and_unique_per_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import contextmanager
+
+    labels: list[str] = []
+
+    @contextmanager
+    def fake_nw(dry_run: bool = False) -> Any:
+        yield object()
+
+    monkeypatch.setattr(cli, "open_nuworks", fake_nw)
+    monkeypatch.setattr(
+        cli, "nuworks_check", lambda nw, job, **kw: labels.append(kw["label"]) or 0
+    )
+    job = "0000000000000000000000000000a001"
+    cli.main(["nuworks-check", job])
+    cli.main(["nuworks-check", job])
+    cli.main(["nuworks-check", job, "--label", "Mine"])
+    assert labels[0].startswith("Resume check ") and labels[0] != labels[1]
+    assert labels[2] == "Mine"
+    assert not any("Patel" in x for x in labels)

@@ -8,6 +8,7 @@ from typing import Any, Self
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
+from nuworks_agent.check import nuworks_check
 from nuworks_agent.doc_cap import TrackedUpload
 from nuworks_agent.playwright_nuworks import PlaywrightNuworks, open_nuworks
 from nuworks_agent.session import HOST, PROBE_URL, STATE_FILENAME, SessionExpired
@@ -747,3 +748,205 @@ def test_navigating_away_closes_the_modal_flag(tmp_path: Path) -> None:
     _upload_ready(page, [(200, "complete")])
     with pytest.raises(NuworksError, match="modal"):
         nw.upload_resume(_pdf(tmp_path), "x")
+
+
+# --- #81 pre-live hardening
+def test_can_apply_goto_timeout_is_nuworks_error() -> None:
+    nw, page = make()
+
+    def boom(url: str) -> None:
+        raise PlaywrightTimeoutError("goto")
+
+    page.goto = boom  # type: ignore[method-assign]
+    with pytest.raises(NuworksError):
+        nw.can_apply(JOB)
+
+
+def test_can_apply_apply_click_timeout_is_nuworks_error() -> None:
+    nw, page = make()
+    page.broken.add(APPLY_BTN)
+    with pytest.raises(NuworksError):
+        nw.can_apply(JOB)
+
+
+def test_page_call_timeout_is_nuworks_error_so_recover_stuck_survives() -> None:
+    nw, page = make()
+
+    def boom(js: str, arg: dict[str, Any]) -> dict[str, Any]:
+        raise PlaywrightTimeoutError("evaluate")
+
+    page.evaluate = boom  # type: ignore[method-assign]
+    with pytest.raises(NuworksError):
+        nw.job_detail(JOB)
+
+
+def test_session_expired_mid_upload_keeps_the_orphan_id(tmp_path: Path) -> None:
+    nw, page = make()
+    nw.can_apply(JOB)
+    _upload_ready(page, [(401, {})])
+    with pytest.raises(SessionExpired) as e:
+        nw.upload_resume(_pdf(tmp_path), "Agent Resume")
+    assert e.value.uploaded_ids == ("7001",)
+
+
+def test_orphans_ignore_documents_the_student_uploaded_by_hand(tmp_path: Path) -> None:
+    ticks = iter(range(0, 10_000, 10))
+    nw, page = make(clock=lambda: float(next(ticks)), convert_timeout_s=30)
+    nw.can_apply(JOB)
+    _upload_ready(page, [(200, "processing")])
+    after = fx("submit_documents_list.json")
+    hand = after["models"][0] | {
+        "student_document_id": "7777",
+        "document_label": "My Own CV",
+    }
+    after["models"] = [hand, after["models"][0]]
+    page.api[("GET", DOCS)] = [(200, EMPTY_DOCS), (200, after)]
+    with pytest.raises(NuworksError) as e:
+        nw.upload_resume(_pdf(tmp_path), "Agent Resume")
+    assert e.value.uploaded_ids == ("7001",)
+
+
+def test_one_5xx_during_conversion_poll_is_retried(tmp_path: Path) -> None:
+    nw, page = make()
+    nw.can_apply(JOB)
+    _upload_ready(page, [(500, {}), (200, "complete")])
+    assert (
+        nw.upload_resume(_pdf(tmp_path), "Agent Resume").student_document_id == "7001"
+    )
+
+
+def test_persistent_5xx_during_conversion_poll_aborts(tmp_path: Path) -> None:
+    nw, page = make()
+    nw.can_apply(JOB)
+    _upload_ready(page, [(503, {})])
+    with pytest.raises(NuworksError):
+        nw.upload_resume(_pdf(tmp_path), "Agent Resume")
+
+
+# --- `agent nuworks-check`: local, server-free live smoke (always dry run)
+def _check_env(
+    full: bool = False,
+) -> tuple[PlaywrightNuworks, FakePage, list[str], list[tuple[str, ...]]]:
+    ticks = iter(range(10_000))
+    lines: list[str] = []
+    nw, page = make(clock=lambda: float(next(ticks)), dry_run=True, report=lines.append)
+    page.emit_request(f"https://{HOST}/api/v3/x", {"authorization": SECRET})
+    docs = {
+        "metadata": {"maxDocumentsAllowed": 2 if full else 20},
+        "models": [{"student_document_id": "8001"}, {"student_document_id": "9"}],
+    }
+    up = fx("submit_documents_list.json")
+    up["models"][0]["document_label"] = "Smoke Label"
+    page.api[("GET", DOCS)] = [(200, docs), (200, docs), (200, up)]
+    page.api[("GET", "/api/v3/student/documents/7001/conversion-status")] = (
+        200,
+        "complete",
+    )
+    page.api[("GET", f"/api/v3/jobs/{JOB}")] = (
+        200,
+        fx("job_detail_qualified_empty.json"),
+    )
+    return nw, page, lines, []
+
+
+def _run_check(
+    nw: PlaywrightNuworks,
+    lines: list[str],
+    rec: list[tuple[str, ...]],
+    pdf: Path | None,
+) -> int:
+    return nuworks_check(
+        nw,
+        JOB,
+        pdf=pdf,
+        label="Smoke Label",
+        tracked=[TrackedUpload("8001", "app-0", False)],
+        record=rec.append,
+        report=lines.append,
+    )
+
+
+def test_check_without_pdf_reports_facts_and_cancels() -> None:
+    nw, page, lines, rec = _check_env()
+    assert _run_check(nw, lines, rec, None) == 0
+    text = "\n".join(lines)
+    assert "applied: no" in text
+    assert "qualification block: no" in text
+    assert "apply modal opens: yes" in text
+    assert "documents: 2/20" in text
+    assert ("role", "button", "Cancel") in page.clicks
+    assert not page.files and rec == []
+    assert not any(c["method"] == "POST" or "mode=del" in c["url"] for c in page.calls)
+    assert SECRET not in text
+
+
+def test_check_with_pdf_uploads_prints_ids_and_would_delete_never_deletes(
+    tmp_path: Path,
+) -> None:
+    nw, page, lines, rec = _check_env(full=True)
+    assert _run_check(nw, lines, rec, _pdf(tmp_path)) == 0
+    text = "\n".join(lines)
+    assert "documents: 2/2" in text
+    assert "would delete 8001" in text
+    assert "uploaded document id: 7001" in text
+    assert rec == [("7001",)]  # tracked, so a later cap reset can clean it
+    assert ("role", "button", "Cancel") in page.clicks
+    assert not any(c["method"] == "POST" or "mode=del" in c["url"] for c in page.calls)
+
+
+def test_check_blocked_posting_reports_block_and_skips_upload(tmp_path: Path) -> None:
+    nw, page, lines, rec = _check_env()
+    page.present.add(NOT_ELIGIBLE)
+    assert _run_check(nw, lines, rec, _pdf(tmp_path)) == 0
+    text = "\n".join(lines)
+    assert "qualification block: yes" in text and "apply modal opens: no" in text
+    assert not page.files and rec == []
+
+
+def test_check_refuses_a_non_dry_adapter(tmp_path: Path) -> None:
+    nw, page = make(dry_run=False)
+    with pytest.raises(ValueError, match="dry"):
+        nuworks_check(
+            nw,
+            JOB,
+            pdf=None,
+            label="x",
+            tracked=[],
+            record=lambda ids: None,
+            report=print,
+        )
+    assert not page.calls
+
+
+def test_check_upload_failure_still_tracks_orphan_and_cancels(tmp_path: Path) -> None:
+    nw, page, lines, rec = _check_env()
+    page.broken.add(("role", "button", "Save"))
+    assert _run_check(nw, lines, rec, _pdf(tmp_path)) == 1
+    assert ("role", "button", "Cancel") in page.clicks
+
+
+def test_check_session_expired_mid_upload_still_records_the_orphan(
+    tmp_path: Path,
+) -> None:
+    nw, page, lines, rec = _check_env()
+    page.api[("GET", "/api/v3/student/documents/7001/conversion-status")] = (401, {})
+    with pytest.raises(SessionExpired):
+        _run_check(nw, lines, rec, _pdf(tmp_path))
+    assert rec == [("7001",)]
+
+
+def test_check_does_not_upload_when_the_cap_cannot_be_freed(tmp_path: Path) -> None:
+    nw, page, lines, rec = _check_env(full=True)
+    code = nuworks_check(
+        nw,
+        JOB,
+        pdf=_pdf(tmp_path),
+        label="Smoke Label",
+        tracked=[],  # nothing agent-tracked: no slot can be freed
+        record=rec.append,
+        report=lines.append,
+    )
+    assert code == 0
+    assert "cannot free a slot" in "\n".join(lines)
+    assert not page.files and rec == []
+    assert ("role", "button", "Cancel") in page.clicks

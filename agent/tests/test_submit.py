@@ -215,3 +215,20 @@ def test_fr_agt_5_apply_raising_after_cap_reset_reports_deleted_and_uploaded() -
     r = submit_application(n, inp(tracked=[TrackedUpload("old-1", "app-0", False)]))
     assert r.status == "failed"
     assert r.deleted_ids == ("old-1",) and r.uploaded_ids == ("doc-new",)
+
+
+def test_session_expired_carrying_orphan_ids_keeps_them_through_submit() -> None:
+    """The adapter attaches the orphan to SessionExpired; submit must union, not overwrite."""
+    from nuworks_agent.session import SessionExpired
+
+    class Expiring(FakeNuworks):
+        def upload_resume(self, pdf: Path, label: str) -> Uploaded:
+            e = SessionExpired("expired")
+            e.uploaded_ids = ("orphan-1",)
+            raise e
+
+    nw = Expiring(count=20, maximum=20)
+    with pytest.raises(SessionExpired) as ei:
+        submit_application(nw, inp(tracked=[TrackedUpload("t1", "app-0", False)]))
+    assert ei.value.uploaded_ids == ("orphan-1",)
+    assert ei.value.deleted_ids == ("t1",)
