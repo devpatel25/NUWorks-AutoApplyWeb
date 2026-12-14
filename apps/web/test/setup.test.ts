@@ -33,6 +33,11 @@ describe("FR-ONB-2 step order", () => {
     }
     expect(STEP_INFO.profile.link?.href).toBe("/profile");
   });
+
+  test("FR-ONB-3 the pair step opens the pairing screen", () => {
+    expect(STEP_INFO.pair.link?.href).toBe("/pair");
+    expect(STEP_INFO.pair.body).not.toMatch(/later update/);
+  });
 });
 
 describe("FR-ONB-2 parseProgress", () => {
