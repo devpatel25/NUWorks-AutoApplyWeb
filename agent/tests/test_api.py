@@ -249,3 +249,11 @@ def test_report_status_cannot_escape_the_route_with_a_hostile_id() -> None:
     t = FakeTransport()
     client(t).report_status("../config", "submitted")
     assert t.calls[0][1] == f"{BASE}/api/agent/v1/applications/..%2Fconfig/status"
+
+
+def test_fr_apr_5_409_raises_conflict() -> None:
+    from nuworks_agent.api import ApiError, Conflict, _call
+
+    with pytest.raises(Conflict) as e:
+        _call(lambda *a: (409, b"{}"), "POST", "https://x.example", "r")
+    assert isinstance(e.value, ApiError)

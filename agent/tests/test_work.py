@@ -239,3 +239,131 @@ def test_fr_apr_8_session_loop_waits_and_tells_the_app_the_session_expired() -> 
         stop=lambda: n["i"] >= 2,
     )
     assert len(sleeps) == 2 and beats == ["expired", "expired"]
+
+
+class FlakyReport(FakeClient):
+    """Raises `exc` from report_status(<fail_on>) the first `times` calls."""
+
+    def __init__(
+        self,
+        apps: list[dict[str, Any]],
+        fail_on: str,
+        exc: Exception,
+        times: int = 1,
+    ) -> None:
+        super().__init__(apps)
+        self.fail_on, self.exc, self.times = fail_on, exc, times
+
+    def report_status(
+        self, app_id: str, status: str, failure_reason: str | None = None
+    ) -> None:
+        if status == self.fail_on and self.times > 0:
+            self.times -= 1
+            raise self.exc
+        super().report_status(app_id, status, failure_reason)
+
+
+def test_fr_apr_8_lost_final_report_is_retried_without_resubmitting() -> None:
+    n = {"i": 0}
+
+    def counted(a: dict[str, Any]) -> SubmitResult:
+        n["i"] += 1
+        return ok_submit(a)
+
+    c = FlakyReport(
+        [app("a1", "approved")], "submitted", api.ApiError("status failed (502)")
+    )
+    carry: list[dict[str, Any]] = []
+    work_once(c, tailor=never, submit=counted, interrupted=carry)
+    c.apps = []  # server shows `submitting`: /work no longer lists it
+    assert work_once(c, tailor=never, submit=counted, interrupted=carry) == "ok"
+    assert n["i"] == 1
+    assert statuses(c)[-1] == ("a1", "submitted", None)
+    assert carry == []
+
+
+def test_fr_apr_8_lost_uploads_record_is_retried_before_the_final_report() -> None:
+    class C(FakeClient):
+        fail = True
+
+        def record_uploads(
+            self, app_id: str, uploaded: tuple[str, ...], deleted: tuple[str, ...]
+        ) -> None:
+            if self.fail:
+                self.fail = False
+                raise api.ApiError("uploads failed (500)")
+            super().record_uploads(app_id, uploaded, deleted)
+
+    c, carry = C([app("a1", "approved")]), []
+    work_once(c, tailor=never, submit=ok_submit, interrupted=carry)
+    c.apps = []
+    work_once(c, tailor=never, submit=ok_submit, interrupted=carry)
+    assert ("uploads", "a1", ("d1",), ("d0",)) in c.calls
+    assert statuses(c)[-1] == ("a1", "submitted", None)
+
+
+def test_fr_apr_4_lost_pending_approval_report_does_not_rerun_claude() -> None:
+    n = {"i": 0}
+
+    def counted(_: dict[str, Any]) -> None:
+        n["i"] += 1
+
+    c = FlakyReport(
+        [app("a1", "tailoring")], "pending_approval", api.ApiError("status (502)")
+    )
+    carry: list[dict[str, Any]] = []
+    work_once(c, tailor=counted, submit=never, interrupted=carry)
+    work_once(c, tailor=counted, submit=never, interrupted=carry)  # /work lists a1 again
+    assert n["i"] == 1
+    assert statuses(c) == [("a1", "pending_approval", None)]
+
+
+def test_fr_apr_4_persistent_409_on_pending_approval_drops_the_app() -> None:
+    n = {"i": 0}
+
+    def counted(_: dict[str, Any]) -> None:
+        n["i"] += 1
+
+    c = FlakyReport(
+        [app("a1", "tailoring")],
+        "pending_approval",
+        api.Conflict("status failed (409)"),
+        times=99,
+    )
+    carry: list[dict[str, Any]] = []
+    work_once(c, tailor=counted, submit=never, interrupted=carry)
+    assert carry == [] and n["i"] == 1
+
+
+def test_fr_apr_4_malformed_work_items_are_skipped_not_fatal() -> None:
+    c = FakeClient(
+        [
+            {"status": "tailoring"},  # no id
+            "junk",  # type: ignore[list-item]
+            {"id": "a0", "status": "approved"},  # no documents key: submit KeyErrors
+            app("a1", "approved"),
+        ]
+    )
+
+    def picky(a: dict[str, Any]) -> SubmitResult:
+        a["documents"]  # noqa: B018 - KeyError on a malformed item
+        return ok_submit(a)
+
+    assert work_once(c, tailor=never, submit=picky) == "ok"
+    assert ("a1", "submitted", None) in statuses(c)[-1:] or (
+        "a1",
+        "submitted",
+        None,
+    ) in statuses(c)
+
+
+def test_a09_failure_reason_never_echoes_exception_text() -> None:
+    from nuworks_agent.submit import NuworksError
+
+    def leaky(_: dict[str, Any]) -> None:
+        raise NuworksError("student@northeastern.edu resume text")
+
+    c = FakeClient([app("a1", "tailoring")])
+    work_once(c, tailor=leaky, submit=never)
+    (_, status, reason) = statuses(c)[0]
+    assert status == "failed" and "northeastern" not in (reason or "")
