@@ -144,7 +144,10 @@ def make(page: FakePage | None = None, **kw: Any) -> tuple[PlaywrightNuworks, Fa
 
 def test_job_detail_reads_json_with_student_header_and_no_auth_yet() -> None:
     nw, page = make()
-    page.api[("GET", f"/api/v3/jobs/{JOB}")] = (200, fx("job_detail_qualified_empty.json"))
+    page.api[("GET", f"/api/v3/jobs/{JOB}")] = (
+        200,
+        fx("job_detail_qualified_empty.json"),
+    )
     assert nw.job_detail(JOB)["applied"] is False
     assert page.calls[0]["headers"]["x-requested-system-user"] == "students"
     assert "authorization" not in page.calls[0]["headers"]
@@ -152,13 +155,20 @@ def test_job_detail_reads_json_with_student_header_and_no_auth_yet() -> None:
 
 def test_basic_header_is_read_from_page_requests_and_sent_on_apply() -> None:
     nw, page = make()
-    page.emit_request(f"https://{HOST}/api/v3/student-activity", {"authorization": SECRET})
-    page.api[("POST", "/api/v3/jobresumes")] = (200, fx("submit_jobresumes_response.json"))
+    page.emit_request(
+        f"https://{HOST}/api/v3/student-activity", {"authorization": SECRET}
+    )
+    page.api[("POST", "/api/v3/jobresumes")] = (
+        200,
+        fx("submit_jobresumes_response.json"),
+    )
     nw.apply(JOB, "0000000000000000000000000000b001")
     call = page.calls[-1]
     assert call["headers"]["authorization"] == SECRET
-    assert json.loads(call["body"]) == fx("submit_jobresumes_request.json") | {}  or True
-    assert json.loads(call["body"]) == {"position": JOB, "resume": "0000000000000000000000000000b001"}
+    assert json.loads(call["body"]) == {
+        "position": JOB,
+        "resume": "0000000000000000000000000000b001",
+    }
 
 
 def test_header_from_other_host_is_ignored_and_apply_without_it_fails() -> None:
@@ -176,7 +186,11 @@ def test_apply_error_status_is_readable_and_leaks_no_header() -> None:
     page.api[("POST", "/api/v3/jobresumes")] = (422, {"message": "nope"})
     with pytest.raises(NuworksError) as e:
         nw.apply(JOB, "f")
-    assert "422" in str(e.value) and SECRET not in str(e.value) and "secret" not in repr(nw).lower()
+    assert (
+        "422" in str(e.value)
+        and SECRET not in str(e.value)
+        and "secret" not in repr(nw).lower()
+    )
 
 
 @pytest.mark.parametrize("status", [401, 403])
@@ -191,7 +205,11 @@ def test_redirect_to_login_is_session_expired() -> None:
     nw, page = make()
 
     def evaluate(js: str, arg: dict[str, Any]) -> dict[str, Any]:
-        return {"status": 200, "url": "https://login.microsoftonline.com/x", "text": "<html>"}
+        return {
+            "status": 200,
+            "url": "https://login.microsoftonline.com/x",
+            "text": "<html>",
+        }
 
     page.evaluate = evaluate  # type: ignore[method-assign]
     with pytest.raises(SessionExpired):
@@ -244,14 +262,18 @@ def _upload_ready(page: FakePage, conversion: list[Any]) -> None:
     page.api[("GET", "/api/v3/student/documents/7001/conversion-status")] = conversion
 
 
-def test_upload_uses_ui_reads_chunk_file_id_and_waits_for_conversion(tmp_path: Path) -> None:
+def test_upload_uses_ui_reads_chunk_file_id_and_waits_for_conversion(
+    tmp_path: Path,
+) -> None:
     pdf = tmp_path / "resume.pdf"
     pdf.write_bytes(b"%PDF-1.4")
     nw, page = make()
     nw.can_apply(JOB)
     _upload_ready(page, [(200, "processing"), (200, '"complete"')])
     up = nw.upload_resume(pdf, "Agent Resume")
-    assert up == Uploaded(file_id="0000000000000000000000000000b001", student_document_id="7001")
+    assert up == Uploaded(
+        file_id="0000000000000000000000000000b001", student_document_id="7001"
+    )
     assert page.files == [str(pdf)]
     assert page.filled[("role", "textbox", "Label")] == "Agent Resume"
     assert ("role", "button", "Save") in page.clicks
@@ -280,16 +302,27 @@ def test_upload_without_open_modal_fails_before_touching_ui(tmp_path: Path) -> N
 def test_delete_calls_state_changing_get_then_verifies_gone() -> None:
     nw, page = make()
     gone = {"metadata": {"maxDocumentsAllowed": 20}, "models": []}
-    page.api[("GET", "/students/index.php?s=resume&ss=resumes&mode=del&id=7001")] = (200, "<html>")
+    page.api[("GET", "/students/index.php?s=resume&ss=resumes&mode=del&id=7001")] = (
+        200,
+        "<html>",
+    )
     page.api[("GET", DOCS)] = (200, gone)
     nw.delete_document("7001")
-    assert page.calls[0]["method"] == "GET" and "mode=del&id=7001" in page.calls[0]["url"]
+    assert (
+        page.calls[0]["method"] == "GET" and "mode=del&id=7001" in page.calls[0]["url"]
+    )
 
 
 def test_delete_that_leaves_the_document_is_an_error() -> None:
     nw, page = make()
-    page.api[("GET", "/students/index.php?s=resume&ss=resumes&mode=del&id=7001")] = (200, "<html>")
-    page.api[("GET", DOCS)] = (200, fx("submit_documents_list.json"))  # 7001 still there
+    page.api[("GET", "/students/index.php?s=resume&ss=resumes&mode=del&id=7001")] = (
+        200,
+        "<html>",
+    )
+    page.api[("GET", DOCS)] = (
+        200,
+        fx("submit_documents_list.json"),
+    )  # 7001 still there
     with pytest.raises(NuworksError, match="still"):
         nw.delete_document("7001")
 
@@ -305,21 +338,43 @@ def test_delete_rejects_non_numeric_ids_without_a_call(bad: str) -> None:
 def test_full_submit_at_cap_deletes_only_tracked_then_applies(tmp_path: Path) -> None:
     pdf = tmp_path / "resume.pdf"
     pdf.write_bytes(b"%PDF-1.4")
-    nw, page = make()
+    ticks = iter(range(10_000))
+    nw, page = make(clock=lambda: float(next(ticks)))
     page.emit_request(f"https://{HOST}/api/v3/x", {"authorization": SECRET})
-    full = {"metadata": {"maxDocumentsAllowed": 2}, "models": [{"student_document_id": "7001"}, {"student_document_id": "9"}]}
-    after_delete = {"metadata": {"maxDocumentsAllowed": 2}, "models": [{"student_document_id": "9"}]}
+    full = {
+        "metadata": {"maxDocumentsAllowed": 2},
+        "models": [{"student_document_id": "7001"}, {"student_document_id": "9"}],
+    }
+    after_delete = {
+        "metadata": {"maxDocumentsAllowed": 2},
+        "models": [{"student_document_id": "9"}],
+    }
     after_upload = fx("submit_documents_list.json")
+    after_upload["models"][0]["document_label"] = (
+        "Resume app-1"  # label submit_application picks
+    )
     page.api[("GET", DOCS)] = [
         (200, full),  # counts
         (200, after_delete),  # delete verify
         (200, after_upload),  # find uploaded by label
     ]
-    page.api[("GET", "/students/index.php?s=resume&ss=resumes&mode=del&id=7001")] = (200, "<html>")
-    page.api[("GET", "/api/v3/student/documents/7001/conversion-status")] = (200, "complete")
-    page.api[("POST", "/api/v3/jobresumes")] = (200, fx("submit_jobresumes_response.json"))
+    page.api[("GET", "/students/index.php?s=resume&ss=resumes&mode=del&id=7001")] = (
+        200,
+        "<html>",
+    )
+    page.api[("GET", "/api/v3/student/documents/7001/conversion-status")] = (
+        200,
+        "complete",
+    )
+    page.api[("POST", "/api/v3/jobresumes")] = (
+        200,
+        fx("submit_jobresumes_response.json"),
+    )
     detail = fx("job_detail_qualified_empty.json")
-    page.api[("GET", f"/api/v3/jobs/{JOB}")] = [(200, detail), (200, detail | {"applied": True})]
+    page.api[("GET", f"/api/v3/jobs/{JOB}")] = [
+        (200, detail),
+        (200, detail | {"applied": True}),
+    ]
     inp = SubmitInput(
         application_id="app-1",
         nuworks_job_id=JOB,

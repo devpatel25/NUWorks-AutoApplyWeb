@@ -1,0 +1,214 @@
+"""FR-AGT-5, FR-APR-6: the real `Nuworks` port over one logged-in Playwright page.
+
+JSON calls run in the page context (`fetch` with the session cookies). The static
+`Authorization: Basic` value is read from the page's own API requests at runtime and
+kept only in memory: never written, logged or put in an exception. Upload goes through
+the Add New Resume dialog (the multipart body was never captured); everything else is
+JSON. Fixed accessible selectors only, never an LLM driving the browser. Expiry raises
+`SessionExpired`, which the caller handles.
+"""
+
+import json
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+from nuworks_agent.session import HOST, SEARCH_URL, SessionExpired, is_login_url
+from nuworks_agent.submit import (
+    SELECTORS,
+    NuworksError,
+    Uploaded,
+    jobresumes_body,
+    parse_documents_meta,
+)
+
+BASE = f"https://{HOST}"
+DOCS_PATH = "/api/v2/student/documents?all=1&json_mode=raw"
+CHUNK_PATH = "/api/v3/files/chunk-file-upload"
+_FETCH_JS = """async ({url, method, headers, body}) => {
+  const r = await fetch(url, {method, headers, body, credentials: 'include'});
+  return {status: r.status, url: r.url, text: await r.text()};
+}"""
+_UI_TIMEOUT_MS = 15_000
+
+
+class PlaywrightNuworks:
+    def __init__(
+        self,
+        page: Any,
+        *,
+        sleep: Callable[[float], object] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+        convert_timeout_s: float = 90,
+        poll_s: float = 2,
+    ) -> None:
+        self._page = page
+        self._sleep, self._clock = sleep, clock
+        self._convert_timeout_s, self._poll_s = convert_timeout_s, poll_s
+        self._auth: str | None = None
+        self._modal_open = False
+        page.on("request", self._sniff)
+
+    def __repr__(self) -> str:  # never show the header
+        return "PlaywrightNuworks()"
+
+    def _sniff(self, request: Any) -> None:
+        url = urlparse(request.url)
+        if url.hostname != HOST or not url.path.startswith("/api/"):
+            return
+        value = (request.headers or {}).get("authorization")
+        if isinstance(value, str) and value.startswith("Basic "):
+            self._auth = value
+
+    # --- JSON from the page context
+    def _call(
+        self, method: str, path: str, body: object = None, *, auth: bool = False
+    ) -> str:
+        if auth and not self._auth:
+            raise NuworksError("could not read NUworks API credentials from the page")
+        if urlparse(self._page.url).hostname != HOST:
+            self._page.goto(SEARCH_URL)
+        headers = {"x-requested-system-user": "students"}
+        if body is not None:
+            headers["content-type"] = "application/json"
+        if self._auth and path.startswith("/api/v3/"):
+            headers["authorization"] = self._auth
+        r = self._page.evaluate(
+            _FETCH_JS,
+            {
+                "url": BASE + path,
+                "method": method,
+                "headers": headers,
+                "body": None if body is None else json.dumps(body),
+            },
+        )
+        if r["status"] in (401, 403) or is_login_url(r["url"]):
+            raise SessionExpired(f"NUworks returned {r['status']}")
+        if not 200 <= r["status"] < 300:
+            raise NuworksError(f"NUworks {path.split('?')[0]} returned {r['status']}")
+        text = r["text"]
+        return text if isinstance(text, str) else ""
+
+    def _json(self, method: str, path: str, body: object = None, **kw: Any) -> Any:
+        try:
+            return json.loads(self._call(method, path, body, **kw))
+        except ValueError as e:
+            raise NuworksError(f"NUworks {path.split('?')[0]} was not JSON") from e
+
+    # --- Nuworks port
+    def job_detail(self, job_id: str) -> dict[str, Any]:
+        data = self._json("GET", f"/api/v3/jobs/{job_id}")
+        if not isinstance(data, dict):
+            raise NuworksError("NUworks job detail was not an object")
+        return data
+
+    def can_apply(self, job_id: str) -> bool:
+        """Open the posting and its Apply modal. `qualified` lies (research 4.0.1): the
+        page's "don't qualify" block, or a modal that never opens, means no."""
+        self._modal_open = False
+        page = self._page
+        page.goto(f"{BASE}/students/app/jobs/detail/{job_id}")
+        if is_login_url(page.url):
+            raise SessionExpired("redirected to login")
+        role, name = SELECTORS["apply_button"]
+        button = page.get_by_role(role, name=name).first
+        try:
+            button.wait_for(state="visible", timeout=_UI_TIMEOUT_MS)
+        except PlaywrightTimeoutError:
+            raise NuworksError("Apply button not found on the posting page") from None
+        if page.get_by_text(SELECTORS["not_eligible_text"]).count():
+            return False
+        button.click()
+        try:
+            page.get_by_role("dialog").wait_for(state="visible", timeout=_UI_TIMEOUT_MS)
+        except PlaywrightTimeoutError:
+            return False
+        self._modal_open = True
+        return True
+
+    def document_counts(self) -> tuple[int, int]:
+        try:
+            return parse_documents_meta(self._json("GET", DOCS_PATH))
+        except (KeyError, TypeError, ValueError) as e:
+            raise NuworksError("NUworks documents list had an unexpected shape") from e
+
+    def _documents(self) -> list[dict[str, Any]]:
+        models = self._json("GET", DOCS_PATH).get("models")
+        return (
+            [m for m in models if isinstance(m, dict)]
+            if isinstance(models, list)
+            else []
+        )
+
+    def upload_resume(self, pdf: Path, label: str) -> Uploaded:
+        if not self._modal_open:
+            raise NuworksError("Apply modal is not open; cannot upload")
+        page = self._page
+        page.get_by_role("button", name="add a new resume").click()
+        page.locator("input[type=file]").set_input_files(str(pdf))
+        page.get_by_role("textbox", name="Label").fill(label)
+
+        def is_chunk(resp: Any) -> bool:
+            return bool(urlparse(resp.url).path == CHUNK_PATH)
+
+        try:
+            with page.expect_response(is_chunk) as info:
+                page.get_by_role("button", name="Save").click()
+        except PlaywrightTimeoutError:
+            raise NuworksError("NUworks upload did not complete") from None
+        chunk = info.value
+        file_id = chunk.json().get("file_id") if chunk.status == 200 else None
+        if not isinstance(file_id, str) or not file_id:
+            raise NuworksError("NUworks upload returned no file id")
+        doc_id = self._wait_converted(label)
+        return Uploaded(file_id=file_id, student_document_id=doc_id)
+
+    def _wait_converted(self, label: str) -> str:
+        """Find the new document by its unique label, then wait for conversion-status
+        `complete` (the UI spinner lags the server; applying early reads applied=false)."""
+        deadline = self._clock() + self._convert_timeout_s
+        doc_id: str | None = None
+        while self._clock() < deadline:
+            if doc_id is None:
+                doc_id = next(
+                    (
+                        str(d["student_document_id"])
+                        for d in self._documents()
+                        if d.get("document_label") == label
+                        and "student_document_id" in d
+                    ),
+                    None,
+                )
+            if doc_id is not None:
+                state = self._call(
+                    "GET", f"/api/v3/student/documents/{doc_id}/conversion-status"
+                )
+                if state.strip().strip('"').lower() == "complete":
+                    return doc_id
+            self._sleep(self._poll_s)
+        raise NuworksError("NUworks document conversion did not finish in time")
+
+    def apply(self, job_id: str, file_id: str) -> None:
+        self._call(
+            "POST", "/api/v3/jobresumes", jobresumes_body(job_id, file_id), auth=True
+        )
+        self._modal_open = False
+
+    def delete_document(self, student_document_id: str) -> None:
+        """Legacy state-changing GET (research 4.2). Only ids the planner picked arrive
+        here; verify it is really gone before reporting success."""
+        if not student_document_id.isdigit():
+            raise NuworksError("refusing to delete a document with a non-numeric id")
+        self._call(
+            "GET",
+            f"/students/index.php?s=resume&ss=resumes&mode=del&id={student_document_id}",
+        )
+        if any(
+            str(d.get("student_document_id")) == student_document_id
+            for d in self._documents()
+        ):
+            raise NuworksError("NUworks document is still listed after delete")
