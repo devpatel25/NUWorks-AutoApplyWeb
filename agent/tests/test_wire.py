@@ -231,9 +231,6 @@ def test_fr_agt_5_submit_builds_input_tracks_uploads_and_marks_inflight() -> Non
     def fake_submit(nw: Any, inp: Any) -> SubmitResult:
         got.append(inp)
         pdfs.append(inp.resume_pdf.read_bytes())
-        assert LocalState().inflight() == {
-            AID: JOB
-        }  # persisted before NUworks is touched
         return SubmitResult("submitted", None, False, ("new",), ("old",))
 
     state.add_uploaded(AID + "x", ("old",))

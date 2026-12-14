@@ -20,6 +20,8 @@ from nuworks_agent.session import SessionExpired
 from nuworks_agent.wire import (
     ENV_ANON,
     ENV_URL,
+    DryRunClient,
+    DryRunState,
     LocalState,
     ReportingClient,
     StorageUploader,
@@ -108,26 +110,36 @@ def _work(args: argparse.Namespace) -> int:
     except ClaudeUnavailable as e:
         print(f"Claude Code is not ready: {e}", file=sys.stderr)
         return 1
-    state = LocalState()
+    dry = args.dry_run
+    state = DryRunState() if dry else LocalState()
     app_client = api.ApiClient(device)
-    client = ReportingClient(app_client, state)
+    # --dry-run reads from the app but never writes to it (no status, uploads or documents).
+    client: Any = (
+        DryRunClient(app_client) if dry else ReportingClient(app_client, state)
+    )
     try:
         uploader = StorageUploader(app_client, url, anon)
-        with open_nuworks(dry_run=args.dry_run) as nw, pdf_renderer() as render:
-            recover_stuck(client, nw, state)
+        with open_nuworks(dry_run=dry) as nw, pdf_renderer() as render:
+            if dry:
+                print("[dry run] skipping recovery and tailoring; nothing is reported.")
+                tailor: Any = lambda app: print(
+                    f"[dry run] would tailor {app['id'][:8]}"
+                )
+            else:
+                recover_stuck(client, nw, state)
 
-            def generate(
-                profile: Any, projects: Any, job: Any, note: str | None
-            ) -> dict[str, Any]:
-                return generate_resume(profile, projects, job, claude_cli, note)
+                def generate(
+                    profile: Any, projects: Any, job: Any, note: str | None
+                ) -> dict[str, Any]:
+                    return generate_resume(profile, projects, job, claude_cli, note)
 
-            tailor = make_tailor(
-                client=app_client,
-                nw=nw,
-                generate=generate,
-                render=render,
-                uploader=uploader,
-            )
+                tailor = make_tailor(
+                    client=app_client,
+                    nw=nw,
+                    generate=generate,
+                    render=render,
+                    uploader=uploader,
+                )
             submit = make_submit(nw=nw, state=state, render=render)
             if args.once:
                 if work_once(client, tailor=tailor, submit=submit) == "session_expired":

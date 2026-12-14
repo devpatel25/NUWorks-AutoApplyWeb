@@ -145,13 +145,16 @@ def _submit(
         if not _has(carry, app):
             carry.append(app)
         return
-    except Exception:  # noqa: BLE001 - A09: never echo the text
-        _report(
-            client,
-            carry,
-            app,
-            ("status", "failed", "the agent hit an unexpected error while submitting"),
+    except Exception as e:  # noqa: BLE001 - A09: never echo the text
+        failed_steps: list[tuple[Any, ...]] = []
+        up = tuple(getattr(e, "uploaded_ids", ()))
+        dele = tuple(getattr(e, "deleted_ids", ()))
+        if up or dele:  # NUworks changed before it blew up
+            failed_steps.append(("uploads", up, dele))
+        failed_steps.append(
+            ("status", "failed", "the agent hit an unexpected error while submitting")
         )
+        _report(client, carry, app, *failed_steps)
         return
     steps: list[tuple[Any, ...]] = []
     if res.uploaded_ids or res.deleted_ids:  # also when failed: NUworks changed

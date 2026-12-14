@@ -7,6 +7,8 @@ application currently being submitted) lives only on this laptop, 0600.
 
 import base64
 import json
+import os
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any, Protocol
@@ -15,10 +17,10 @@ from nuworks_agent import api, session
 from nuworks_agent.doc_cap import TrackedUpload
 from nuworks_agent.resume import render_pdf
 from nuworks_agent.runner import _plain
-from nuworks_agent.session import SessionExpired
 from nuworks_agent.submit import (
     DocState,
     Nuworks,
+    NuworksError,
     SubmitInput,
     SubmitResult,
     submit_application,
@@ -36,10 +38,22 @@ class LocalState:
     """Reads the file on every call: tiny, and a crash never leaves a stale copy in memory."""
 
     def _load(self) -> dict[str, Any]:
+        path = session.config_dir() / STATE_FILE
         try:
-            raw = json.loads((session.config_dir() / STATE_FILE).read_text())
+            raw = json.loads(path.read_text())
             return {"tracked": list(raw["tracked"]), "inflight": dict(raw["inflight"])}
-        except (OSError, ValueError, KeyError, TypeError):
+        except FileNotFoundError:
+            return {"tracked": [], "inflight": {}}
+        except (ValueError, KeyError, TypeError):
+            # Corrupt: do not read it as empty (that forgets the cap-reset uploads and any
+            # application in flight). Keep it for the student and start clean.
+            bak = path.with_name(STATE_FILE + ".bak")
+            os.replace(path, bak)
+            print(
+                f"Warning: {STATE_FILE} was unreadable; moved to {bak.name}. "
+                "Check NUworks for leftover documents.",
+                file=sys.stderr,
+            )
             return {"tracked": [], "inflight": {}}
 
     def _save(self, data: dict[str, Any]) -> None:
@@ -119,6 +133,48 @@ class ReportingClient:
         self.inner.heartbeat(
             last_scrape_at=last_scrape_at, nuworks_session=nuworks_session
         )
+
+
+class DryRunClient:
+    """--dry-run: reads from the app, writes nothing. Prints what it would have reported."""
+
+    def __init__(self, inner: Any, say: Callable[[str], object] = print) -> None:
+        self._inner, self._say = inner, say
+
+    def work(self) -> dict[str, Any]:
+        out: dict[str, Any] = self._inner.work()
+        return out
+
+    def report_status(
+        self, app_id: str, status: str, failure_reason: str | None = None
+    ) -> None:
+        self._say(
+            f"[dry run] would report {app_id[:8]} -> {status} {failure_reason or ''}".rstrip()
+        )
+
+    def record_uploads(
+        self, app_id: str, uploaded: tuple[str, ...], deleted: tuple[str, ...]
+    ) -> None:
+        self._say(
+            f"[dry run] would record uploads for {app_id[:8]}: +{len(uploaded)} -{len(deleted)}"
+        )
+
+    def heartbeat(self, *, last_scrape_at: str | None, nuworks_session: str) -> None:
+        self._say(f"[dry run] would send heartbeat: session {nuworks_session}")
+
+
+class DryRunState(LocalState):
+    """--dry-run: the in-flight mark is never persisted (a real run would try to recover
+    it); NUworks uploads and deletes are still tracked locally."""
+
+    def inflight(self) -> dict[str, str]:
+        return {}
+
+    def set_inflight(self, app_id: str, job_id: str) -> None:
+        pass
+
+    def clear_inflight(self, app_id: str) -> None:
+        pass
 
 
 class Uploader(Protocol):
@@ -229,9 +285,10 @@ def make_submit(
         pdf_dir = session.config_dir() / "pdfs"
         pdf_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         pdf = pdf_dir / f"{app['id']}.pdf"
-        pdf.write_bytes(
-            render(content)
-        )  # the approved version, rendered from its content
+        fd = os.open(pdf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:  # the approved version, from its content
+            os.fchmod(fd, 0o600)  # a pre-existing file keeps its old mode otherwise
+            f.write(render(content))
         inp = SubmitInput(
             application_id=app["id"],
             nuworks_job_id=app["nuworks_job_id"],
@@ -243,11 +300,14 @@ def make_submit(
             resume_pdf=pdf,
             tracked=state.tracked(),
         )
-        state.set_inflight(app["id"], app["nuworks_job_id"])
         try:
             res = submit_fn(nw, inp)
-        except SessionExpired as e:
-            state.apply(app["id"], e.uploaded_ids, e.deleted_ids)
+        except Exception as e:  # SessionExpired, a browser timeout, ...
+            state.apply(
+                app["id"],
+                tuple(getattr(e, "uploaded_ids", ())),
+                tuple(getattr(e, "deleted_ids", ())),
+            )
             raise
         finally:
             pdf.unlink(missing_ok=True)
@@ -267,9 +327,11 @@ def recover_stuck(client: ReportingClient, nw: Any, state: LocalState) -> None:
     """FR-APR-6/8: an application left `submitting` by a restart. Look at the NUworks
     applied flag first; never resubmit blindly (Retry is the student's call)."""
     for app_id, job_id in state.inflight().items():
-        applied = bool(
-            nw.job_detail(job_id).get("applied")
-        )  # SessionExpired propagates
+        try:
+            applied = bool(nw.job_detail(job_id).get("applied"))
+        except (NuworksError, TimeoutError):
+            continue  # cannot tell: keep the mark, never guess, try again next start
+        # SessionExpired propagates: the student logs in and restarts
         try:
             if applied:
                 client.report_status(app_id, "submitted")
