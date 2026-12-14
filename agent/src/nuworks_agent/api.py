@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from nuworks_agent.session import config_dir, write_private_json
 
@@ -28,6 +28,10 @@ class ApiError(Exception):
 
 class Unauthorized(ApiError):
     """401: the device token is revoked or unknown. The student must pair again."""
+
+
+class Conflict(ApiError):
+    """409: the app refuses this move (illegal transition). Retrying cannot help."""
 
 
 @dataclass(frozen=True)
@@ -92,6 +96,8 @@ def _call(
     )
     if status == 401:
         raise Unauthorized(f"{route}: not authorized (401)")
+    if status == 409:
+        raise Conflict(f"{route} failed (409)")
     if not 200 <= status < 300:
         raise ApiError(f"{route} failed ({status})")
     try:
@@ -175,5 +181,38 @@ class ApiClient:
                 "last_scrape_at": last_scrape_at,
                 "version": agent_version(),
                 "nuworks_session": nuworks_session,
+            },
+        )
+
+    def work(self) -> dict[str, Any]:
+        out = self._do("GET", "work")
+        if not isinstance(out.get("applications"), list):
+            raise ApiError("work: malformed response")
+        return out
+
+    def report_status(
+        self, app_id: str, status: str, failure_reason: str | None = None
+    ) -> None:
+        body: dict[str, Any] = {"status": status}
+        if failure_reason is not None:
+            body["failure_reason"] = failure_reason
+        self._do("POST", f"applications/{quote(app_id, safe='')}/status", body)
+
+    def record_uploads(
+        self, app_id: str, uploaded: tuple[str, ...], deleted: tuple[str, ...]
+    ) -> None:
+        self._do(
+            "POST",
+            "uploads",
+            {
+                "uploads": [
+                    {
+                        "nuworks_document_id": d,
+                        "application_id": app_id,
+                        "is_transcript": False,
+                    }
+                    for d in uploaded
+                ],
+                "deleted_ids": list(deleted),
             },
         )

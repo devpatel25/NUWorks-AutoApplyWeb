@@ -208,3 +208,10 @@ def test_fr_agt_5_partial_cap_delete_failure_reports_deleted_ids() -> None:
     r = submit_application(n, inp(tracked=tracked, application_id="app-1"))
     assert r.status == "failed"
     assert r.deleted_ids == ("old-1",)  # already gone on NUworks: must be recorded
+
+
+def test_fr_agt_5_apply_raising_after_cap_reset_reports_deleted_and_uploaded() -> None:
+    n = FakeNuworks(count=20, fail_apply=True)
+    r = submit_application(n, inp(tracked=[TrackedUpload("old-1", "app-0", False)]))
+    assert r.status == "failed"
+    assert r.deleted_ids == ("old-1",) and r.uploaded_ids == ("doc-new",)

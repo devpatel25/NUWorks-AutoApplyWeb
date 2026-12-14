@@ -18,6 +18,7 @@ from nuworks_agent import api
 SCHEMAS = Path(__file__).parents[2] / "packages/contract/generated/agent-v1"
 DEVICE_ID = "11111111-1111-4111-8111-111111111111"
 BASE = "https://app.example.com"
+APP_ID = "22222222-2222-4222-8222-222222222222"
 
 
 def validate(name: str, body: Any) -> None:
@@ -211,3 +212,48 @@ def test_api_url_with_credentials_is_refused() -> None:
             "laptop",
             transport=FakeTransport(200, {"token": "t", "device_id": DEVICE_ID}),
         )
+
+
+def test_work_status_and_uploads_calls_match_contract() -> None:
+    t = FakeTransport(body={"applications": []})
+    c = client(t)
+    assert c.work() == {"applications": []}
+    c.report_status(APP_ID, "submitting")
+    c.report_status(APP_ID, "failed", "documents changed after approval")
+    c.record_uploads(APP_ID, ("d1",), ("d0",))
+    assert [(m, u.removeprefix(f"{BASE}/api/agent/v1/")) for m, u, *_ in t.calls] == [
+        ("GET", "work"),
+        ("POST", f"applications/{APP_ID}/status"),
+        ("POST", f"applications/{APP_ID}/status"),
+        ("POST", "uploads"),
+    ]
+    validate("StatusUpdateRequest", t.calls[1][3])
+    assert t.calls[2][3] == {
+        "status": "failed",
+        "failure_reason": "documents changed after approval",
+    }
+    assert t.calls[3][3] == {
+        "uploads": [
+            {
+                "nuworks_document_id": "d1",
+                "application_id": APP_ID,
+                "is_transcript": False,
+            }
+        ],
+        "deleted_ids": ["d0"],
+    }
+    validate("UploadsRecordRequest", t.calls[3][3])
+
+
+def test_report_status_cannot_escape_the_route_with_a_hostile_id() -> None:
+    t = FakeTransport()
+    client(t).report_status("../config", "submitted")
+    assert t.calls[0][1] == f"{BASE}/api/agent/v1/applications/..%2Fconfig/status"
+
+
+def test_fr_apr_5_409_raises_conflict() -> None:
+    from nuworks_agent.api import ApiError, Conflict, _call
+
+    with pytest.raises(Conflict) as e:
+        _call(lambda *a: (409, b"{}"), "POST", "https://x.example", "r")
+    assert isinstance(e.value, ApiError)

@@ -1,0 +1,217 @@
+"""FR-APR-4, FR-APR-8, FR-AGT-8: poll /work and drive tailor (D6) and submit (D7).
+
+Pure orchestration: `tailor` and `submit` are injected, so tests use fakes. Applications
+are handled one at a time, in the order the app returns them (one NUworks session).
+"""
+
+import random
+import time
+from collections.abc import Callable
+from typing import Any, Literal, Protocol
+
+from nuworks_agent import api
+from nuworks_agent.resume import ClaudeUnavailable, FabricationBlocked, InvalidOutput
+from nuworks_agent.session import SessionExpired
+from nuworks_agent.submit import NuworksError, SubmitResult
+
+POLL_S = 30  # FR-APR-4: poll every 30-60s (jitter below)
+_JITTER = 1.0
+
+App = dict[str, Any]
+
+
+class WorkClient(Protocol):
+    def work(self) -> dict[str, Any]: ...
+    def report_status(
+        self, app_id: str, status: str, failure_reason: str | None = None
+    ) -> None: ...
+    def record_uploads(
+        self, app_id: str, uploaded: tuple[str, ...], deleted: tuple[str, ...]
+    ) -> None: ...
+    def heartbeat(
+        self, *, last_scrape_at: str | None, nuworks_session: str
+    ) -> None: ...
+
+
+def _flush(client: WorkClient, app: App) -> bool:
+    """Send the app's pending reports in order. False = try again next poll."""
+    steps: list[tuple[Any, ...]] = app["_pending"]
+    while steps:
+        kind, *args = steps[0]
+        try:
+            if kind == "uploads":
+                client.record_uploads(app["id"], *args)
+            else:
+                client.report_status(app["id"], *args)
+        except api.Unauthorized:
+            raise
+        except api.Conflict:
+            steps.clear()  # the app refuses this move; retrying can never help
+            return True
+        except api.ApiError:
+            return False
+        steps.pop(0)
+    return True
+
+
+def _report(
+    client: WorkClient, carry: list[App], app: App, *steps: tuple[Any, ...]
+) -> None:
+    """Report now; if the app is down, keep the report in `carry` (work is already done)."""
+    app["_pending"] = list(steps)
+    if not _flush(client, app) and app not in carry:
+        carry.append(app)
+
+
+def _tailor(
+    client: WorkClient, carry: list[App], tailor: Callable[[App], None], app: App
+) -> None:
+    for attempt in (1, 2):
+        try:
+            tailor(app)
+        except InvalidOutput:
+            if attempt == 1:  # one quiet retry (FR-APR-8)
+                continue
+            reason = "Claude returned an unusable document twice"
+        except FabricationBlocked:  # never retried: the claim is not in the profile
+            reason = "a generated document claimed something not in your profile"
+        except ClaudeUnavailable:
+            reason = "Claude Code is not available on this laptop"
+        except api.Unauthorized:
+            raise  # revoked token: the student must pair again
+        except (NuworksError, api.ApiError):
+            if attempt == 1:
+                continue
+            reason = "could not prepare documents"  # A09: never echo exception text
+        except SessionExpired:
+            raise  # not the app's fault: the caller waits for a login
+        except Exception:  # noqa: BLE001 - A09: never echo the text
+            reason = "the agent hit an unexpected error while preparing documents"
+        else:
+            _report(client, carry, app, ("status", "pending_approval", None))
+            return
+        _report(client, carry, app, ("status", "failed", reason))
+        return
+
+
+def _submit(
+    client: WorkClient,
+    carry: list[App],
+    submit: Callable[[App], SubmitResult],
+    app: App,
+    *,
+    resumed: bool,
+) -> None:
+    if not resumed:  # a resumed app is already `submitting` on the server
+        try:
+            client.report_status(app["id"], "submitting")
+        except api.Conflict:
+            return  # the app moved on (retried or expired): nothing to submit
+    app.pop("_resubmit", None)
+    try:
+        res = submit(app)  # SessionExpired propagates: the caller waits for a login
+    except (api.Unauthorized, SessionExpired):
+        raise
+    except api.ApiError:
+        # The injected submit talks to the app (PDF, tracked uploads). The app is
+        # `submitting` on the server and /work will not list it: carry it for a
+        # resubmit. Safe: submit_application checks the NUworks applied flag first.
+        app["_resubmit"] = True
+        if app not in carry:
+            carry.append(app)
+        return
+    except Exception:  # noqa: BLE001 - A09: never echo the text
+        _report(
+            client,
+            carry,
+            app,
+            ("status", "failed", "the agent hit an unexpected error while submitting"),
+        )
+        return
+    steps: list[tuple[Any, ...]] = []
+    if res.uploaded_ids or res.deleted_ids:  # also when failed: NUworks changed
+        steps.append(("uploads", res.uploaded_ids, res.deleted_ids))
+    steps.append(("status", res.status, res.failure_reason))
+    _report(client, carry, app, *steps)
+
+
+def _valid(a: object) -> bool:
+    return (
+        isinstance(a, dict)
+        and isinstance(a.get("id"), str)
+        and a.get("status") in ("tailoring", "approved")
+    )
+
+
+def work_once(
+    client: WorkClient,
+    *,
+    tailor: Callable[[App], None],
+    submit: Callable[[App], SubmitResult],
+    interrupted: list[App] | None = None,
+) -> Literal["ok", "session_expired"]:
+    """One pass. `interrupted` (the carry) holds apps the server no longer lists:
+    submits cut short by an expired session, and finished work whose report failed.
+
+    The agent may not move `submitting` back to `approved`, and /work lists only
+    `tailoring` and `approved`, so these are kept here and finished first. They are
+    lost if the agent restarts (see the persist-carry issue); D10 adds stuck-
+    `submitting` recovery.
+    """
+    carry = interrupted if interrupted is not None else []
+    carried = {a["id"] for a in carry}
+    queue = [(a, True) for a in carry] + [
+        (a, False)
+        for a in client.work()["applications"]
+        if _valid(a) and a["id"] not in carried
+    ]
+    expired = False
+    for app, resumed in queue:
+        if app.get("_pending"):  # work done, only the report is outstanding
+            if _flush(client, app) and app in carry:
+                carry.remove(app)
+            continue
+        if app["status"] == "tailoring":
+            try:
+                _tailor(client, carry, tailor, app)
+            except SessionExpired:
+                expired = True  # the app stays `tailoring` and is listed again
+        elif app["status"] == "approved":
+            if expired:
+                continue  # one NUworks session: wait for the login (stays carried)
+            try:
+                _submit(client, carry, submit, app, resumed=resumed)
+            except SessionExpired:
+                if app not in carry:
+                    carry.append(app)
+                expired = True
+                continue
+        if app in carry and not app.get("_pending") and not app.get("_resubmit"):
+            carry.remove(app)
+    return "session_expired" if expired else "ok"
+
+
+def work_session(
+    client: WorkClient,
+    *,
+    tailor: Callable[[App], None],
+    submit: Callable[[App], SubmitResult],
+    sleep: Callable[[float], None] = time.sleep,
+    stop: Callable[[], bool] = lambda: False,
+    rng: random.Random | None = None,
+) -> None:
+    """Poll until `stop()`. A blip in the app must not end a long-running agent."""
+    rng = rng or random.Random()
+    carry: list[App] = []
+    while not stop():
+        try:
+            if (
+                work_once(client, tailor=tailor, submit=submit, interrupted=carry)
+                != "ok"
+            ):
+                client.heartbeat(last_scrape_at=None, nuworks_session="expired")
+        except api.Unauthorized:
+            raise  # revoked token: the student must pair again
+        except api.ApiError:
+            pass  # try again next poll
+        sleep(POLL_S * rng.uniform(1, 1 + _JITTER))
