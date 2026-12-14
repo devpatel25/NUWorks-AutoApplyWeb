@@ -8,8 +8,8 @@ from typing import Any, Self
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from nuworks_agent.doc_cap import TrackedUpload
 from nuworks_agent.check import nuworks_check
+from nuworks_agent.doc_cap import TrackedUpload
 from nuworks_agent.playwright_nuworks import PlaywrightNuworks, open_nuworks
 from nuworks_agent.session import HOST, PROBE_URL, STATE_FILENAME, SessionExpired
 from nuworks_agent.submit import (

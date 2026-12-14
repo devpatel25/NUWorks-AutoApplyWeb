@@ -139,8 +139,13 @@ class PlaywrightNuworks:
         return data
 
     def can_apply(self, job_id: str) -> bool:
-        """Open the posting and its Apply modal. `qualified` lies (research 4.0.1): the
-        page's "don't qualify" block, or a modal that never opens, means no."""
+        blocked, modal = self.probe_apply(job_id)
+        return modal and not blocked
+
+    def probe_apply(self, job_id: str) -> tuple[bool, bool]:
+        """(qualification block shown, Apply modal opened). `qualified` lies (research
+        4.0.1): the page's "don't qualify" block, or a modal that never opens, means no.
+        The modal stays open on success so `upload_resume` can use it."""
         self._modal_open = False
         page = self._page
         with self._ui("open posting"):
@@ -156,15 +161,23 @@ class PlaywrightNuworks:
         with self._ui("check qualification"):
             blocked = page.get_by_text(SELECTORS["not_eligible_text"]).count()
         if blocked:
-            return False
+            return True, False
         with self._ui("click apply"):
             button.click()
         try:
             page.get_by_role("dialog").wait_for(state="visible", timeout=_UI_TIMEOUT_MS)
         except PlaywrightTimeoutError:
-            return False
+            return False, False
         self._modal_open = True
-        return True
+        return False, True
+
+    def cancel_modal(self) -> None:
+        """Close the Apply modal without submitting."""
+        if not self._modal_open:
+            return
+        self._modal_open = False
+        with self._ui("cancel"):
+            self._page.get_by_role("button", name="Cancel").click()
 
     def document_counts(self) -> tuple[int, int]:
         try:
@@ -285,10 +298,8 @@ class PlaywrightNuworks:
     def apply(self, job_id: str, file_id: str) -> None:
         if self.dry_run:
             self._report(f"dry run: would submit job {job_id} with the uploaded resume")
-            self._modal_open = False
             try:
-                with self._ui("cancel"):
-                    self._page.get_by_role("button", name="Cancel").click()
+                self.cancel_modal()
             except NuworksError:
                 raise NuworksError("dry run: could not click Cancel") from None
             raise NuworksError("dry run")

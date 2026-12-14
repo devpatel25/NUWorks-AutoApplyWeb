@@ -3,11 +3,14 @@
 import argparse
 import importlib
 import os
+import re
 import sys
 from contextlib import AbstractContextManager
+from pathlib import Path
 from typing import Any
 
 from nuworks_agent import api, session
+from nuworks_agent.check import nuworks_check
 from nuworks_agent.resume import (
     ClaudeUnavailable,
     check_claude,
@@ -166,6 +169,29 @@ def _work(args: argparse.Namespace) -> int:
     return 0
 
 
+def _check(args: argparse.Namespace) -> int:
+    """Local live smoke: NUworks only, always dry run, never touches the app."""
+    if not re.fullmatch(r"[0-9a-f]{32}", args.job_id):
+        print("job id must be the 32-character hex NUworks id.", file=sys.stderr)
+        return 1
+    state = LocalState()
+    try:
+        with open_nuworks(dry_run=True) as nw:
+            return nuworks_check(
+                nw,
+                args.job_id,
+                pdf=Path(args.pdf) if args.pdf else None,
+                label=args.label,
+                tracked=state.tracked(),
+                record=lambda ids: (
+                    state.add_uploaded("nuworks-check", ids) if ids else None
+                ),
+            )
+    except SessionExpired:
+        print("NUworks session expired. Run `agent login`.", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -183,7 +209,20 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="go through the NUworks steps without the final submit",
     )
+    c = sub.add_parser(
+        "nuworks-check",
+        help="local dry-run smoke of one posting on NUworks (no app calls, nothing sent)",
+    )
+    c.add_argument("job_id", help="32-character hex NUworks job id")
+    c.add_argument("--pdf", help="also upload this PDF as a new resume, then cancel")
+    c.add_argument(
+        "--label", default="Dev_Patel_SWE_General", help="label for the upload"
+    )
     args = parser.parse_args(argv)
-    return {"login": lambda a: _login(), "pair": _pair, "run": _run, "work": _work}[
-        args.command
-    ](args)
+    return {
+        "login": lambda a: _login(),
+        "pair": _pair,
+        "run": _run,
+        "work": _work,
+        "nuworks-check": _check,
+    }[args.command](args)
