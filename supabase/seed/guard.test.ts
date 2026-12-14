@@ -81,6 +81,15 @@ describe("assertSafeTarget", () => {
     ).not.toThrow();
   });
 
+  it("refuses when the ref equals PROD_REF from the shell", () => {
+    expect(() =>
+      assertSafeTarget(DIRECT, { ...STAGING, PROD_REF: "stagingref" }),
+    ).toThrow(/PROD_REF/);
+    expect(() =>
+      assertSafeTarget(DIRECT, { ...STAGING, PROD_REF: "prodref" }),
+    ).not.toThrow();
+  });
+
   it("never echoes the connection string or password", () => {
     try {
       assertSafeTarget(DIRECT, { SEED_TARGET: "local" });
