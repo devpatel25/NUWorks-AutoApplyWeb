@@ -17,6 +17,7 @@ import {
   type FieldErrors,
   type ProfileDraft,
 } from "@/lib/profile-form";
+import type { ProfileAccount } from "@/lib/profile-account";
 
 // draft: checked and kept on this device only; persisted: stored in the account;
 // checked: valid, but the browser blocks keeping a draft.
@@ -53,7 +54,13 @@ const NEW_ITEM = {
   },
 } satisfies { [K in ListKey]: ProfileDraft[K][number] };
 
-export function ProfileForm() {
+export function ProfileForm({
+  account = null,
+}: {
+  /** The student's account, or null when Supabase isn't configured. */
+  account?: ProfileAccount | null;
+} = {}) {
+  void account;
   const [draft, setDraft] = useState<ProfileDraft>(EMPTY_DRAFT);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<Status>("idle");

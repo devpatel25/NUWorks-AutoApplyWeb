@@ -11,7 +11,12 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Profile } from "@nuworks/contract";
 import { ProfileForm } from "../src/components/profile-form";
+import type {
+  AccountProfile,
+  ProfileAccount,
+} from "../src/lib/profile-account";
 
 const KEY = "nuworks.profile";
 const saved = {
@@ -45,7 +50,7 @@ const fillContact = () => {
   type("Email", "jordan.demo@example.com");
 };
 const save = () =>
-  fireEvent.click(screen.getByRole("button", { name: /save draft/i }));
+  fireEvent.click(screen.getByRole("button", { name: /save profile/i }));
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => {
@@ -199,5 +204,70 @@ describe("AC-7 adding and removing entries", () => {
     expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(3);
     fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[2]!);
     expect(screen.queryByLabelText("Company")).toBeNull();
+  });
+});
+
+describe("FR-TLR-1 saved to the student's account", () => {
+  const account = (
+    loaded: AccountProfile = { kind: "ok", profile: saved as Profile },
+    token: string | null = "acc-token",
+  ) =>
+    ({
+      load: vi.fn(async () => loaded),
+      accessToken: vi.fn(async () => token),
+    }) satisfies ProfileAccount;
+  const nameBox = () => screen.getByLabelText("Full name") as HTMLInputElement;
+
+  test("FR-TLR-1 the saved profile fills the form when there's no draft on this device", async () => {
+    const acc = account();
+    render(<ProfileForm account={acc} />);
+    await waitFor(() => expect(nameBox().value).toBe("Jordan Demo"));
+    expect((screen.getByLabelText("Company") as HTMLInputElement).value).toBe(
+      "Fictional Robotics Inc",
+    );
+  });
+
+  test("FR-TLR-1 an unsaved draft on this device wins over the saved profile", async () => {
+    window.localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        ...saved,
+        contact: { ...saved.contact, full_name: "Draft Name" },
+      }),
+    );
+    render(<ProfileForm account={account()} />);
+    await waitFor(() => expect(nameBox().value).toBe("Draft Name"));
+  });
+
+  test("FR-TLR-1 Save sends the student's token and says saved to your account", async () => {
+    const fetch = reply(200, { ok: true, persisted: true, profile_version: 2 });
+    vi.stubGlobal("fetch", fetch);
+    window.localStorage.setItem(KEY, JSON.stringify(saved));
+    render(<ProfileForm account={account()} />);
+    await waitFor(() => expect(nameBox().value).toBe("Jordan Demo"));
+    save();
+    expect(await screen.findByText(/saved to your account/i)).toBeTruthy();
+    const init = (fetch.mock.calls[0] as unknown[] | undefined)?.[1] as
+      RequestInit | undefined;
+    expect(new Headers(init?.headers).get("authorization")).toBe(
+      "Bearer acc-token",
+    );
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  test("FR-TLR-1 signed out: keeps the draft on this device and says to sign in", async () => {
+    vi.stubGlobal("fetch", reply(401, { error: "unauthorized" }));
+    render(<ProfileForm account={account({ kind: "signed-out" }, null)} />);
+    fillContact();
+    save();
+    expect(await screen.findByText(/sign in to save/i)).toBeTruthy();
+    expect(
+      JSON.parse(window.localStorage.getItem(KEY) ?? "null"),
+    ).toMatchObject({ contact: { full_name: "Jordan Demo" } });
+  });
+
+  test("FR-TLR-1 the button says Save profile", () => {
+    render(<ProfileForm />);
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeTruthy();
   });
 });
