@@ -110,8 +110,11 @@ def test_fr_agt_5_work_once_recovers_then_runs_one_pass_and_reports_expiry(
     monkeypatch.setattr(cli, "check_claude", lambda: None)
     order: list[str] = []
 
+    dry: list[bool] = []
+
     @contextmanager
-    def fake_nw() -> Any:
+    def fake_nw(dry_run: bool = False) -> Any:
+        dry.append(dry_run)
         yield object()
 
     @contextmanager
@@ -124,6 +127,6 @@ def test_fr_agt_5_work_once_recovers_then_runs_one_pass_and_reports_expiry(
     monkeypatch.setattr(
         cli, "work_once", lambda *a, **k: (order.append("pass"), "session_expired")[1]
     )
-    assert cli.main(["work", "--once"]) == 1  # expired session: login again
-    assert order == ["recover", "pass"]
+    assert cli.main(["work", "--once", "--dry-run"]) == 1  # expired: login again
+    assert order == ["recover", "pass"] and dry == [True]
     assert "agent login" in capsys.readouterr().err
