@@ -79,14 +79,16 @@ def _run(args: argparse.Namespace) -> int:
 class AdapterMissing(RuntimeError): ...
 
 
-def open_nuworks() -> AbstractContextManager[Any]:  # pragma: no cover - D9 adapter
+def open_nuworks(
+    dry_run: bool = False,
+) -> AbstractContextManager[Any]:  # pragma: no cover - playwright_nuworks adapter
     """The real Playwright `Nuworks` adapter (D9). Imported late so the agent still
     starts (pair, run) in a build without it."""
     try:
-        mod = importlib.import_module("nuworks_agent.nuworks_adapter")
+        mod = importlib.import_module("nuworks_agent.playwright_nuworks")
     except ImportError:
         raise AdapterMissing("this build has no NUworks browser adapter yet") from None
-    return mod.open_nuworks()  # type: ignore[no-any-return]
+    return mod.open_nuworks(dry_run=dry_run)  # type: ignore[no-any-return]
 
 
 def _work(args: argparse.Namespace) -> int:
@@ -111,7 +113,7 @@ def _work(args: argparse.Namespace) -> int:
     client = ReportingClient(app_client, state)
     try:
         uploader = StorageUploader(app_client, url, anon)
-        with open_nuworks() as nw, pdf_renderer() as render:
+        with open_nuworks(dry_run=args.dry_run) as nw, pdf_renderer() as render:
             recover_stuck(client, nw, state)
 
             def generate(
@@ -164,6 +166,11 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--once", action="store_true", help="one pass, then exit")
     w = sub.add_parser("work", help="tailor and submit applications you approved")
     w.add_argument("--once", action="store_true", help="one pass, then exit")
+    w.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="go through the NUworks steps without the final submit",
+    )
     args = parser.parse_args(argv)
     return {"login": lambda a: _login(), "pair": _pair, "run": _run, "work": _work}[
         args.command
