@@ -11,14 +11,23 @@ JSON. Fixed accessible selectors only, never an LLM driving the browser. Expiry 
 import json
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from nuworks_agent.session import HOST, SEARCH_URL, SessionExpired, is_login_url
+from nuworks_agent.session import (
+    HOST,
+    SEARCH_URL,
+    Launch,
+    SessionExpired,
+    check_session,
+    is_login_url,
+    saved_page,
+)
 from nuworks_agent.submit import (
     SELECTORS,
     NuworksError,
@@ -231,3 +240,18 @@ class PlaywrightNuworks:
             for d in self._documents()
         ):
             raise NuworksError("NUworks document is still listed after delete")
+
+
+@contextmanager
+def open_nuworks(
+    dry_run: bool | None = None, *, launch: Launch | None = None
+) -> Iterator[PlaywrightNuworks]:
+    """Headless browser on the saved session, yielding the real `Nuworks` port.
+
+    `dry_run=None` defers to NUWORKS_AGENT_DRY_RUN=1. Raises SessionExpired when the
+    saved session is missing or dead; the browser is closed on every exit path.
+    """
+    if check_session(launch=launch) != "ok":
+        raise SessionExpired("NUworks session is not valid; run `agent login`")
+    with saved_page(launch=launch) as page:
+        yield PlaywrightNuworks(page, dry_run=dry_run)
