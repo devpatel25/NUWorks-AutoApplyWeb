@@ -466,3 +466,15 @@ def test_fr_apr_8_persistent_submit_api_error_fails_after_three_tries() -> None:
     (_, status, reason) = statuses(c)[-1]
     assert status == "failed" and reason and "502" not in reason
     assert carry == []
+
+
+def test_fr_apr_8_session_expiry_still_records_partial_deletes() -> None:
+    def expired(_: dict[str, Any]) -> SubmitResult:
+        e = SessionExpired()
+        e.deleted_ids = ("d0",)  # type: ignore[attr-defined]
+        e.uploaded_ids = ()  # type: ignore[attr-defined]
+        raise e
+
+    c = FakeClient([app("a1", "approved")])
+    assert work_once(c, tailor=never, submit=expired) == "session_expired"
+    assert ("uploads", "a1", (), ("d0",)) in c.calls
