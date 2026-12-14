@@ -191,3 +191,20 @@ def test_fr_agt_5_nuworks_error_becomes_readable_failure() -> None:
 def test_fr_apr_6_unconfirmed_submit_fails() -> None:
     r = submit_application(FakeNuworks(confirm=False), inp())
     assert r.status == "failed" and "confirm" in (r.failure_reason or "")
+
+
+def test_fr_agt_5_partial_cap_delete_failure_reports_deleted_ids() -> None:
+    class Flaky(FakeNuworks):
+        def delete_document(self, student_document_id: str) -> None:
+            if student_document_id == "old-2":
+                raise NuworksError("delete failed")
+            super().delete_document(student_document_id)
+
+    n = Flaky(count=20)
+    tracked = [
+        TrackedUpload("old-1", "app-0", False),
+        TrackedUpload("old-2", "app-9", False),
+    ]
+    r = submit_application(n, inp(tracked=tracked, application_id="app-1"))
+    assert r.status == "failed"
+    assert r.deleted_ids == ("old-1",)  # already gone on NUworks: must be recorded
