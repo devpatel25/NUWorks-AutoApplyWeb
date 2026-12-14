@@ -747,3 +747,76 @@ def test_navigating_away_closes_the_modal_flag(tmp_path: Path) -> None:
     _upload_ready(page, [(200, "complete")])
     with pytest.raises(NuworksError, match="modal"):
         nw.upload_resume(_pdf(tmp_path), "x")
+
+
+# --- #81 pre-live hardening
+def test_can_apply_goto_timeout_is_nuworks_error() -> None:
+    nw, page = make()
+
+    def boom(url: str) -> None:
+        raise PlaywrightTimeoutError("goto")
+
+    page.goto = boom  # type: ignore[method-assign]
+    with pytest.raises(NuworksError):
+        nw.can_apply(JOB)
+
+
+def test_can_apply_apply_click_timeout_is_nuworks_error() -> None:
+    nw, page = make()
+    page.broken.add(APPLY_BTN)
+    with pytest.raises(NuworksError):
+        nw.can_apply(JOB)
+
+
+def test_page_call_timeout_is_nuworks_error_so_recover_stuck_survives() -> None:
+    nw, page = make()
+
+    def boom(js: str, arg: dict[str, Any]) -> dict[str, Any]:
+        raise PlaywrightTimeoutError("evaluate")
+
+    page.evaluate = boom  # type: ignore[method-assign]
+    with pytest.raises(NuworksError):
+        nw.job_detail(JOB)
+
+
+def test_session_expired_mid_upload_keeps_the_orphan_id(tmp_path: Path) -> None:
+    nw, page = make()
+    nw.can_apply(JOB)
+    _upload_ready(page, [(401, {})])
+    with pytest.raises(SessionExpired) as e:
+        nw.upload_resume(_pdf(tmp_path), "Agent Resume")
+    assert e.value.uploaded_ids == ("7001",)
+
+
+def test_orphans_ignore_documents_the_student_uploaded_by_hand(tmp_path: Path) -> None:
+    ticks = iter(range(0, 10_000, 10))
+    nw, page = make(clock=lambda: float(next(ticks)), convert_timeout_s=30)
+    nw.can_apply(JOB)
+    _upload_ready(page, [(200, "processing")])
+    after = fx("submit_documents_list.json")
+    hand = after["models"][0] | {
+        "student_document_id": "7777",
+        "document_label": "My Own CV",
+    }
+    after["models"] = [hand, after["models"][0]]
+    page.api[("GET", DOCS)] = [(200, EMPTY_DOCS), (200, after)]
+    with pytest.raises(NuworksError) as e:
+        nw.upload_resume(_pdf(tmp_path), "Agent Resume")
+    assert e.value.uploaded_ids == ("7001",)
+
+
+def test_one_5xx_during_conversion_poll_is_retried(tmp_path: Path) -> None:
+    nw, page = make()
+    nw.can_apply(JOB)
+    _upload_ready(page, [(500, {}), (200, "complete")])
+    assert (
+        nw.upload_resume(_pdf(tmp_path), "Agent Resume").student_document_id == "7001"
+    )
+
+
+def test_persistent_5xx_during_conversion_poll_aborts(tmp_path: Path) -> None:
+    nw, page = make()
+    nw.can_apply(JOB)
+    _upload_ready(page, [(503, {})])
+    with pytest.raises(NuworksError):
+        nw.upload_resume(_pdf(tmp_path), "Agent Resume")
