@@ -18,6 +18,7 @@ from nuworks_agent import api
 SCHEMAS = Path(__file__).parents[2] / "packages/contract/generated/agent-v1"
 DEVICE_ID = "11111111-1111-4111-8111-111111111111"
 BASE = "https://app.example.com"
+APP_ID = "22222222-2222-4222-8222-222222222222"
 
 
 def validate(name: str, body: Any) -> None:
@@ -217,13 +218,13 @@ def test_work_status_and_uploads_calls_match_contract() -> None:
     t = FakeTransport(body={"applications": []})
     c = client(t)
     assert c.work() == {"applications": []}
-    c.report_status("app-1", "submitting")
-    c.report_status("app-1", "failed", "documents changed after approval")
-    c.record_uploads("app-1", ("d1",), ("d0",))
+    c.report_status(APP_ID, "submitting")
+    c.report_status(APP_ID, "failed", "documents changed after approval")
+    c.record_uploads(APP_ID, ("d1",), ("d0",))
     assert [(m, u.removeprefix(f"{BASE}/api/agent/v1/")) for m, u, *_ in t.calls] == [
         ("GET", "work"),
-        ("POST", "applications/app-1/status"),
-        ("POST", "applications/app-1/status"),
+        ("POST", f"applications/{APP_ID}/status"),
+        ("POST", f"applications/{APP_ID}/status"),
         ("POST", "uploads"),
     ]
     validate("StatusUpdateRequest", t.calls[1][3])
@@ -235,7 +236,7 @@ def test_work_status_and_uploads_calls_match_contract() -> None:
         "uploads": [
             {
                 "nuworks_document_id": "d1",
-                "application_id": "app-1",
+                "application_id": APP_ID,
                 "is_transcript": False,
             }
         ],

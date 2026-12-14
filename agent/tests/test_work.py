@@ -8,7 +8,7 @@ import pytest
 from nuworks_agent import api
 from nuworks_agent.resume import FabricationBlocked, InvalidOutput
 from nuworks_agent.session import SessionExpired
-from nuworks_agent.submit import NuworksError, SubmitResult
+from nuworks_agent.submit import SubmitResult
 from nuworks_agent.work import work_once, work_session
 
 
