@@ -424,7 +424,7 @@ def _dry_page() -> tuple[PlaywrightNuworks, FakePage, list[str]]:
 
 
 def test_dry_run_never_deletes_or_posts_but_uploads_and_cancels(tmp_path: Path) -> None:
-    nw, page, lines = _dry_page()
+    nw, page, _lines = _dry_page()
     res = submit_application(nw, _dry_inp(tmp_path))
     assert res.status == "failed" and res.failure_reason == "dry run"
     urls = [(c["method"], c["url"]) for c in page.calls]
