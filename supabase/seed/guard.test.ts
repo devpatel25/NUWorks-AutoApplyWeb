@@ -1,10 +1,14 @@
-// The seed must never touch production: local, or an explicitly named staging host only.
+// The seed must never touch production: a local database, or a hosted one whose project ref
+// the operator names in SEED_STAGING_REF and that ref appears in the host or the username.
 import { describe, expect, it } from "vitest";
 import { assertSafeTarget } from "./guard.ts";
 
 const LOCAL = "postgresql://postgres:x@127.0.0.1:54322/postgres";
-const HOSTED =
+const DIRECT =
   "postgresql://postgres:x@db.stagingref.supabase.co:5432/postgres";
+const POOLER =
+  "postgresql://postgres.stagingref:x@aws-0-us-east-1.pooler.supabase.com:6543/postgres";
+const STAGING = { SEED_TARGET: "staging", SEED_STAGING_REF: "stagingref" };
 
 describe("assertSafeTarget", () => {
   it("allows a local database when SEED_TARGET=local", () => {
@@ -19,49 +23,67 @@ describe("assertSafeTarget", () => {
   });
 
   it("refuses a hosted host claimed as local", () => {
-    expect(() => assertSafeTarget(HOSTED, { SEED_TARGET: "local" })).toThrow(
+    expect(() => assertSafeTarget(DIRECT, { SEED_TARGET: "local" })).toThrow(
       /local/,
     );
   });
 
-  it("allows staging only when SEED_STAGING_HOST equals the target host", () => {
-    const env = {
-      SEED_TARGET: "staging",
-      SEED_STAGING_HOST: "db.stagingref.supabase.co",
-    };
-    expect(() => assertSafeTarget(HOSTED, env)).not.toThrow();
-    expect(() =>
-      assertSafeTarget(HOSTED, {
-        ...env,
-        SEED_STAGING_HOST: "db.other.supabase.co",
-      }),
-    ).toThrow(/SEED_STAGING_HOST/);
-    expect(() => assertSafeTarget(HOSTED, { SEED_TARGET: "staging" })).toThrow(
-      /SEED_STAGING_HOST/,
+  it("allows staging when the ref is in the direct host", () => {
+    expect(() => assertSafeTarget(DIRECT, STAGING)).not.toThrow();
+  });
+
+  it("allows staging when the ref is only in the pooler username", () => {
+    expect(() => assertSafeTarget(POOLER, STAGING)).not.toThrow();
+  });
+
+  it("refuses staging without SEED_STAGING_REF or with a different ref", () => {
+    expect(() => assertSafeTarget(DIRECT, { SEED_TARGET: "staging" })).toThrow(
+      /SEED_STAGING_REF/,
+    );
+    for (const url of [DIRECT, POOLER])
+      expect(() =>
+        assertSafeTarget(url, { ...STAGING, SEED_STAGING_REF: "otherref" }),
+      ).toThrow(/SEED_STAGING_REF/);
+  });
+
+  it("refuses a shared pooler host whose username is another project", () => {
+    const prodViaPooler =
+      "postgresql://postgres.prodref:x@aws-0-us-east-1.pooler.supabase.com:6543/postgres";
+    expect(() => assertSafeTarget(prodViaPooler, STAGING)).toThrow(
+      /SEED_STAGING_REF/,
     );
   });
 
-  it("refuses anything that looks like production, even when allowed", () => {
-    const prod = "postgresql://postgres:x@db.prodref.supabase.co:5432/postgres";
-    const env = {
-      SEED_TARGET: "staging",
-      SEED_STAGING_HOST: "db.prodref.supabase.co",
-    };
-    expect(() => assertSafeTarget(prod, env)).toThrow(/production/);
+  it("refuses a non-Supabase host even when the ref appears in it", () => {
+    expect(() =>
+      assertSafeTarget(
+        "postgresql://postgres:x@db.stagingref.example.com:5432/postgres",
+        STAGING,
+      ),
+    ).toThrow(/supabase/);
+  });
+
+  it("refuses in a production environment, local or staging", () => {
     expect(() =>
       assertSafeTarget(LOCAL, { SEED_TARGET: "local", NODE_ENV: "production" }),
     ).toThrow(/production/);
     expect(() =>
-      assertSafeTarget(LOCAL, {
-        SEED_TARGET: "local",
-        VERCEL_ENV: "production",
-      }),
+      assertSafeTarget(DIRECT, { ...STAGING, VERCEL_ENV: "production" }),
     ).toThrow(/production/);
+  });
+
+  // Documented limit: the guard cannot know which project is production. It trusts that
+  // SEED_STAGING_REF really is staging; naming the production ref as staging passes.
+  it("cannot tell a mislabelled production ref from staging (limit)", () => {
+    const prod = "postgresql://postgres:x@db.prodref.supabase.co:5432/postgres";
+    expect(() =>
+      assertSafeTarget(prod, { ...STAGING, SEED_STAGING_REF: "prodref" }),
+    ).not.toThrow();
   });
 
   it("never echoes the connection string or password", () => {
     try {
-      assertSafeTarget(HOSTED, { SEED_TARGET: "local" });
+      assertSafeTarget(DIRECT, { SEED_TARGET: "local" });
     } catch (e) {
       expect(String(e)).not.toContain("postgres:x");
     }
