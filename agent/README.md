@@ -5,12 +5,12 @@ Claude logins never leave this laptop.
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `agent pair <code> --api-url <url>` | Pair with your account using the one-time code from the web app. |
-| `agent login` | Log in to NUworks (SSO + Duo) in a visible browser; the session is saved locally. |
-| `agent run [--once]` | Scrape NUworks, score and upload new matches. |
-| `agent work [--once]` | Tailor resumes when you tap Tailor, and submit what you approved. |
+| Command                             | What it does                                                                      |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `agent pair <code> --api-url <url>` | Pair with your account using the one-time code from the web app.                  |
+| `agent login`                       | Log in to NUworks (SSO + Duo) in a visible browser; the session is saved locally. |
+| `agent run [--once]`                | Scrape NUworks, score and upload new matches.                                     |
+| `agent work [--once]`               | Tailor resumes when you tap Tailor, and submit what you approved.                 |
 
 ## Settings for `agent work`
 
