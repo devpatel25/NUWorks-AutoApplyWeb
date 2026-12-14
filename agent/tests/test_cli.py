@@ -62,3 +62,68 @@ def test_run_revoked_token_asks_to_pair_again(
     monkeypatch.setattr(cli, "run_session", revoked)
     assert cli.main(["run", "--once"]) == 1
     assert "agent pair" in capsys.readouterr().err
+
+
+def test_fr_agt_5_work_without_pairing_says_how_to_pair(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert cli.main(["work", "--once"]) == 1
+    assert "agent pair" in capsys.readouterr().err
+
+
+def test_fr_agt_5_work_missing_supabase_env_is_a_clear_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    api.save_device(DEVICE)
+    monkeypatch.delenv("NUWORKS_AGENT_SUPABASE_URL", raising=False)
+    monkeypatch.delenv("NUWORKS_AGENT_SUPABASE_ANON_KEY", raising=False)
+    assert cli.main(["work", "--once"]) == 1
+    err = capsys.readouterr().err
+    assert "NUWORKS_AGENT_SUPABASE_URL" in err and "Traceback" not in err
+
+
+def test_fr_agt_7_work_without_claude_code_is_a_clear_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from nuworks_agent.resume import ClaudeUnavailable
+
+    api.save_device(DEVICE)
+    monkeypatch.setenv("NUWORKS_AGENT_SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("NUWORKS_AGENT_SUPABASE_ANON_KEY", "anon")
+
+    def no_claude() -> None:
+        raise ClaudeUnavailable("Claude Code CLI not installed")
+
+    monkeypatch.setattr(cli, "check_claude", no_claude)
+    assert cli.main(["work", "--once"]) == 1
+    assert "Claude Code" in capsys.readouterr().err
+
+
+def test_fr_agt_5_work_once_recovers_then_runs_one_pass_and_reports_expiry(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from contextlib import contextmanager
+
+    api.save_device(DEVICE)
+    monkeypatch.setenv("NUWORKS_AGENT_SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("NUWORKS_AGENT_SUPABASE_ANON_KEY", "anon")
+    monkeypatch.setattr(cli, "check_claude", lambda: None)
+    order: list[str] = []
+
+    @contextmanager
+    def fake_nw() -> Any:
+        yield object()
+
+    @contextmanager
+    def fake_render() -> Any:
+        yield lambda c: b"%PDF"
+
+    monkeypatch.setattr(cli, "open_nuworks", fake_nw)
+    monkeypatch.setattr(cli, "pdf_renderer", fake_render)
+    monkeypatch.setattr(cli, "recover_stuck", lambda *a: order.append("recover"))
+    monkeypatch.setattr(
+        cli, "work_once", lambda *a, **k: (order.append("pass"), "session_expired")[1]
+    )
+    assert cli.main(["work", "--once"]) == 1  # expired session: login again
+    assert order == ["recover", "pass"]
+    assert "agent login" in capsys.readouterr().err
