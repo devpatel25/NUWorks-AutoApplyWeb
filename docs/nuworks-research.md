@@ -124,7 +124,7 @@ Implication for the cap risk: the agent *can* free a slot programmatically, but 
    - reuse a single "agent resume" document slot and replace only that one document (needs the student's explicit one-time consent, and a check that it is the agent's own file), or
    - stop and report `failed` with "document cap reached, free a slot", or
    - show the student which documents to remove and let them confirm.
-   Decide this with the team before building the submit step. Read `maxDocumentsAllowed` and the document count at startup and before each submit.
+   Decided (CLAUDE.md, FR-AGT-5): delete only the agent's own tracked uploads; if there is still no room, report `failed`. The cap boundary itself is untested (20/20 with `canUpload` true). Read `maxDocumentsAllowed` and the document count at startup and before each submit.
 2. **Document approval.** Resolved: a fresh upload arrives `approved=1` and is immediately selectable (section 4). The upload-per-job design holds.
 3. **Eligibility.** Skip `qualified: "Not Qualified"` postings, and re-check just before submit. `qualified: ""` is not proof of eligibility (section 4.0.1).
 4. **Apply method varies** (`resume_mode`): handle `online`, skip email/external with a readable `failed` reason.
@@ -134,7 +134,7 @@ Implication for the cap risk: the agent *can* free a slot programmatically, but 
 ## 6. What this means for our agent
 
 - Scrape by intercepting or calling these JSON endpoints from inside the logged-in Playwright context (FR-AGT-3), not by reading HTML.
-- Per run: list jobs (paged) → drop already-seen `job_id` → drop `qualified != ""` → filter against `search_configs` → fetch detail only for new matches → check `resume_mode`, `documents_required`, `applied` → tailor → upload.
+- Per run: list jobs (paged) → drop already-seen `job_id` → drop `qualified != ""` (first pass only: `""` is not proof of eligibility, see 4.0.1) → filter against `search_configs` → fetch detail only for new matches → check `resume_mode`, `documents_required`, `applied` → tailor → upload.
 - Right before submit: re-fetch detail, confirm `applied` is false, confirm the deadline has not passed, confirm the document cap allows the upload.
 - Report outcomes to our app through our own contract, never NUworks data beyond the fields in `jobs`.
 
@@ -143,7 +143,7 @@ Implication for the cap risk: the agent *can* free a slot programmatically, but 
 - [ ] Typed-search query parameters (keyword, location, major, co-op cycle, sort).
 - [x] Does a new upload need approval before it is selectable? No: `approved=1` on arrival (section 4).
 - [x] The real `POST /api/v3/jobresumes` request and response bodies, and the confirmation. Observed (section 4).
-- [x] OQ-1: deleting an uploaded document after submit. NUworks says it does not affect a submitted application (confirmation dialog text). Not tested by deleting; the doc-cap reset may ship, deleting only the agent's own uploads.
+- [ ] OQ-1 (partially answered): NUworks's dialog text says deleting a document does not affect a submitted application, but deletion was never tested. Gate for the doc-cap reset task; PRD section 9 stays open.
 - [ ] A 21st upload at the cap (`canUpload` stayed true at 20/20). Check the count before uploading.
 - [ ] Is the request `resume` always the chunk `file_id`, and does it equal the list's `uploadedFileId`? Verify before relying on the list.
 - [ ] Session lifetime and how expiry looks to a JSON call.
