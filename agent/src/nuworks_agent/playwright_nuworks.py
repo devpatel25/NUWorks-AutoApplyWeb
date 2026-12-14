@@ -9,6 +9,7 @@ JSON. Fixed accessible selectors only, never an LLM driving the browser. Expiry 
 """
 
 import json
+import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -45,7 +46,17 @@ class PlaywrightNuworks:
         clock: Callable[[], float] = time.monotonic,
         convert_timeout_s: float = 90,
         poll_s: float = 2,
+        dry_run: bool | None = None,
+        report: Callable[[str], object] = print,
     ) -> None:
+        # Dry run: everything except delete and the final POST. Off unless asked
+        # (flag, or NUWORKS_AGENT_DRY_RUN=1) so a real run can never be silently dry.
+        self.dry_run = (
+            os.environ.get("NUWORKS_AGENT_DRY_RUN") == "1"
+            if dry_run is None
+            else dry_run
+        )
+        self._report = report
         self._page = page
         self._sleep, self._clock = sleep, clock
         self._convert_timeout_s, self._poll_s = convert_timeout_s, poll_s
@@ -193,6 +204,11 @@ class PlaywrightNuworks:
         raise NuworksError("NUworks document conversion did not finish in time")
 
     def apply(self, job_id: str, file_id: str) -> None:
+        if self.dry_run:
+            self._report(f"dry run: would submit job {job_id} with the uploaded resume")
+            self._page.get_by_role("button", name="Cancel").click()
+            self._modal_open = False
+            raise NuworksError("dry run")
         self._call(
             "POST", "/api/v3/jobresumes", jobresumes_body(job_id, file_id), auth=True
         )
@@ -203,6 +219,9 @@ class PlaywrightNuworks:
         here; verify it is really gone before reporting success."""
         if not student_document_id.isdigit():
             raise NuworksError("refusing to delete a document with a non-numeric id")
+        if self.dry_run:
+            self._report(f"dry run: would delete {student_document_id} (agent-tracked)")
+            return
         self._call(
             "GET",
             f"/students/index.php?s=resume&ss=resumes&mode=del&id={student_document_id}",
