@@ -48,7 +48,7 @@ Each `models[]` entry has: `job_id`, `job_title`, `name` (the employer), `job_de
 
 - `job_id` is a **32-character hex string**. Use it as `jobs.nuworks_job_id` and the de-dup key (FR-AGT-3).
 - `postdate` is the posting's own date. Our `first_seen_at` (when the agent first saw it) is a separate value and is what the speed metric uses.
-- `qualified` is empty for eligible postings and `"Not Qualified"` for blocked ones (the Apply button is disabled for those). Filter these out before tailoring, so no resume is made for a job that can't be applied to.
+- `qualified` is empty for eligible postings (first pass only, see 4.0.1) and `"Not Qualified"` for blocked ones (the Apply button is disabled for those). Filter these out before tailoring, so no resume is made for a job that can't be applied to.
 - `job_desc` is HTML: strip it to text before sending it to `claude -p`, and treat it as untrusted (prompt-injection rule).
 - Exact search query parameters (keyword, location, major, co-op cycle) are **not yet captured**. They need a typed-search capture. Until then, the agent can list broadly and filter locally against `search_configs`, at the cost of more pages per run.
 
