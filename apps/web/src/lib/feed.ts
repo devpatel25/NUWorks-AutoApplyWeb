@@ -165,9 +165,11 @@ export function applyMove(
   applicationId: string,
   to: string,
 ): unknown[] {
-  void applicationId;
-  void to;
-  return [...applications];
+  return applications.map((a) =>
+    typeof a === "object" && a !== null && "id" in a && a.id === applicationId
+      ? { ...a, status: to }
+      : a,
+  );
 }
 
 /** "Deadline Dec 20" in Boston time, or "No deadline". */

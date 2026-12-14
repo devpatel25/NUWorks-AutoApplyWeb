@@ -7,6 +7,7 @@ import {
   type FeedAction,
   type FeedCard,
   actionMove,
+  applyMove,
   buildFeed,
   formatDeadline,
 } from "@/lib/feed";
@@ -114,14 +115,7 @@ export function FeedView({ store, progress, navigate }: Props) {
       return;
     }
     // Moved: update that one row here instead of reloading everything.
-    const applications = rows.applications.map((a) =>
-      typeof a === "object" &&
-      a !== null &&
-      "id" in a &&
-      a.id === card.applicationId
-        ? { ...a, status: to }
-        : a,
-    );
+    const applications = applyMove(rows.applications, card.applicationId, to);
     setView({ kind: "ready", rows: { ...rows, applications } });
     if (action === "tailor") {
       setNote({ role: "status", text: FEED_MESSAGES.tailoring });

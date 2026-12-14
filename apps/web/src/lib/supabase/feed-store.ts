@@ -28,23 +28,12 @@ export function feedStore(client: SupabaseClient): FeedStore {
         .in("status", FEED_STATUSES);
       if (apps.error || !Array.isArray(apps.data)) return { kind: "error" };
       const applications: unknown[] = apps.data;
-      const jobIds = [
-        ...new Set(
-          applications.flatMap((a) =>
-            typeof a === "object" &&
-            a !== null &&
-            "job_id" in a &&
-            typeof a.job_id === "string"
-              ? [a.job_id]
-              : [],
-          ),
-        ),
-      ];
-      if (jobIds.length === 0) return { kind: "ok", applications, jobs: [] };
-      const jobs = await client
-        .from("jobs")
-        .select(JOB_COLUMNS)
-        .in("id", jobIds);
+      if (applications.length === 0) {
+        return { kind: "ok", applications, jobs: [] };
+      }
+      // All of the student's own jobs (RLS), not an id list: hundreds of ids
+      // after a big first scrape could push the URL past the gateway's limit.
+      const jobs = await client.from("jobs").select(JOB_COLUMNS);
       if (jobs.error || !Array.isArray(jobs.data)) return { kind: "error" };
       return { kind: "ok", applications, jobs: jobs.data };
     },
