@@ -34,7 +34,8 @@ export const STEP_INFO: Record<SetupStep, StepInfo> = {
   },
   pair: {
     title: "Pair your laptop",
-    body: "The agent on your laptop does the NUworks work. You'll pair it here with a one-time code; that screen comes in a later update.",
+    body: "The agent on your laptop does the NUworks work. Get a one-time code, run the pair command on your laptop, and it shows up in your list.",
+    link: { href: "/pair", label: "Open the pairing screen" },
   },
   github: {
     title: "Pick your GitHub projects",

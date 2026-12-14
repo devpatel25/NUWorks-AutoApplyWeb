@@ -195,7 +195,8 @@ describe("FR-ONB-3 paired laptops", () => {
 
   test("FR-ONB-3 signed-out students are sent to sign in", async () => {
     const navigate = show(fakeStore({ devices: { kind: "signed-out" } }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/sign-in"));
+    // Nothing on the page changes, so use vi.waitFor (it ticks fake timers).
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith("/sign-in"));
   });
 
   test("FR-ONB-3 a failed load says so, and Try again reloads", async () => {

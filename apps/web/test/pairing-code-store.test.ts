@@ -22,7 +22,7 @@ const header = (c: Call, name: string) => new Headers(c.init.headers).get(name);
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", URL_);
-  vi.stubEnv("SUPABASE_URL", "");
+  vi.stubEnv("SUPABASE_URL", URL_);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-key");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
 });
