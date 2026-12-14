@@ -6,6 +6,8 @@
 export type Header = { key: string; value: string };
 
 const SUPABASE = ["https://*.supabase.co", "wss://*.supabase.co"];
+// FR-ONB-1: `supabase start` serves Auth on this port; dev builds only.
+const LOCAL_SUPABASE = ["http://127.0.0.1:54321", "ws://127.0.0.1:54321"];
 
 export function buildContentSecurityPolicy({ dev }: { dev: boolean }): string {
   const directives: [string, ...string[]][] = [
@@ -19,7 +21,7 @@ export function buildContentSecurityPolicy({ dev }: { dev: boolean }): string {
     ["style-src", "'self'", "'unsafe-inline'"],
     ["img-src", "'self'", "data:", "blob:"],
     ["font-src", "'self'"],
-    ["connect-src", "'self'", ...SUPABASE],
+    ["connect-src", "'self'", ...SUPABASE, ...(dev ? LOCAL_SUPABASE : [])],
     ["worker-src", "'self'"],
     ["manifest-src", "'self'"],
     ["object-src", "'none'"],
