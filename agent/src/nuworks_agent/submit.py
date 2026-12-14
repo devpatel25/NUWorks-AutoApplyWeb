@@ -105,6 +105,7 @@ def submit_application(nw: Nuworks, inp: SubmitInput) -> SubmitResult:
     if not _docs_match_approval(inp):
         return _fail(CHANGED_REASON)
 
+    deleted: list[str] = []
     try:
         detail = nw.job_detail(inp.nuworks_job_id)
         if detail.get("applied"):  # FR-APR-6: never click submit twice
@@ -127,12 +128,11 @@ def submit_application(nw: Nuworks, inp: SubmitInput) -> SubmitResult:
         )
         if not plan.ok:
             return _fail(plan.failure_reason or "NUworks document limit full")
-        deleted: list[str] = []
         for doc_id in plan.delete_ids:
             nw.delete_document(doc_id)
             deleted.append(doc_id)
     except NuworksError as e:
-        return _fail(str(e))
+        return _fail(str(e), deleted_ids=tuple(deleted))
 
     uploaded: list[str] = []
     try:
