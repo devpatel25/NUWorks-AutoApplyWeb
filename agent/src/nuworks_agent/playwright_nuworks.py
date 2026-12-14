@@ -10,6 +10,7 @@ JSON. Fixed accessible selectors only, never an LLM driving the browser. Expiry 
 
 import json
 import os
+import re
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -92,6 +93,7 @@ class PlaywrightNuworks:
             raise NuworksError("could not read NUworks API credentials from the page")
         if urlparse(self._page.url).hostname != HOST:
             self._page.goto(SEARCH_URL)
+            self._modal_open = False  # navigating away closed the Apply modal
         headers = {"x-requested-system-user": "students"}
         if body is not None:
             headers["content-type"] = "application/json"
@@ -157,39 +159,69 @@ class PlaywrightNuworks:
             raise NuworksError("NUworks documents list had an unexpected shape") from e
 
     def _documents(self) -> list[dict[str, Any]]:
-        models = self._json("GET", DOCS_PATH).get("models")
-        return (
-            [m for m in models if isinstance(m, dict)]
-            if isinstance(models, list)
-            else []
-        )
+        data = self._json("GET", DOCS_PATH)
+        models = data.get("models") if isinstance(data, dict) else None
+        if not isinstance(models, list):  # "no list" must never read as "doc is gone"
+            raise NuworksError("NUworks documents list had an unexpected shape")
+        return [m for m in models if isinstance(m, dict)]
+
+    def _doc_ids(self) -> set[str]:
+        return {
+            str(d["student_document_id"])
+            for d in self._documents()
+            if "student_document_id" in d
+        }
+
+    @contextmanager
+    def _ui(self, step: str) -> Iterator[None]:
+        """A fixed-selector step timing out is a readable NuworksError, not a crash."""
+        try:
+            yield
+        except PlaywrightTimeoutError:
+            raise NuworksError(f"NUworks page step failed: {step}") from None
 
     def upload_resume(self, pdf: Path, label: str) -> Uploaded:
         if not self._modal_open:
             raise NuworksError("Apply modal is not open; cannot upload")
+        if not self._auth:  # fail now, not after a document is already on NUworks
+            raise NuworksError("could not read NUworks API credentials from the page")
         page = self._page
-        page.get_by_role("button", name="add a new resume").click()
-        page.locator("input[type=file]").set_input_files(str(pdf))
-        page.get_by_role("textbox", name="Label").fill(label)
-
-        def is_chunk(resp: Any) -> bool:
-            return bool(urlparse(resp.url).path == CHUNK_PATH)
-
+        before = self._doc_ids()  # so a retry never matches a stale doc by label
         try:
-            with page.expect_response(is_chunk) as info:
+            with self._ui("add a new resume"):
+                page.get_by_role("button", name="add a new resume").click()
+            with self._ui("choose file"):
+                page.locator("input[type=file]").set_input_files(str(pdf))
+            with self._ui("label"):
+                page.get_by_role("textbox", name="Label").fill(label)
+
+            def is_chunk(resp: Any) -> bool:
+                return bool(urlparse(resp.url).path == CHUNK_PATH)
+
+            with self._ui("save"), page.expect_response(is_chunk) as info:
                 page.get_by_role("button", name="Save").click()
-        except PlaywrightTimeoutError:
-            raise NuworksError("NUworks upload did not complete") from None
-        chunk = info.value
-        file_id = chunk.json().get("file_id") if chunk.status == 200 else None
-        if not isinstance(file_id, str) or not file_id:
-            raise NuworksError("NUworks upload returned no file id")
-        doc_id = self._wait_converted(label)
+            chunk = info.value
+            try:
+                file_id = chunk.json().get("file_id") if chunk.status == 200 else None
+            except (ValueError, AttributeError):
+                file_id = None
+            if not isinstance(file_id, str) or not file_id:
+                raise NuworksError("NUworks upload returned no file id")
+            doc_id = self._wait_converted(label, before)
+        except NuworksError as e:
+            raise NuworksError(str(e), uploaded_ids=self._orphans(before)) from e
         return Uploaded(file_id=file_id, student_document_id=doc_id)
 
-    def _wait_converted(self, label: str) -> str:
-        """Find the new document by its unique label, then wait for conversion-status
-        `complete` (the UI spinner lags the server; applying early reads applied=false)."""
+    def _orphans(self, before: set[str]) -> tuple[str, ...]:
+        """Best effort: ids created since `before`, so the caller can track a failed upload."""
+        try:
+            return tuple(sorted(self._doc_ids() - before))
+        except (NuworksError, SessionExpired):
+            return ()
+
+    def _wait_converted(self, label: str, before: set[str]) -> str:
+        """Find the NEW document (id not in `before`, our label), then wait for
+        conversion-status `complete` (the UI spinner lags the server)."""
         deadline = self._clock() + self._convert_timeout_s
         doc_id: str | None = None
         while self._clock() < deadline:
@@ -200,6 +232,7 @@ class PlaywrightNuworks:
                         for d in self._documents()
                         if d.get("document_label") == label
                         and "student_document_id" in d
+                        and str(d["student_document_id"]) not in before
                     ),
                     None,
                 )
@@ -215,8 +248,12 @@ class PlaywrightNuworks:
     def apply(self, job_id: str, file_id: str) -> None:
         if self.dry_run:
             self._report(f"dry run: would submit job {job_id} with the uploaded resume")
-            self._page.get_by_role("button", name="Cancel").click()
             self._modal_open = False
+            try:
+                with self._ui("cancel"):
+                    self._page.get_by_role("button", name="Cancel").click()
+            except NuworksError:
+                raise NuworksError("dry run: could not click Cancel") from None
             raise NuworksError("dry run")
         self._call(
             "POST", "/api/v3/jobresumes", jobresumes_body(job_id, file_id), auth=True
@@ -226,7 +263,7 @@ class PlaywrightNuworks:
     def delete_document(self, student_document_id: str) -> None:
         """Legacy state-changing GET (research 4.2). Only ids the planner picked arrive
         here; verify it is really gone before reporting success."""
-        if not student_document_id.isdigit():
+        if not re.fullmatch(r"[0-9]+", student_document_id):
             raise NuworksError("refusing to delete a document with a non-numeric id")
         if self.dry_run:
             self._report(f"dry run: would delete {student_document_id} (agent-tracked)")
