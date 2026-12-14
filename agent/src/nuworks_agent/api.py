@@ -30,6 +30,10 @@ class Unauthorized(ApiError):
     """401: the device token is revoked or unknown. The student must pair again."""
 
 
+class Conflict(ApiError):
+    """409: the app refuses this move (illegal transition). Retrying cannot help."""
+
+
 @dataclass(frozen=True)
 class DeviceConfig:
     api_url: str
@@ -92,6 +96,8 @@ def _call(
     )
     if status == 401:
         raise Unauthorized(f"{route}: not authorized (401)")
+    if status == 409:
+        raise Conflict(f"{route} failed (409)")
     if not 200 <= status < 300:
         raise ApiError(f"{route} failed ({status})")
     try:

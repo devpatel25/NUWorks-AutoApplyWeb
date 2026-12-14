@@ -33,8 +33,39 @@ class WorkClient(Protocol):
     ) -> None: ...
 
 
-def _tailor(client: WorkClient, tailor: Callable[[App], None], app: App) -> None:
-    app_id = app["id"]
+def _flush(client: WorkClient, app: App) -> bool:
+    """Send the app's pending reports in order. False = try again next poll."""
+    steps: list[tuple[Any, ...]] = app["_pending"]
+    while steps:
+        kind, *args = steps[0]
+        try:
+            if kind == "uploads":
+                client.record_uploads(app["id"], *args)
+            else:
+                client.report_status(app["id"], *args)
+        except api.Unauthorized:
+            raise
+        except api.Conflict:
+            steps.clear()  # the app refuses this move; retrying can never help
+            return True
+        except api.ApiError:
+            return False
+        steps.pop(0)
+    return True
+
+
+def _report(
+    client: WorkClient, carry: list[App], app: App, *steps: tuple[Any, ...]
+) -> None:
+    """Report now; if the app is down, keep the report in `carry` (work is already done)."""
+    app["_pending"] = list(steps)
+    if not _flush(client, app) and app not in carry:
+        carry.append(app)
+
+
+def _tailor(
+    client: WorkClient, carry: list[App], tailor: Callable[[App], None], app: App
+) -> None:
     for attempt in (1, 2):
         try:
             tailor(app)
@@ -48,31 +79,55 @@ def _tailor(client: WorkClient, tailor: Callable[[App], None], app: App) -> None
             reason = "Claude Code is not available on this laptop"
         except api.Unauthorized:
             raise  # revoked token: the student must pair again
-        except (NuworksError, api.ApiError) as e:
+        except (NuworksError, api.ApiError):
             if attempt == 1:
                 continue
-            reason = f"could not prepare documents: {e}"
+            reason = "could not prepare documents"  # A09: never echo exception text
+        except (KeyError, TypeError):
+            reason = "the work item from the app was malformed"
         else:
-            client.report_status(app_id, "pending_approval")
+            _report(client, carry, app, ("status", "pending_approval", None))
             return
-        client.report_status(app_id, "failed", reason)
+        _report(client, carry, app, ("status", "failed", reason))
         return
 
 
 def _submit(
     client: WorkClient,
+    carry: list[App],
     submit: Callable[[App], SubmitResult],
     app: App,
     *,
     resumed: bool,
 ) -> None:
-    app_id = app["id"]
     if not resumed:  # a resumed app is already `submitting` on the server
-        client.report_status(app_id, "submitting")
-    res = submit(app)  # SessionExpired propagates: the caller waits for a login
+        try:
+            client.report_status(app["id"], "submitting")
+        except api.Conflict:
+            return  # the app moved on (retried or expired): nothing to submit
+    try:
+        res = submit(app)  # SessionExpired propagates: the caller waits for a login
+    except (KeyError, TypeError):
+        _report(
+            client,
+            carry,
+            app,
+            ("status", "failed", "the work item from the app was malformed"),
+        )
+        return
+    steps: list[tuple[Any, ...]] = []
     if res.uploaded_ids or res.deleted_ids:  # also when failed: NUworks changed
-        client.record_uploads(app_id, res.uploaded_ids, res.deleted_ids)
-    client.report_status(app_id, res.status, res.failure_reason)
+        steps.append(("uploads", res.uploaded_ids, res.deleted_ids))
+    steps.append(("status", res.status, res.failure_reason))
+    _report(client, carry, app, *steps)
+
+
+def _valid(a: object) -> bool:
+    return (
+        isinstance(a, dict)
+        and isinstance(a.get("id"), str)
+        and a.get("status") in ("tailoring", "approved")
+    )
 
 
 def work_once(
@@ -82,29 +137,37 @@ def work_once(
     submit: Callable[[App], SubmitResult],
     interrupted: list[App] | None = None,
 ) -> Literal["ok", "session_expired"]:
-    """One pass. `interrupted` carries apps whose submit hit an expired session.
+    """One pass. `interrupted` (the carry) holds apps the server no longer lists:
+    submits cut short by an expired session, and finished work whose report failed.
 
     The agent may not move `submitting` back to `approved`, and /work lists only
-    `tailoring` and `approved`, so an interrupted app is kept here and resumed first
-    after the student logs in again. ponytail: lost if the agent restarts; the
-    student then taps Retry on the failed/stuck card.
+    `tailoring` and `approved`, so these are kept here and finished first. ponytail:
+    lost if the agent restarts (issue: persist carry); D10 adds stuck-`submitting`
+    recovery.
     """
     carry = interrupted if interrupted is not None else []
+    carried = {a["id"] for a in carry}
     queue = [(a, True) for a in carry] + [
-        (a, False) for a in client.work()["applications"]
+        (a, False)
+        for a in client.work()["applications"]
+        if _valid(a) and a["id"] not in carried
     ]
     for app, resumed in queue:
+        if app.get("_pending"):  # work done, only the report is outstanding
+            if _flush(client, app) and app in carry:
+                carry.remove(app)
+            continue
         if app["status"] == "tailoring":
-            _tailor(client, tailor, app)
+            _tailor(client, carry, tailor, app)
         elif app["status"] == "approved":
             try:
-                _submit(client, submit, app, resumed=resumed)
+                _submit(client, carry, submit, app, resumed=resumed)
             except SessionExpired:
                 if app not in carry:
                     carry.append(app)
                 return "session_expired"
-            if app in carry:
-                carry.remove(app)
+        if app in carry and not app.get("_pending"):
+            carry.remove(app)
     return "ok"
 
 

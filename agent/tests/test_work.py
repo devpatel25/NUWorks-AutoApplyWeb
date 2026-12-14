@@ -313,7 +313,9 @@ def test_fr_apr_4_lost_pending_approval_report_does_not_rerun_claude() -> None:
     )
     carry: list[dict[str, Any]] = []
     work_once(c, tailor=counted, submit=never, interrupted=carry)
-    work_once(c, tailor=counted, submit=never, interrupted=carry)  # /work lists a1 again
+    work_once(
+        c, tailor=counted, submit=never, interrupted=carry
+    )  # /work lists a1 again
     assert n["i"] == 1
     assert statuses(c) == [("a1", "pending_approval", None)]
 
@@ -346,7 +348,7 @@ def test_fr_apr_4_malformed_work_items_are_skipped_not_fatal() -> None:
     )
 
     def picky(a: dict[str, Any]) -> SubmitResult:
-        a["documents"]  # noqa: B018 - KeyError on a malformed item
+        a["documents"]
         return ok_submit(a)
 
     assert work_once(c, tailor=never, submit=picky) == "ok"
