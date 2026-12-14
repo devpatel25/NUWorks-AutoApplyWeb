@@ -227,3 +227,27 @@ def test_nuworks_check_rejects_a_malformed_job_id(
 ) -> None:
     assert cli.main(["nuworks-check", "../x"]) == 1
     assert "job id" in capsys.readouterr().err
+
+
+def test_nuworks_check_default_label_is_neutral_and_unique_per_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from contextlib import contextmanager
+
+    labels: list[str] = []
+
+    @contextmanager
+    def fake_nw(dry_run: bool = False) -> Any:
+        yield object()
+
+    monkeypatch.setattr(cli, "open_nuworks", fake_nw)
+    monkeypatch.setattr(
+        cli, "nuworks_check", lambda nw, job, **kw: labels.append(kw["label"]) or 0
+    )
+    job = "0000000000000000000000000000a001"
+    cli.main(["nuworks-check", job])
+    cli.main(["nuworks-check", job])
+    cli.main(["nuworks-check", job, "--label", "Mine"])
+    assert labels[0].startswith("Resume check ") and labels[0] != labels[1]
+    assert labels[2] == "Mine"
+    assert not any("Patel" in x for x in labels)

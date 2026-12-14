@@ -923,3 +923,30 @@ def test_check_upload_failure_still_tracks_orphan_and_cancels(tmp_path: Path) ->
     page.broken.add(("role", "button", "Save"))
     assert _run_check(nw, lines, rec, _pdf(tmp_path)) == 1
     assert ("role", "button", "Cancel") in page.clicks
+
+
+def test_check_session_expired_mid_upload_still_records_the_orphan(
+    tmp_path: Path,
+) -> None:
+    nw, page, lines, rec = _check_env()
+    page.api[("GET", "/api/v3/student/documents/7001/conversion-status")] = (401, {})
+    with pytest.raises(SessionExpired):
+        _run_check(nw, lines, rec, _pdf(tmp_path))
+    assert rec == [("7001",)]
+
+
+def test_check_does_not_upload_when_the_cap_cannot_be_freed(tmp_path: Path) -> None:
+    nw, page, lines, rec = _check_env(full=True)
+    code = nuworks_check(
+        nw,
+        JOB,
+        pdf=_pdf(tmp_path),
+        label="Smoke Label",
+        tracked=[],  # nothing agent-tracked: no slot can be freed
+        record=rec.append,
+        report=lines.append,
+    )
+    assert code == 0
+    assert "cannot free a slot" in "\n".join(lines)
+    assert not page.files and rec == []
+    assert ("role", "button", "Cancel") in page.clicks
