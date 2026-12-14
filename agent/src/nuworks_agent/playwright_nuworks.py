@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from nuworks_agent.session import (
@@ -45,6 +46,7 @@ _FETCH_JS = """async ({url, method, headers, body}) => {
   return {status: r.status, url: r.url, text: await r.text()};
 }"""
 _UI_TIMEOUT_MS = 15_000
+_POLL_ERRORS = 3  # consecutive failed conversion polls before giving up
 
 
 class PlaywrightNuworks:
@@ -72,6 +74,7 @@ class PlaywrightNuworks:
         self._convert_timeout_s, self._poll_s = convert_timeout_s, poll_s
         self._auth: str | None = None
         self._modal_open = False
+        self._found: str | None = None  # new doc id once seen, for orphan tracking
         page.on("request", self._sniff)
 
     def __repr__(self) -> str:  # never show the header
@@ -99,15 +102,22 @@ class PlaywrightNuworks:
             headers["content-type"] = "application/json"
         if self._auth and path.startswith("/api/v3/"):
             headers["authorization"] = self._auth
-        r = self._page.evaluate(
-            _FETCH_JS,
-            {
-                "url": BASE + path,
-                "method": method,
-                "headers": headers,
-                "body": None if body is None else json.dumps(body),
-            },
-        )
+        try:
+            r = self._page.evaluate(
+                _FETCH_JS,
+                {
+                    "url": BASE + path,
+                    "method": method,
+                    "headers": headers,
+                    "body": None if body is None else json.dumps(body),
+                },
+            )
+        except (
+            PlaywrightError
+        ):  # incl. its TimeoutError: callers catch NuworksError only
+            raise NuworksError(
+                f"NUworks {path.split('?')[0]} page call failed"
+            ) from None
         if r["status"] in (401, 403) or is_login_url(r["url"]):
             raise SessionExpired(f"NUworks returned {r['status']}")
         if not 200 <= r["status"] < 300:
@@ -133,7 +143,8 @@ class PlaywrightNuworks:
         page's "don't qualify" block, or a modal that never opens, means no."""
         self._modal_open = False
         page = self._page
-        page.goto(f"{BASE}/students/app/jobs/detail/{job_id}")
+        with self._ui("open posting"):
+            page.goto(f"{BASE}/students/app/jobs/detail/{job_id}")
         if is_login_url(page.url):
             raise SessionExpired("redirected to login")
         role, name = SELECTORS["apply_button"]
@@ -142,9 +153,12 @@ class PlaywrightNuworks:
             button.wait_for(state="visible", timeout=_UI_TIMEOUT_MS)
         except PlaywrightTimeoutError:
             raise NuworksError("Apply button not found on the posting page") from None
-        if page.get_by_text(SELECTORS["not_eligible_text"]).count():
+        with self._ui("check qualification"):
+            blocked = page.get_by_text(SELECTORS["not_eligible_text"]).count()
+        if blocked:
             return False
-        button.click()
+        with self._ui("click apply"):
+            button.click()
         try:
             page.get_by_role("dialog").wait_for(state="visible", timeout=_UI_TIMEOUT_MS)
         except PlaywrightTimeoutError:
@@ -177,7 +191,7 @@ class PlaywrightNuworks:
         """A fixed-selector step timing out is a readable NuworksError, not a crash."""
         try:
             yield
-        except PlaywrightTimeoutError:
+        except PlaywrightError:  # TimeoutError is a subclass
             raise NuworksError(f"NUworks page step failed: {step}") from None
 
     def upload_resume(self, pdf: Path, label: str) -> Uploaded:
@@ -187,6 +201,7 @@ class PlaywrightNuworks:
             raise NuworksError("could not read NUworks API credentials from the page")
         page = self._page
         before = self._doc_ids()  # so a retry never matches a stale doc by label
+        self._found = None
         try:
             with self._ui("add a new resume"):
                 page.get_by_role("button", name="add a new resume").click()
@@ -209,21 +224,35 @@ class PlaywrightNuworks:
                 raise NuworksError("NUworks upload returned no file id")
             doc_id = self._wait_converted(label, before)
         except NuworksError as e:
-            raise NuworksError(str(e), uploaded_ids=self._orphans(before)) from e
+            raise NuworksError(str(e), uploaded_ids=self._orphans(before, label)) from e
+        except SessionExpired as e:  # the doc is already on NUworks: keep its id
+            if self._found:
+                e.uploaded_ids = (self._found,)
+            raise
         return Uploaded(file_id=file_id, student_document_id=doc_id)
 
-    def _orphans(self, before: set[str]) -> tuple[str, ...]:
-        """Best effort: ids created since `before`, so the caller can track a failed upload."""
+    def _orphans(self, before: set[str], label: str) -> tuple[str, ...]:
+        """Best effort: ids that appeared since `before` AND carry our label. A document
+        the student uploads by hand mid-run must never be tracked (and later deleted)."""
         try:
-            return tuple(sorted(self._doc_ids() - before))
+            return tuple(
+                sorted(
+                    str(d["student_document_id"])
+                    for d in self._documents()
+                    if d.get("document_label") == label
+                    and "student_document_id" in d
+                    and str(d["student_document_id"]) not in before
+                )
+            )
         except (NuworksError, SessionExpired):
-            return ()
+            return (self._found,) if self._found else ()
 
     def _wait_converted(self, label: str, before: set[str]) -> str:
         """Find the NEW document (id not in `before`, our label), then wait for
         conversion-status `complete` (the UI spinner lags the server)."""
         deadline = self._clock() + self._convert_timeout_s
         doc_id: str | None = None
+        errors = 0
         while self._clock() < deadline:
             if doc_id is None:
                 doc_id = next(
@@ -237,11 +266,19 @@ class PlaywrightNuworks:
                     None,
                 )
             if doc_id is not None:
-                state = self._call(
-                    "GET", f"/api/v3/student/documents/{doc_id}/conversion-status"
-                )
-                if state.strip().strip('"').lower() == "complete":
-                    return doc_id
+                self._found = doc_id
+                try:
+                    state = self._call(
+                        "GET", f"/api/v3/student/documents/{doc_id}/conversion-status"
+                    )
+                except NuworksError:  # one blip must not abort a finished upload
+                    errors += 1
+                    if errors >= _POLL_ERRORS:
+                        raise
+                else:
+                    errors = 0
+                    if state.strip().strip('"').lower() == "complete":
+                        return doc_id
             self._sleep(self._poll_s)
         raise NuworksError("NUworks document conversion did not finish in time")
 
