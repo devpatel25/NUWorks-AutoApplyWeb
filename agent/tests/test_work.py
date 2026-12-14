@@ -369,3 +369,31 @@ def test_a09_failure_reason_never_echoes_exception_text() -> None:
     work_once(c, tailor=leaky, submit=never)
     (_, status, reason) = statuses(c)[0]
     assert status == "failed" and "northeastern" not in (reason or "")
+
+
+def test_fr_apr_8_submit_api_error_carries_the_app_for_resubmit() -> None:
+    n = {"i": 0}
+
+    def flaky(a: dict[str, Any]) -> SubmitResult:
+        n["i"] += 1
+        if n["i"] == 1:
+            raise api.ApiError("documents failed (502)")  # e.g. fetching the PDF
+        return ok_submit(a)
+
+    c, carry = FakeClient([app("a1", "approved")]), []
+    work_once(c, tailor=never, submit=flaky, interrupted=carry)
+    assert [a["id"] for a in carry] == ["a1"]
+    c.apps = []  # server shows `submitting`
+    assert work_once(c, tailor=never, submit=flaky, interrupted=carry) == "ok"
+    assert statuses(c) == [("a1", "submitting", None), ("a1", "submitted", None)]
+    assert carry == []
+
+
+def test_a09_unexpected_submit_error_reports_failed_with_a_fixed_reason() -> None:
+    def boom(_: dict[str, Any]) -> SubmitResult:
+        raise RuntimeError("student@northeastern.edu")
+
+    c = FakeClient([app("a1", "approved")])
+    assert work_once(c, tailor=never, submit=boom) == "ok"
+    (_, status, reason) = statuses(c)[-1]
+    assert status == "failed" and reason and "northeastern" not in reason
