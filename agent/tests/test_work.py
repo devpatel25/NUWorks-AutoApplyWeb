@@ -397,3 +397,32 @@ def test_a09_unexpected_submit_error_reports_failed_with_a_fixed_reason() -> Non
     assert work_once(c, tailor=never, submit=boom) == "ok"
     (_, status, reason) = statuses(c)[-1]
     assert status == "failed" and reason and "northeastern" not in reason
+
+
+def test_a09_unexpected_tailor_error_reports_failed_with_a_fixed_reason() -> None:
+    def boom(_: dict[str, Any]) -> None:
+        raise RuntimeError("student@northeastern.edu")
+
+    c = FakeClient([app("a1", "tailoring"), app("a2", "tailoring")])
+    assert work_once(c, tailor=boom, submit=never) == "ok"  # no crash, a2 still handled
+    assert [s[:2] for s in statuses(c)] == [("a1", "failed"), ("a2", "failed")]
+    assert all("northeastern" not in (s[2] or "") for s in statuses(c))
+
+
+def test_fr_apr_8_session_expiry_while_tailoring_waits_without_failing() -> None:
+    def expired(_: dict[str, Any]) -> None:
+        raise SessionExpired()
+
+    c = FakeClient([app("a1", "tailoring")])
+    assert work_once(c, tailor=expired, submit=never) == "session_expired"
+    assert statuses(c) == []
+
+
+def test_fr_apr_4_tailoring_still_runs_after_an_expired_submit() -> None:
+    def expired(_: dict[str, Any]) -> SubmitResult:
+        raise SessionExpired()
+
+    seen: list[str] = []
+    c = FakeClient([app("a1", "approved"), app("a2", "tailoring")])
+    res = work_once(c, tailor=lambda a: seen.append(a["id"]), submit=expired)
+    assert res == "session_expired" and seen == ["a2"]
