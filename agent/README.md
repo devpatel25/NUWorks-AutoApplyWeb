@@ -38,7 +38,7 @@ NUworks session (`agent login`).
   `documents: n/max`. With `--pdf` it also uploads the file as a new resume, waits for
   conversion, prints `uploaded document id: <id>` and `would delete <id>` for the
   agent-tracked uploads a cap reset would remove, then clicks Cancel. It never deletes and
-  never sends the application. The test upload stays on NUworks (its id is tracked, so a
+  never sends the application. If the list is full and none of the documents are agent-tracked, it reports that and does not upload. The default label is `Resume check <random>`. The test upload stays on NUworks (its id is tracked, so a
   later cap reset can clean it). Output holds only ids, counts and yes/no, so it is safe
   to paste back.
 

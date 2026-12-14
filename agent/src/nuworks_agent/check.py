@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from nuworks_agent.doc_cap import TrackedUpload, plan_cap_reset
+from nuworks_agent.session import SessionExpired
 from nuworks_agent.submit import NuworksError
 
 _CHECK_APP = (
@@ -73,15 +74,18 @@ def _upload(
         submitting_application_id=_CHECK_APP,
     )
     if not plan.ok:
-        report(f"cap: cannot free a slot ({plan.failure_reason})")
+        report(f"cap: cannot free a slot ({plan.failure_reason}); not uploading")
+        return
     for doc_id in plan.delete_ids:
         report(f"would delete {doc_id} (agent-tracked)")
     if plan.ok and not plan.delete_ids:
         report("cap: room available")
     try:
         up = nw.upload_resume(pdf, label)
-    except NuworksError as e:
-        record(e.uploaded_ids)  # a leftover document must stay cleanable
+    except (NuworksError, SessionExpired) as e:
+        record(
+            tuple(getattr(e, "uploaded_ids", ()))
+        )  # a leftover doc must stay cleanable
         raise
     record((up.student_document_id,))
     report(f"uploaded document id: {up.student_document_id}")

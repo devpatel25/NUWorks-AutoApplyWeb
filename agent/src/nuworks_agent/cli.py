@@ -4,6 +4,7 @@ import argparse
 import importlib
 import os
 import re
+import secrets
 import sys
 from contextlib import AbstractContextManager
 from pathlib import Path
@@ -181,7 +182,7 @@ def _check(args: argparse.Namespace) -> int:
                 nw,
                 args.job_id,
                 pdf=Path(args.pdf) if args.pdf else None,
-                label=args.label,
+                label=args.label or f"Resume check {secrets.token_hex(3)}",
                 tracked=state.tracked(),
                 record=lambda ids: (
                     state.add_uploaded("nuworks-check", ids) if ids else None
@@ -216,7 +217,9 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("job_id", help="32-character hex NUworks job id")
     c.add_argument("--pdf", help="also upload this PDF as a new resume, then cancel")
     c.add_argument(
-        "--label", default="Dev_Patel_SWE_General", help="label for the upload"
+        "--label",
+        default=None,
+        help="label for the upload (default: Resume check <random>)",
     )
     args = parser.parse_args(argv)
     return {
