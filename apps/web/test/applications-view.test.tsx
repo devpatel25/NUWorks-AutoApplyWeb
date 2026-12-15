@@ -1,0 +1,236 @@
+// @vitest-environment jsdom
+// FR-ANL-1 the applications list in a simulated browser: rows with status and
+// dates, the status filter, empty states and plain errors. Fake stores,
+// fictional jobs.
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { ApplicationsView } from "../src/components/applications-view";
+import { APPLICATION_MESSAGES } from "../src/lib/applications";
+import type {
+  ApplicationsLoaded,
+  ApplicationsStore,
+} from "../src/lib/applications-store";
+import type { Progress } from "../src/lib/setup";
+import type { Loaded, ProgressStore } from "../src/lib/setup-store";
+import { app, job } from "./applications-fixtures";
+
+const DATA: ApplicationsLoaded = {
+  kind: "ok",
+  applications: [
+    app("a1", job("j1", { title: "Robotics Co-op" }), "submitted", {
+      approved_at: "2026-12-05T15:00:00Z",
+      submitted_at: "2026-12-06T15:00:00Z",
+      outcome: "interview",
+    }),
+    app(
+      "a2",
+      job("j2", { title: "Data Co-op", employer: "Fictional Data LLC" }),
+      "failed",
+      {
+        failure_reason: "NUworks session expired",
+        approved_at: "2026-12-07T15:00:00Z",
+      },
+    ),
+  ],
+};
+
+function fakeStore(loaded: ApplicationsLoaded = DATA) {
+  return { load: vi.fn(async () => loaded) } satisfies ApplicationsStore;
+}
+function fakeProgress(loaded: Loaded = { kind: "ok", progress: "feed" }) {
+  return {
+    load: vi.fn(async () => loaded),
+    save: vi.fn(async (p: Progress) => (void p, true)),
+  } satisfies ProgressStore;
+}
+const titles = () =>
+  screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+const row = (title: string) =>
+  screen
+    .getByRole("heading", { level: 3, name: title })
+    .closest("article") as HTMLElement;
+
+afterEach(cleanup);
+
+describe("FR-ANL-1 applications list", () => {
+  test("FR-ANL-1 shows each application with its status and dates, newest first", async () => {
+    render(
+      <ApplicationsView
+        store={fakeStore()}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    await screen.findByText("Robotics Co-op");
+    expect(titles()).toEqual(["Data Co-op", "Robotics Co-op"]);
+
+    const robotics = within(row("Robotics Co-op"));
+    expect(robotics.getByText("Fictional Robotics Inc")).toBeTruthy();
+    expect(robotics.getByText("Submitted")).toBeTruthy();
+    expect(
+      robotics.getByText("Found Dec 3 · Approved Dec 5 · Submitted Dec 6"),
+    ).toBeTruthy();
+    expect(robotics.getByText("Outcome: Interview")).toBeTruthy();
+
+    const data = within(row("Data Co-op"));
+    expect(data.getByText("Failed")).toBeTruthy();
+    expect(data.getByText("Reason: NUworks session expired")).toBeTruthy();
+  });
+
+  test("FR-ANL-1 the status filter shows only that status", async () => {
+    render(
+      <ApplicationsView
+        store={fakeStore()}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    await screen.findByText("Robotics Co-op");
+    const filter = screen.getByRole("combobox", { name: /status/i });
+    expect(
+      within(filter).getByRole("option", { name: "Submitted (1)" }),
+    ).toBeTruthy();
+
+    fireEvent.change(filter, { target: { value: "submitted" } });
+    expect(titles()).toEqual(["Robotics Co-op"]);
+
+    fireEvent.change(filter, { target: { value: "expired" } });
+    expect(screen.queryAllByRole("heading", { level: 3 })).toEqual([]);
+    expect(screen.getByText(APPLICATION_MESSAGES.emptyFilter)).toBeTruthy();
+
+    fireEvent.change(filter, { target: { value: "all" } });
+    expect(titles()).toHaveLength(2);
+  });
+
+  test("FR-ANL-1 the outcome filter narrows the list, alongside status", async () => {
+    render(
+      <ApplicationsView
+        store={fakeStore()}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    await screen.findByText("Robotics Co-op");
+    const outcome = screen.getByRole("combobox", { name: /outcome/i });
+    expect(
+      within(outcome).getByRole("option", { name: "Interview (1)" }),
+    ).toBeTruthy();
+
+    fireEvent.change(outcome, { target: { value: "interview" } });
+    expect(titles()).toEqual(["Robotics Co-op"]);
+
+    fireEvent.change(outcome, { target: { value: "reject" } });
+    expect(screen.getByText(APPLICATION_MESSAGES.emptyFilter)).toBeTruthy();
+
+    fireEvent.change(outcome, { target: { value: "all" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /status/i }), {
+      target: { value: "failed" },
+    });
+    expect(titles()).toEqual(["Data Co-op"]);
+  });
+
+  test("FR-ANL-1 with no applications it points to the feed", async () => {
+    render(
+      <ApplicationsView
+        store={fakeStore({ kind: "ok", applications: [] })}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    await screen.findByText(APPLICATION_MESSAGES.empty);
+    expect(
+      screen.getByRole("link", { name: /feed/i }).getAttribute("href"),
+    ).toBe("/feed");
+    expect(screen.queryByRole("combobox")).toBeNull();
+  });
+
+  test("FR-ANL-1 signed-out students are sent to sign in", async () => {
+    const navigate = vi.fn();
+    const store = fakeStore();
+    render(
+      <ApplicationsView
+        store={store}
+        progress={fakeProgress({ kind: "signed-out" })}
+        navigate={navigate}
+      />,
+    );
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/sign-in"));
+    expect(store.load).not.toHaveBeenCalled();
+  });
+
+  test("FR-ANL-1 students with unfinished setup are sent back to it", async () => {
+    const navigate = vi.fn();
+    render(
+      <ApplicationsView
+        store={fakeStore()}
+        progress={fakeProgress({ kind: "ok", progress: "pair" })}
+        navigate={navigate}
+      />,
+    );
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/setup"));
+  });
+
+  test("FR-ANL-1 a signed-out list read also goes to sign in", async () => {
+    const navigate = vi.fn();
+    render(
+      <ApplicationsView
+        store={fakeStore({ kind: "signed-out" })}
+        progress={null}
+        navigate={navigate}
+      />,
+    );
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/sign-in"));
+  });
+
+  test("FR-ANL-1 a failed load says so, and Try again reloads", async () => {
+    const store = fakeStore({ kind: "error" });
+    render(
+      <ApplicationsView
+        store={store}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      APPLICATION_MESSAGES.loadFailed,
+    );
+    store.load.mockResolvedValueOnce(DATA);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("Robotics Co-op");
+    expect(store.load).toHaveBeenCalledTimes(2);
+  });
+
+  test("FR-ANL-1 a load that throws is shown as a failed load", async () => {
+    const store = {
+      load: vi.fn(async (): Promise<ApplicationsLoaded> => {
+        throw new Error("storage blocked");
+      }),
+    };
+    render(
+      <ApplicationsView
+        store={store}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      APPLICATION_MESSAGES.loadFailed,
+    );
+  });
+
+  test("FR-ANL-1 no Supabase settings shows a plain message", () => {
+    render(
+      <ApplicationsView store={null} progress={null} navigate={vi.fn()} />,
+    );
+    expect(screen.getByRole("alert").textContent).toBe(
+      APPLICATION_MESSAGES.notSetUp,
+    );
+  });
+});
