@@ -511,7 +511,7 @@ def test_fr_apr_8_unreported_uploads_survive_a_restart() -> None:
         ReportingClient(a, LocalState()).record_uploads(AID, ("n1",), ("o1",))
     a2, state2 = FlakyApi(), LocalState()
     replay_unsent(ReportingClient(a2, state2), state2)
-    assert a2.calls == [("uploads", AID, ["n1"], ["o1"])]
+    assert a2.calls == [("uploads", AID, ("n1",), ("o1",))]
     assert LocalState().unsent() == []
 
 
@@ -568,11 +568,15 @@ def test_fr_apr_8_replay_stops_a_failing_app_but_not_the_others() -> None:
                 raise api.ApiError("502")
             sent.append(args)
 
-        def report_status(self, app_id: str, status: str, reason: str | None = None) -> None:
+        def report_status(
+            self, app_id: str, status: str, reason: str | None = None
+        ) -> None:
             sent.append((app_id, status, reason))
 
     replay_unsent(ReportingClient(Half(), state), state)
-    assert sent == [(other, "failed", "x")]  # AID's status was not sent before its uploads
+    assert sent == [
+        (other, "failed", "x")
+    ]  # AID's status was not sent before its uploads
     assert [u["kind"] for u in LocalState().unsent()] == ["uploads", "status"]
 
 

@@ -33,6 +33,7 @@ from nuworks_agent.wire import (
     make_tailor,
     pdf_renderer,
     recover_stuck,
+    replay_unsent,
 )
 from nuworks_agent.work import work_once, work_session
 
@@ -130,6 +131,7 @@ def _work(args: argparse.Namespace) -> int:
                     f"[dry run] would tailor {app['id'][:8]}"
                 )
             else:
+                replay_unsent(client, state)
                 recover_stuck(client, nw, state)
 
                 def generate(
