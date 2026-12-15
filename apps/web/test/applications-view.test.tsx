@@ -23,21 +23,21 @@ import { app, job } from "./applications-fixtures";
 
 const DATA: ApplicationsLoaded = {
   kind: "ok",
-  jobs: [
-    job("j1", { title: "Robotics Co-op" }),
-    job("j2", { title: "Data Co-op", employer: "Fictional Data LLC" }),
-  ],
   applications: [
-    app("a1", "j1", "submitted", {
+    app("a1", job("j1", { title: "Robotics Co-op" }), "submitted", {
       approved_at: "2026-12-05T15:00:00Z",
       submitted_at: "2026-12-06T15:00:00Z",
       outcome: "interview",
-      updated_at: "2026-12-06T15:00:00Z",
     }),
-    app("a2", "j2", "failed", {
-      failure_reason: "NUworks session expired",
-      updated_at: "2026-12-07T15:00:00Z",
-    }),
+    app(
+      "a2",
+      job("j2", { title: "Data Co-op", employer: "Fictional Data LLC" }),
+      "failed",
+      {
+        failure_reason: "NUworks session expired",
+        approved_at: "2026-12-07T15:00:00Z",
+      },
+    ),
   ],
 };
 
@@ -109,10 +109,37 @@ describe("FR-ANL-1 applications list", () => {
     expect(titles()).toHaveLength(2);
   });
 
+  test("FR-ANL-1 the outcome filter narrows the list, alongside status", async () => {
+    render(
+      <ApplicationsView
+        store={fakeStore()}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    await screen.findByText("Robotics Co-op");
+    const outcome = screen.getByRole("combobox", { name: /outcome/i });
+    expect(
+      within(outcome).getByRole("option", { name: "Interview (1)" }),
+    ).toBeTruthy();
+
+    fireEvent.change(outcome, { target: { value: "interview" } });
+    expect(titles()).toEqual(["Robotics Co-op"]);
+
+    fireEvent.change(outcome, { target: { value: "reject" } });
+    expect(screen.getByText(APPLICATION_MESSAGES.emptyFilter)).toBeTruthy();
+
+    fireEvent.change(outcome, { target: { value: "all" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /status/i }), {
+      target: { value: "failed" },
+    });
+    expect(titles()).toEqual(["Data Co-op"]);
+  });
+
   test("FR-ANL-1 with no applications it points to the feed", async () => {
     render(
       <ApplicationsView
-        store={fakeStore({ kind: "ok", jobs: [], applications: [] })}
+        store={fakeStore({ kind: "ok", applications: [] })}
         progress={fakeProgress()}
         navigate={vi.fn()}
       />,

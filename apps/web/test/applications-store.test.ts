@@ -34,7 +34,6 @@ function fakeClient(replies: Reply[], session = true) {
 }
 
 const APPS = [{ id: "a1", job_id: "j1", status: "submitted" }];
-const JOBS = [{ id: "j1", title: "T" }];
 
 describe("FR-ANL-1 applicationsStore.load", () => {
   test("FR-ANL-1 no session means signed out, and nothing is read", async () => {
@@ -45,21 +44,17 @@ describe("FR-ANL-1 applicationsStore.load", () => {
     expect(f.calls).toEqual([]);
   });
 
-  test("FR-ANL-1 reads list applications, then the student's jobs", async () => {
-    const f = fakeClient([
-      { data: APPS, error: null },
-      { data: JOBS, error: null },
-    ]);
+  test("FR-ANL-1 one query reads the applications with their job embedded", async () => {
+    const f = fakeClient([{ data: APPS, error: null }]);
     expect(await applicationsStore(f.client).load()).toEqual({
       kind: "ok",
       applications: APPS,
-      jobs: JOBS,
     });
     expect(f.calls).toEqual([
       ["from", "applications"],
       [
         "select",
-        "id, job_id, status, approved_at, submitted_at, failure_reason, outcome, updated_at",
+        "id, job_id, status, approved_at, submitted_at, failure_reason, outcome, jobs(id, title, employer, first_seen_at)",
       ],
       [
         "in",
@@ -74,33 +69,11 @@ describe("FR-ANL-1 applicationsStore.load", () => {
           "expired",
         ],
       ],
-      ["from", "jobs"],
-      ["select", "id, title, employer, first_seen_at"],
     ]);
   });
 
-  test("FR-ANL-1 no applications means no jobs query", async () => {
-    const f = fakeClient([{ data: [], error: null }]);
-    expect(await applicationsStore(f.client).load()).toEqual({
-      kind: "ok",
-      applications: [],
-      jobs: [],
-    });
-    expect(f.calls.filter((c) => c[0] === "from")).toEqual([
-      ["from", "applications"],
-    ]);
-  });
-
-  test.each([
-    [[{ data: null, error: { code: "500" } }]],
-    [
-      [
-        { data: APPS, error: null },
-        { data: null, error: { code: "500" } },
-      ],
-    ],
-  ])("FR-ANL-1 a read error is reported", async (replies) => {
-    const f = fakeClient(replies);
+  test("FR-ANL-1 a read error is reported", async () => {
+    const f = fakeClient([{ data: null, error: { code: "500" } }]);
     expect(await applicationsStore(f.client).load()).toEqual({
       kind: "error",
     });

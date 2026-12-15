@@ -10,21 +10,22 @@ export function job(id: string, over: Record<string, unknown> = {}) {
   };
 }
 
+// The job comes embedded in the application row, as PostgREST returns it.
 export function app(
   id: string,
-  jobId: string,
+  j: Record<string, unknown> | null,
   status: string,
   over: Record<string, unknown> = {},
 ) {
   return {
     id,
-    job_id: jobId,
+    job_id: (j?.id as string | undefined) ?? "missing-job",
+    jobs: j,
     status,
     approved_at: null,
     submitted_at: null,
     failure_reason: null,
     outcome: null,
-    updated_at: "2026-12-05T12:00:00Z",
     ...over,
   };
 }
