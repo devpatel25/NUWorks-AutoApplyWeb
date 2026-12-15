@@ -584,3 +584,25 @@ def test_fr_apr_8_dry_run_state_persists_no_unsent() -> None:
     st = DryRunState()
     st.add_unsent(AID, "status", ["submitted", None])
     assert st.unsent() == [] and LocalState().unsent() == []
+
+
+def test_fr_apr_8_a_401_keeps_the_report_for_after_re_pairing() -> None:
+    state = LocalState()
+    state.set_inflight(AID, JOB)
+    a = FlakyApi()
+    a.fail = api.Unauthorized("revoked")
+    with pytest.raises(api.Unauthorized):
+        ReportingClient(a, state).report_status(AID, "submitted")
+    assert len(LocalState().unsent()) == 1
+
+
+def test_fr_apr_8_replay_keeps_everything_and_re_raises_on_a_401() -> None:
+    state = LocalState()
+    state.set_inflight(AID, JOB)
+    state.add_unsent(AID, "uploads", [["n"], []])
+    state.add_unsent(AID, "status", ["submitted", None])
+    a = FlakyApi()
+    a.fail = api.Unauthorized("revoked")
+    with pytest.raises(api.Unauthorized):
+        replay_unsent(ReportingClient(a, state), state)
+    assert len(LocalState().unsent()) == 2
