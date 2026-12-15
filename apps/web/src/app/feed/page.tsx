@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { FeedScreen } from "@/components/feed-screen";
+import { AppNav } from "@/components/app-nav";
 
 export const metadata: Metadata = { title: "Feed · NUworks Auto-Apply" };
 
@@ -7,6 +8,7 @@ export const metadata: Metadata = { title: "Feed · NUworks Auto-Apply" };
 export default function FeedPage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
+      <AppNav current="/feed" />
       <div className="space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight">Your feed</h1>
         <p className="text-muted-foreground">

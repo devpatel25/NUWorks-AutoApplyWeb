@@ -56,7 +56,7 @@ describe("FR-ANL-1 applicationsStore.load", () => {
       ["from", "applications"],
       [
         "select",
-        "id, job_id, status, approved_at, submitted_at, failure_reason, outcome, jobs(id, title, employer, first_seen_at)",
+        "id, job_id, status, approved_at, submitted_at, failure_reason, outcome, jobs(id, title, employer, first_seen_at, deadline)",
       ],
       [
         "in",
@@ -124,6 +124,48 @@ describe("FR-ANL-2 applicationsStore.setOutcome", () => {
     expect(
       await applicationsStore(f.client, () => NOW).setOutcome("a1", "ghosted"),
     ).toBe("signed-out");
+    expect(f.calls).toEqual([]);
+  });
+});
+
+describe("FR-APR-8 applicationsStore.retry", () => {
+  test("FR-APR-8 moves a failed row to the target, only while it is still failed", async () => {
+    const f = fakeClient([{ data: [{ id: "a1" }], error: null }]);
+    expect(await applicationsStore(f.client).retry("a1", "approved")).toBe(
+      "ok",
+    );
+    expect(f.calls).toEqual([
+      ["from", "applications"],
+      ["update", { status: "approved" }],
+      ["eq", "id", "a1"],
+      ["eq", "status", "failed"],
+      ["select", "id"],
+    ]);
+  });
+
+  test("FR-APR-8 no row changed means refused", async () => {
+    const f = fakeClient([{ data: [], error: null }]);
+    expect(await applicationsStore(f.client).retry("a1", "tailoring")).toBe(
+      "refused",
+    );
+  });
+
+  test("FR-APR-8 a refused move from the status guard (23514) is refused, other errors are errors", async () => {
+    const guard = fakeClient([{ data: null, error: { code: "23514" } }]);
+    expect(await applicationsStore(guard.client).retry("a1", "approved")).toBe(
+      "refused",
+    );
+    const other = fakeClient([{ data: null, error: { code: "500" } }]);
+    expect(await applicationsStore(other.client).retry("a1", "approved")).toBe(
+      "error",
+    );
+  });
+
+  test("FR-APR-8 no session means signed out, and nothing is written", async () => {
+    const f = fakeClient([], false);
+    expect(await applicationsStore(f.client).retry("a1", "approved")).toBe(
+      "signed-out",
+    );
     expect(f.calls).toEqual([]);
   });
 });

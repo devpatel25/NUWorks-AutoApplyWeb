@@ -9,6 +9,8 @@ import {
   OUTCOME_CHOICES,
   OUTCOME_MESSAGES,
   type Outcome,
+  RETRY_MESSAGES,
+  type RetryTarget,
   type OutcomeFilter,
   type StatusFilter,
   buildApplications,
@@ -18,6 +20,7 @@ import {
   outcomeOptions,
   statusOptions,
   withOutcome,
+  withRetry,
 } from "@/lib/applications";
 import type { ApplicationsStore } from "@/lib/applications-store";
 import { SETUP_DONE, startPath } from "@/lib/setup";
@@ -36,11 +39,17 @@ type View =
   | { kind: "error"; message: string }
   | { kind: "ready"; items: ListItem[] };
 
-type RowError = { applicationId: string; message: string };
+type RowNote = {
+  applicationId: string;
+  message: string;
+  /** "error" is announced as an alert, "info" as a polite status. */
+  tone: "error" | "info";
+};
 
 // FR-ANL-1: the student's applications with status and dates, filterable by
 // status. FR-ANL-2: one tap marks a submitted application's outcome, and it can
-// be changed later. Rules live in lib/applications.ts.
+// be changed later. FR-APR-8: Retry moves a failed application on again.
+// Rules live in lib/applications.ts.
 export function ApplicationsView({ store, progress, navigate }: Props) {
   const [view, setView] = useState<View>(
     store
@@ -50,7 +59,7 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("all");
   const [saving, setSaving] = useState<string | null>(null);
-  const [rowError, setRowError] = useState<RowError | null>(null);
+  const [rowNote, setRowNote] = useState<RowNote | null>(null);
 
   const load = useCallback(async () => {
     if (!store) return;
@@ -89,7 +98,7 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
   const markOutcome = async (applicationId: string, outcome: Outcome) => {
     if (!store) return;
     setSaving(applicationId);
-    setRowError(null);
+    setRowNote(null);
     const result = await store
       .setOutcome(applicationId, outcome)
       .catch(() => "error" as const);
@@ -109,12 +118,42 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
       );
       return;
     }
-    setRowError({
+    setRowNote({
       applicationId,
+      tone: "error",
       message:
         result === "refused"
           ? OUTCOME_MESSAGES.refused
           : OUTCOME_MESSAGES.saveFailed,
+    });
+  };
+
+  const retry = async (applicationId: string, to: RetryTarget) => {
+    if (!store) return;
+    setSaving(applicationId);
+    setRowNote(null);
+    const result = await store
+      .retry(applicationId, to)
+      .catch(() => "error" as const);
+    setSaving(null);
+    if (result === "signed-out") {
+      navigate(startPath(false, SETUP_DONE));
+      return;
+    }
+    if (result === "ok") {
+      setView((v) =>
+        v.kind === "ready"
+          ? { kind: "ready", items: withRetry(v.items, applicationId, to) }
+          : v,
+      );
+      setRowNote({ applicationId, tone: "info", message: RETRY_MESSAGES[to] });
+      return;
+    }
+    setRowNote({
+      applicationId,
+      tone: "error",
+      message:
+        result === "refused" ? RETRY_MESSAGES.refused : RETRY_MESSAGES.failed,
     });
   };
 
@@ -196,14 +235,13 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
               <ApplicationRow
                 item={item}
                 saving={saving === item.applicationId}
-                error={
-                  rowError?.applicationId === item.applicationId
-                    ? rowError.message
-                    : null
+                note={
+                  rowNote?.applicationId === item.applicationId ? rowNote : null
                 }
                 onMark={(outcome) =>
                   void markOutcome(item.applicationId, outcome)
                 }
+                onRetry={(to) => void retry(item.applicationId, to)}
               />
             </li>
           ))}
@@ -216,11 +254,12 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
 type RowProps = {
   item: ListItem;
   saving: boolean;
-  error: string | null;
+  note: RowNote | null;
   onMark: (outcome: Outcome) => void;
+  onRetry: (to: RetryTarget) => void;
 };
 
-function ApplicationRow({ item, saving, error, onMark }: RowProps) {
+function ApplicationRow({ item, saving, note, onMark, onRetry }: RowProps) {
   return (
     <article className="space-y-1 rounded-lg border p-4">
       <div className="flex items-start justify-between gap-2">
@@ -258,11 +297,26 @@ function ApplicationRow({ item, saving, error, onMark }: RowProps) {
           })}
         </div>
       )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+      {item.retryTo && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={saving}
+          onClick={() => item.retryTo && onRetry(item.retryTo)}
+        >
+          Retry
+        </Button>
       )}
+      {note &&
+        (note.tone === "error" ? (
+          <p role="alert" className="text-sm text-destructive">
+            {note.message}
+          </p>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {note.message}
+          </p>
+        ))}
       {item.status === "pending_approval" && (
         <Link
           href={`/review/${item.applicationId}`}

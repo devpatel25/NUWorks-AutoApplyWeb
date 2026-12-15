@@ -4,6 +4,7 @@
 import {
   APPLICATION_STATUSES,
   type ApplicationStatus,
+  canTransition,
 } from "@nuworks/contract";
 import { z } from "zod";
 
@@ -22,6 +23,8 @@ export type StatusFilter = "all" | ListStatus;
 export const OUTCOMES = ["interview", "reject", "ghosted"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 export type OutcomeFilter = "all" | Outcome;
+/** FR-APR-8 where Retry sends a failed application. */
+export type RetryTarget = "approved" | "tailoring";
 
 export const STATUS_LABELS: Record<ListStatus, string> = {
   pending_approval: "Waiting for your approval",
@@ -41,6 +44,15 @@ export const APPLICATION_MESSAGES = {
   emptyFilter: "No applications with this status.",
 } as const;
 
+// FR-APR-8 what Retry says. A failed submit goes back to approved, a failed
+// generation goes back to tailoring.
+export const RETRY_MESSAGES = {
+  approved: "Retrying. Your laptop will try to submit it again.",
+  tailoring: "Retrying. Your laptop will prepare the documents again.",
+  refused: "This can't be retried any more. The deadline may have passed.",
+  failed: "Couldn't retry. Check your connection and try again.",
+} as const;
+
 // FR-ANL-2 what the outcome buttons say when a save doesn't go through.
 export const OUTCOME_MESSAGES = {
   saveFailed: "Couldn't save the outcome. Check your connection and try again.",
@@ -52,6 +64,7 @@ export const ListJobRow = z.object({
   title: z.string(),
   employer: z.string(),
   first_seen_at: z.string(),
+  deadline: z.string().nullish(),
 });
 
 // The job comes embedded in the application row (PostgREST many-to-one).
@@ -82,6 +95,8 @@ export type ListItem = {
   outcomeValue: Outcome | null;
   /** FR-ANL-2 only submitted applications can be marked. */
   canMarkOutcome: boolean;
+  /** FR-APR-8 where Retry goes, or null when the row can't be retried. */
+  retryTo: RetryTarget | null;
 };
 
 export type StatusOption = { value: StatusFilter; label: string };
@@ -120,6 +135,28 @@ function isListStatus(status: ApplicationStatus): status is ListStatus {
   return (LIST_STATUSES as readonly string[]).includes(status);
 }
 
+/**
+ * FR-APR-8 where Retry sends a failed application, or null. Same rule as the
+ * contract and the status guard: a failed submit (it was approved) goes back to
+ * approved until the deadline; a failed generation goes back to tailoring.
+ */
+function retryTarget(
+  status: ListStatus,
+  approvedAt: string | null,
+  deadline: string | null,
+  now: Date,
+): RetryTarget | null {
+  if (status !== "failed") return null;
+  const to: RetryTarget = approvedAt === null ? "tailoring" : "approved";
+  const due = time(deadline);
+  const ctx = {
+    approvedAt,
+    deadlinePassed: due !== null && due < now.getTime(),
+    manualReason: null,
+  };
+  return canTransition("web", "failed", to, ctx) ? to : null;
+}
+
 /** "Dec 3" in Boston time, or null for a missing or bad date. */
 export function formatDay(iso: string | null): string | null {
   const t = time(iso);
@@ -139,6 +176,7 @@ function dated(label: string, iso: string | null): string[] {
  */
 export function buildApplications(
   applications: readonly unknown[],
+  now: Date = new Date(),
 ): ListItem[] {
   return parseAll(ListApplicationRow, applications)
     .flatMap((a) => {
@@ -159,6 +197,7 @@ export function buildApplications(
         outcome: a.outcome === null ? null : OUTCOME_LABELS[a.outcome],
         outcomeValue: a.outcome,
         canMarkOutcome: status === "submitted",
+        retryTo: retryTarget(status, a.approved_at, job.deadline ?? null, now),
       };
       const activity =
         time(a.submitted_at) ??
@@ -232,6 +271,25 @@ export function withOutcome(
   return items.map((item) =>
     item.applicationId === applicationId
       ? { ...item, outcome: OUTCOME_LABELS[outcome], outcomeValue: outcome }
+      : item,
+  );
+}
+
+/** FR-APR-8 the list after Retry moved one failed application on. */
+export function withRetry(
+  items: readonly ListItem[],
+  applicationId: string,
+  to: RetryTarget,
+): ListItem[] {
+  return items.map((item) =>
+    item.applicationId === applicationId
+      ? {
+          ...item,
+          status: to,
+          statusLabel: STATUS_LABELS[to],
+          failureReason: null,
+          retryTo: null,
+        }
       : item,
   );
 }
