@@ -240,13 +240,12 @@ describe("FR-APR-3 link to the review screen", () => {
     render(
       <ApplicationsView
         store={fakeStore({
-          ...DATA,
-          jobs: [...DATA.jobs, job("j3", { title: "Web Co-op" })],
+          kind: "ok",
           applications: [
-            ...DATA.applications,
-            app("a3", "j3", "pending_approval"),
+            ...(DATA.kind === "ok" ? DATA.applications : []),
+            app("a3", job("j3", { title: "Web Co-op" }), "pending_approval"),
           ],
-        } as ApplicationsLoaded)}
+        })}
         progress={fakeProgress()}
         navigate={vi.fn()}
       />,
