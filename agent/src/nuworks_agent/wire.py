@@ -177,10 +177,10 @@ class ReportingClient:
         """Run `call`; a blip leaves the report in the local state file (FR-APR-8)."""
         try:
             call()
-        except (api.Conflict, api.Unauthorized):
+        except api.Conflict:
             self._state.drop_unsent(app_id, kind, args)  # 409 can never succeed
             raise
-        except api.ApiError:
+        except api.ApiError:  # includes Unauthorized: it can succeed after re-pairing
             if keep:
                 self._state.add_unsent(app_id, kind, args)
             raise
@@ -410,7 +410,9 @@ def recover_stuck(client: ReportingClient, nw: Any, state: LocalState) -> None:
 
 def replay_unsent(client: ReportingClient, state: LocalState) -> None:
     """FR-APR-8: re-send reports a restart cut off, in order, before `recover_stuck`.
-    A failing app is skipped (its later steps need the earlier ones); others go on."""
+    A failing app is skipped (its later steps need the earlier ones); others go on.
+    A report that landed but lost its reply is sent again next start and gets a 409,
+    which drops it. A 401 keeps everything and propagates."""
     blocked: set[str] = set()
     for s in state.unsent():
         if s["app_id"] in blocked:
