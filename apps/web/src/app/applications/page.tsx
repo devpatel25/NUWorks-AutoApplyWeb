@@ -17,9 +17,14 @@ export default function ApplicationsPage() {
         <p className="text-muted-foreground">
           Everything you tailored, approved or submitted, and where it stands.
         </p>
-        <Link href="/feed" className="text-sm underline underline-offset-4">
-          Back to your feed
-        </Link>
+        <div className="flex gap-4 text-sm">
+          <Link href="/feed" className="underline underline-offset-4">
+            Back to your feed
+          </Link>
+          <Link href="/analytics" className="underline underline-offset-4">
+            See your analytics
+          </Link>
+        </div>
       </div>
       <ApplicationsScreen />
     </main>
