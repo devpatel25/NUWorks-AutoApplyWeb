@@ -25,6 +25,11 @@ type View =
   | { kind: "ready"; review: Review };
 type Note = { role: "alert" | "status"; text: string };
 
+// After Approve or Skip the status note says it all; "nothing to approve" would contradict it.
+const actionDone = (n: Note | null) =>
+  n?.text.startsWith(REVIEW_MESSAGES.approved) ||
+  n?.text.startsWith(REVIEW_MESSAGES.skipped);
+
 const isUuid = (id: string) => z.uuid().safeParse(id).success;
 
 // FR-APR-2 / FR-APR-3: the posting next to every generated document, with
@@ -43,39 +48,48 @@ export function ReviewView({
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
 
-  const load = useCallback(async () => {
-    if (!store) return;
-    setView({ kind: "loading" });
-    if (progress) {
-      const p = await progress.load().catch(() => ({ kind: "error" }) as const);
-      if (p.kind === "signed-out") {
+  // quiet: refresh in place after an action, so the screen doesn't remount.
+  // Returns false when a quiet refresh failed and the old view was kept.
+  const load = useCallback(
+    async (quiet = false) => {
+      if (!store) return true;
+      if (!quiet) setView({ kind: "loading" });
+      if (progress) {
+        const p = await progress
+          .load()
+          .catch(() => ({ kind: "error" }) as const);
+        if (p.kind === "signed-out") {
+          navigate(startPath(false, SETUP_DONE));
+          return true;
+        }
+        if (p.kind === "ok" && p.progress !== SETUP_DONE) {
+          navigate(startPath(true, p.progress));
+          return true;
+        }
+      }
+      if (!isUuid(applicationId)) {
+        setView({ kind: "not-found" });
+        return true;
+      }
+      const loaded = await store
+        .load(applicationId)
+        .catch(() => ({ kind: "error" }) as const);
+      if (loaded.kind === "signed-out") {
         navigate(startPath(false, SETUP_DONE));
-        return;
+        return true;
       }
-      if (p.kind === "ok" && p.progress !== SETUP_DONE) {
-        navigate(startPath(true, p.progress));
-        return;
+      if (loaded.kind === "error") {
+        if (quiet) return false;
+        setView({ kind: "error", message: REVIEW_MESSAGES.loadFailed });
+        return true;
       }
-    }
-    if (!isUuid(applicationId)) {
-      setView({ kind: "not-found" });
-      return;
-    }
-    const loaded = await store
-      .load(applicationId)
-      .catch(() => ({ kind: "error" }) as const);
-    if (loaded.kind === "signed-out") {
-      navigate(startPath(false, SETUP_DONE));
-      return;
-    }
-    if (loaded.kind === "error") {
-      setView({ kind: "error", message: REVIEW_MESSAGES.loadFailed });
-      return;
-    }
-    const review =
-      loaded.kind === "ok" ? buildReview(loaded, new Date()) : null;
-    setView(review ? { kind: "ready", review } : { kind: "not-found" });
-  }, [applicationId, store, progress, navigate]);
+      const review =
+        loaded.kind === "ok" ? buildReview(loaded, new Date()) : null;
+      setView(review ? { kind: "ready", review } : { kind: "not-found" });
+      return true;
+    },
+    [applicationId, store, progress, navigate],
+  );
 
   useEffect(() => {
     void load();
@@ -128,7 +142,7 @@ export function ReviewView({
       setNote({ role: "alert", text: REVIEW_MESSAGES.actionFailed });
       return;
     }
-    await load();
+    const refreshed = await load(true);
     const text =
       result === "ok"
         ? action === "approve"
@@ -137,7 +151,10 @@ export function ReviewView({
         : result === "changed"
           ? REVIEW_MESSAGES.changed
           : REVIEW_MESSAGES.refused;
-    setNote({ role: "status", text });
+    setNote({
+      role: "status",
+      text: refreshed ? text : `${text} ${REVIEW_MESSAGES.loadFailed}`,
+    });
   }
 
   const place = [review.employer, review.location].filter(Boolean).join(" · ");
@@ -206,7 +223,7 @@ export function ReviewView({
         </section>
       </div>
 
-      {review.blocker && (
+      {review.blocker && !actionDone(note) && (
         <p className="text-sm text-muted-foreground">{review.blocker}</p>
       )}
       <div className="flex gap-2">

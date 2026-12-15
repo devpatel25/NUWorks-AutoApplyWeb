@@ -74,6 +74,34 @@ describe("FR-APR-3 buildReview", () => {
     expect(review?.documents[1]?.regenerating).toBe(true);
   });
 
+  test("FR-APR-3 Approve is off while a document the posting requires is missing", () => {
+    const job = reviewJob({ required_docs: ["resume", "cover_letter"] });
+    const partial = buildReview(
+      input({ job, documents: [doc("d1", "resume")] }),
+      NOW,
+    );
+    expect(partial?.canApprove).toBe(false);
+    expect(partial?.blocker).toBe(REVIEW_MESSAGES.missingRequired);
+    // The transcript is the agent's own upload, never a generated document.
+    const withTranscript = buildReview(
+      input({
+        job: reviewJob({ required_docs: ["resume", "transcript"] }),
+        documents: [doc("d1", "resume")],
+      }),
+      NOW,
+    );
+    expect(withTranscript?.canApprove).toBe(true);
+  });
+
+  test("FR-APR-3 a document row that can't be read blocks Approve with a reason", () => {
+    const review = buildReview(
+      input({ documents: [doc("d1", "resume"), { id: "d2", junk: true }] }),
+      NOW,
+    );
+    expect(review?.canApprove).toBe(false);
+    expect(review?.blocker).toBe(REVIEW_MESSAGES.unreadable);
+  });
+
   test("FR-APR-7 Approve is off after the deadline", () => {
     const review = buildReview(
       input({ job: reviewJob({ deadline: "2026-12-01T00:00:00Z" }) }),
