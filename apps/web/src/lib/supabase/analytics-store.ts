@@ -2,14 +2,25 @@
 // (#25) limits it to the student's own rows. Read only.
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { parseMinutes } from "@/lib/analytics";
 import type { AnalyticsStore, MinutesStore } from "@/lib/analytics-store";
 import { supabaseSettings } from "@/lib/sign-in";
+
+// Only what the metrics need; the job comes embedded (composite FK).
+const ANALYTICS_COLUMNS = "status, submitted_at, outcome, jobs(first_seen_at)";
+const MINUTES_KEY = "nuworks.analytics.minutes";
 
 export function analyticsStore(client: SupabaseClient): AnalyticsStore {
   return {
     async load() {
-      void client;
-      return { kind: "error" };
+      const { data: auth } = await client.auth.getSession();
+      if (auth.session === null) return { kind: "signed-out" };
+      const apps = await client
+        .from("applications")
+        .select(ANALYTICS_COLUMNS)
+        .eq("status", "submitted");
+      if (apps.error || !Array.isArray(apps.data)) return { kind: "error" };
+      return { kind: "ok", rows: apps.data };
     },
   };
 }
@@ -34,11 +45,18 @@ export function browserAnalyticsStore(): AnalyticsStore | null {
 export function localMinutesStore(storage: Storage | null): MinutesStore {
   return {
     load() {
-      void storage;
-      return null;
+      try {
+        return parseMinutes(storage?.getItem(MINUTES_KEY) ?? "");
+      } catch {
+        return null;
+      }
     },
     save(minutes) {
-      void minutes;
+      try {
+        storage?.setItem(MINUTES_KEY, String(minutes));
+      } catch {
+        // Private mode or blocked storage: the estimate just isn't remembered.
+      }
     },
   };
 }
