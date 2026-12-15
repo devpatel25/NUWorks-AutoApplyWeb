@@ -124,12 +124,10 @@ describe("FR-APR-3 review screen", () => {
 
   test("FR-APR-3 after Approve the screen stays mounted and doesn't say there's nothing to approve", async () => {
     const store = fakeStore();
-    store.load
-      .mockResolvedValueOnce(DATA)
-      .mockResolvedValueOnce({
-        ...DATA,
-        application: reviewApp({ status: "approved" }),
-      });
+    store.load.mockResolvedValueOnce(DATA).mockResolvedValueOnce({
+      ...DATA,
+      application: reviewApp({ status: "approved" }),
+    });
     show(store);
     await screen.findByText("Robotics Co-op");
     fireEvent.click(approve());
