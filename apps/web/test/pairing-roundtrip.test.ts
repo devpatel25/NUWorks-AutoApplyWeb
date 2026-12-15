@@ -29,9 +29,9 @@ describe("FR-ONB-3 pairing code round trip", () => {
       }),
     );
     const { code } = PairingCodeResponse.parse(await issued.json());
-    expect(
-      PairRequest.safeParse({ code, device_name: "Laptop" }).success,
-    ).toBe(true);
+    expect(PairRequest.safeParse({ code, device_name: "Laptop" }).success).toBe(
+      true,
+    );
 
     const claimCode = vi.fn(async (hash: string) =>
       hash === saved?.code_hash ? "u-1" : null,
@@ -47,6 +47,9 @@ describe("FR-ONB-3 pairing code round trip", () => {
       }),
     );
     expect(res.status).toBe(200);
-    expect(claimCode).toHaveBeenCalledWith(saved?.code_hash, expect.any(String));
+    expect(claimCode).toHaveBeenCalledWith(
+      saved?.code_hash,
+      expect.any(String),
+    );
   });
 });
