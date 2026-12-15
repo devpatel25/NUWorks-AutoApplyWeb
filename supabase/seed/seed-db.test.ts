@@ -37,6 +37,36 @@ describe.skipIf(!url)("applySeed (local database)", () => {
   const count = async (sql: string, args: unknown[] = []) =>
     Number((await client.query(sql, args)).rows[0].n);
 
+  it("FR-ONB-2 the demo user is a complete GoTrue user, so its email code can be sent", async () => {
+    await client.query("begin");
+    try {
+      await applySeed(client, seed);
+      const user = (
+        await client.query(
+          `select instance_id, confirmation_token, recovery_token, email_change,
+                  email_change_token_new from auth.users where id = $1`,
+          [seed.user.id],
+        )
+      ).rows[0];
+      expect(user).toEqual({
+        instance_id: "00000000-0000-0000-0000-000000000000",
+        confirmation_token: "",
+        recovery_token: "",
+        email_change: "",
+        email_change_token_new: "",
+      });
+      expect(
+        await count(
+          `select count(*) n from auth.identities
+            where user_id = $1 and provider = 'email' and identity_data->>'email' = $2`,
+          [seed.user.id, seed.user.email],
+        ),
+      ).toBe(1);
+    } finally {
+      await client.query("rollback");
+    }
+  });
+
   it("inserts every status and outcome, and a rerun changes nothing", async () => {
     await client.query("begin");
     try {

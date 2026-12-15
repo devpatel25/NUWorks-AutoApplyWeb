@@ -19,3 +19,18 @@ SEED_TARGET=staging SEED_STAGING_REF=<project ref> SEED_DATABASE_URL='<owner url
 ```
 
 Rerunning replaces the demo student's rows, including devices, pushes, agent events, pairing codes and filter snapshots. The status guard is switched off only inside the seed transaction.
+
+### Sign in as the demo student (local)
+
+The seed creates the demo student as a real Supabase Auth user (`demo.student@northeastern.edu`, with an email identity), so the normal 6-digit sign-in works and the code lands in the local mail inbox. There is no password and nothing to change on staging or production: the seed guard still refuses anything but a local or named staging database, and the seed never runs in the app.
+
+```bash
+supabase start
+SEED_TARGET=local SEED_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres pnpm --filter @nuworks/supabase-tests seed
+```
+
+1. Point `apps/web/.env.local` at the local stack: `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` = the publishable key from `supabase status`. Then `pnpm --filter @nuworks/web dev`.
+2. Open the app, sign in with `demo.student@northeastern.edu`.
+3. Open the local inbox at http://127.0.0.1:54324 and type the 6-digit code from "Your sign-in code".
+
+You land on the feed with 13 jobs and an application in every status. Local Auth allows 2 emails an hour (`rate_limit.email_sent`); if you hit it, wait or `supabase stop && supabase start`. Rerunning the seed also repairs a demo user created by an older seed.
