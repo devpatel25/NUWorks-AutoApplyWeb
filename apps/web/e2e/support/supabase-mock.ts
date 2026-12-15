@@ -57,3 +57,124 @@ export async function openSignIn(page: Page): Promise<void> {
     ),
   );
 }
+
+const USER_ID = session.user.id;
+const JOB_FEED = "00000000-0000-4000-8000-0000000000b1";
+const JOB_REVIEW = "00000000-0000-4000-8000-0000000000b2";
+export const REVIEW_APPLICATION_ID = "00000000-0000-4000-8000-0000000000a2";
+
+type Row = Record<string, unknown>;
+
+/**
+ * In-memory PostgREST + Storage for the signed-in demo student: one new match
+ * and one pending_approval application with two documents. A PATCH on
+ * applications changes the state the next GET sees, so Approve shows in the list.
+ */
+export async function mockSupabaseData(page: Page): Promise<void> {
+  const jobs: Row[] = [
+    {
+      id: JOB_FEED,
+      title: "Backend Engineer Co-op",
+      employer: "Acme Robotics",
+      location: "Boston, MA",
+      deadline: null,
+      url: "https://northeastern-csm.symplicity.com/students/app/jobs/detail/1",
+      score: 82,
+      matched_terms: ["python", "postgres"],
+      manual_reason: null,
+      description: "Build services.",
+      required_docs: ["resume"],
+      first_seen_at: "2026-12-10T12:00:00Z",
+    },
+    {
+      id: JOB_REVIEW,
+      title: "Data Platform Co-op",
+      employer: "Globex Analytics",
+      location: "Remote",
+      deadline: null,
+      url: "https://northeastern-csm.symplicity.com/students/app/jobs/detail/2",
+      score: 70,
+      matched_terms: ["sql"],
+      manual_reason: null,
+      description: "Own the pipelines.",
+      required_docs: ["resume", "cover_letter"],
+      first_seen_at: "2026-12-11T12:00:00Z",
+    },
+  ];
+  const applications: Row[] = [
+    {
+      id: "00000000-0000-4000-8000-0000000000a1",
+      job_id: JOB_FEED,
+      status: "new_match",
+      approved_at: null,
+      submitted_at: null,
+      failure_reason: null,
+      outcome: null,
+    },
+    {
+      id: REVIEW_APPLICATION_ID,
+      job_id: JOB_REVIEW,
+      status: "pending_approval",
+      approved_at: null,
+      submitted_at: null,
+      failure_reason: null,
+      outcome: null,
+    },
+  ];
+  const documents: Row[] = (["resume", "cover_letter"] as const).map((t) => ({
+    id: `00000000-0000-4000-8000-0000000000d${t === "resume" ? 1 : 2}`,
+    application_id: REVIEW_APPLICATION_ID,
+    doc_type: t,
+    version: 1,
+    pdf_path: `${USER_ID}/${REVIEW_APPLICATION_ID}/${t}.pdf`,
+    pending_request: "none",
+  }));
+
+  const withJob = (a: Row) => ({
+    ...a,
+    jobs: jobs.find((j) => j.id === a.job_id) ?? null,
+  });
+  // PostgREST filters: eq.<v> and in.(<a>,<b>)
+  const matches = (row: Row, params: URLSearchParams) =>
+    [...params].every(([col, f]) => {
+      if (!(col in row)) return true; // select, order, limit...
+      if (f.startsWith("eq.")) return String(row[col]) === f.slice(3);
+      if (f.startsWith("in.("))
+        return f.slice(4, -1).split(",").includes(String(row[col]));
+      return true;
+    });
+
+  await page.route(`${SUPABASE_ORIGIN}/rest/v1/*`, async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const table = url.pathname.split("/").pop();
+    if (table === "profiles") {
+      return route.fulfill({ json: [{ setup_step: "feed" }] });
+    }
+    const rows = { applications, jobs, tailored_documents: documents }[
+      table ?? ""
+    ];
+    if (!rows) return route.fulfill({ status: 404, json: {} });
+    const hit = rows.filter((r) => matches(r, url.searchParams));
+    const single = (req.headers()["accept"] ?? "").includes("vnd.pgrst.object");
+    if (req.method() === "PATCH") {
+      Object.assign(hit[0] ?? {}, req.postDataJSON(), {
+        approved_at: new Date().toISOString(),
+      });
+      return route.fulfill({ json: hit.map((r) => ({ id: r.id })) });
+    }
+    const out = table === "applications" ? hit.map(withJob) : hit;
+    return route.fulfill({ json: single ? (out[0] ?? null) : out });
+  });
+
+  await page.route(`${SUPABASE_ORIGIN}/storage/v1/**`, async (route) => {
+    const { paths } = route.request().postDataJSON() as { paths: string[] };
+    return route.fulfill({
+      json: paths.map((path) => ({
+        path,
+        error: null,
+        signedURL: `/object/sign/resumes/${path}?token=e2e`,
+      })),
+    });
+  });
+}

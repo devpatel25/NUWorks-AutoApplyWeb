@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import {
   GOOD_CODE,
   mockSupabaseAuth,
+  mockSupabaseData,
   openSignIn,
   TEST_EMAIL,
 } from "./support/supabase-mock";
@@ -10,12 +11,13 @@ import {
 // needs no secrets and no database.
 async function signInAndOpen(page: Page, path: string) {
   await mockSupabaseAuth(page);
+  await mockSupabaseData(page);
   await openSignIn(page);
   await page.getByLabel("Northeastern email").fill(TEST_EMAIL);
   await page.getByRole("button", { name: "Send code" }).click();
   await page.getByLabel("6-digit code").fill(GOOD_CODE);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/setup/);
+  await expect(page).not.toHaveURL(/\/sign-in/);
   await page.goto(path);
 }
 
@@ -52,7 +54,6 @@ test("list: the approved application shows in the applications list (FR-ANL-1)",
   await expect(
     page.getByText(/^Approved\. Your laptop will submit/),
   ).toBeVisible();
-  // client-side link so the mock's in-memory state survives
   await page.goto("/applications");
   const row = page.locator("article", { hasText: "Data Platform Co-op" });
   await expect(row).toContainText("Approved, waiting to submit");
