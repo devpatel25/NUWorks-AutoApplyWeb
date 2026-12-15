@@ -82,6 +82,8 @@ The agent needs Python 3, [uv](https://docs.astral.sh/uv/), and Claude Code (`cl
 cd agent
 uv sync
 uv run playwright install chromium
+export NUWORKS_AGENT_SUPABASE_URL=<project URL>        # for `agent work`: public values only,
+export NUWORKS_AGENT_SUPABASE_ANON_KEY=<anon key>       # never the service role key
 uv run agent pair <code from /pair> --api-url http://localhost:3000
 uv run agent login       # finish SSO and Duo in the browser window
 uv run agent run --once  # scrape and upload matches
@@ -92,13 +94,13 @@ Settings, local files and the dry-run check are in [agent/README.md](agent/READM
 
 ## Tests and CI
 
-| Command                                       | What it runs                                                                           |
-| --------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `bash scripts/test.sh`                        | Every Vitest suite (contract, web, seed), with a 70% coverage floor                    |
-| `bash scripts/check.sh`                       | Prettier check and type check                                                          |
-| `pnpm --filter @nuworks/web test:e2e`         | Playwright end-to-end tests (sign-in, feed, approve, list) with Supabase mocked        |
-| `cd agent && uv run --group dev pytest --cov` | Agent tests on recorded NUworks JSON and saved HTML; they never touch the real NUworks |
-| `supabase test db`                            | pgTAP tests for tables, RLS (two students) and status rules                            |
+| Command                                       | What it runs                                                                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bash scripts/test.sh`                        | Every Vitest suite (contract, web, seed) with a 70% coverage floor, plus agent pytest if `uv` is installed and pgTAP if local Supabase is running |
+| `bash scripts/check.sh`                       | Prettier check and type check                                                                                                                     |
+| `pnpm --filter @nuworks/web test:e2e`         | Playwright end-to-end tests (sign-in, feed, approve, list) with Supabase mocked                                                                   |
+| `cd agent && uv run --group dev pytest --cov` | Agent tests on recorded NUworks JSON and saved HTML; they never touch the real NUworks                                                            |
+| `supabase test db`                            | pgTAP tests for tables, RLS (two students) and status rules                                                                                       |
 
 Every pull request runs these GitHub Actions jobs ([ci.yml](.github/workflows/ci.yml)):
 
@@ -126,7 +128,7 @@ The full OWASP Top 10 mapping is in [CLAUDE.md](CLAUDE.md#owasp-top-10-2021).
 
 ## Free to keep running
 
-The whole thing runs on free tiers: Supabase Free (500 MB database, 1 GB storage), Vercel Hobby, and GitHub Actions on a public repo. Tailoring uses each student's own Claude account through `claude -p`, so it costs the project nothing. Free Supabase projects pause after about a week without use; resume them from the dashboard.
+The whole thing runs on free tiers: Supabase Free (500 MB database, 1 GB storage), Vercel Hobby (non-commercial use only, and cron runs at most once a day, so anything time-sensitive is driven by the agent), and GitHub Actions on a public repo. Tailoring uses each student's own Claude account through `claude -p`, so it costs the project nothing. Free Supabase projects pause after about a week without use; resume them from the dashboard. Storage is the tightest limit, so the planned daily cleanup (not built yet) deletes PDFs only for finished applications (submitted, expired, or skipped past the deadline) to stay under the 1 GB cap.
 
 ## How we used Claude Code
 
