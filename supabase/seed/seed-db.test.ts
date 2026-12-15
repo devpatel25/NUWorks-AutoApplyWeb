@@ -67,6 +67,58 @@ describe.skipIf(!url)("applySeed (local database)", () => {
     }
   });
 
+  it("FR-ONB-2 a rerun repairs an old-shape demo user (no instance_id, NULL tokens, no identity)", async () => {
+    await client.query("begin");
+    try {
+      const { id, email } = seed.user;
+      // A local stack may already hold the repaired demo user, so degrade it in place
+      // (this transaction is rolled back).
+      await client.query("delete from auth.identities where user_id = $1", [
+        id,
+      ]);
+      // The shape the seed produced before #94: GoTrue cannot scan this row.
+      await client.query(
+        `insert into auth.users (id, aud, role, email, email_confirmed_at, created_at, updated_at,
+                                 raw_app_meta_data, raw_user_meta_data, confirmation_token,
+                                 recovery_token, email_change, email_change_token_new,
+                                 email_change_token_current, phone_change, phone_change_token,
+                                 reauthentication_token)
+         values ($1, 'authenticated', 'authenticated', $2, now(), now(), now(), '{}', '{}',
+                 null, null, null, null, null, null, null, null)
+         on conflict (id) do update set instance_id = null, confirmation_token = null,
+           recovery_token = null, email_change = null, email_change_token_new = null,
+           email_change_token_current = null, phone_change = null,
+           phone_change_token = null, reauthentication_token = null`,
+        [id, email],
+      );
+      await applySeed(client, seed);
+      const user = (
+        await client.query(
+          `select instance_id, confirmation_token, recovery_token, email_change,
+                  email_change_token_new, email_change_token_current, phone_change,
+                  phone_change_token, reauthentication_token
+             from auth.users where id = $1`,
+          [id],
+        )
+      ).rows[0];
+      expect(user.instance_id).toBe("00000000-0000-0000-0000-000000000000");
+      // GoTrue scans these into plain strings, so none may stay NULL.
+      for (const [col, v] of Object.entries(user).filter(
+        ([k]) => k !== "instance_id",
+      ))
+        expect(v, col).toBe("");
+      expect(
+        await count(
+          `select count(*) n from auth.identities
+            where user_id = $1 and provider = 'email' and identity_data->>'email' = $2`,
+          [id, email],
+        ),
+      ).toBe(1);
+    } finally {
+      await client.query("rollback");
+    }
+  });
+
   it("inserts every status and outcome, and a rerun changes nothing", async () => {
     await client.query("begin");
     try {
