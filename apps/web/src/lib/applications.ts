@@ -19,6 +19,9 @@ export const LIST_STATUSES = [
 ] as const;
 export type ListStatus = (typeof LIST_STATUSES)[number];
 export type StatusFilter = "all" | ListStatus;
+export const OUTCOMES = ["interview", "reject", "ghosted"] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+export type OutcomeFilter = "all" | Outcome;
 
 export const STATUS_LABELS: Record<ListStatus, string> = {
   pending_approval: "Waiting for your approval",
@@ -45,15 +48,16 @@ export const ListJobRow = z.object({
   first_seen_at: z.string(),
 });
 
+// The job comes embedded in the application row (PostgREST many-to-one).
+// A missing or malformed job fails the parse, so the row is left out.
 export const ListApplicationRow = z.object({
   id: z.string(),
-  job_id: z.string(),
+  jobs: ListJobRow,
   status: z.enum(APPLICATION_STATUSES),
   approved_at: z.string().nullable(),
   submitted_at: z.string().nullable(),
   failure_reason: z.string().nullable(),
-  outcome: z.enum(["interview", "reject", "ghosted"]).nullable(),
-  updated_at: z.string(),
+  outcome: z.enum(OUTCOMES).nullable(),
 });
 
 export type ListItem = {
@@ -68,9 +72,12 @@ export type ListItem = {
   failureReason: string | null;
   /** "Interview", "Rejected" or "No reply", once the student marked it. */
   outcome: string | null;
+  /** The raw outcome, for filtering. */
+  outcomeValue: Outcome | null;
 };
 
 export type StatusOption = { value: StatusFilter; label: string };
+export type OutcomeOption = { value: OutcomeFilter; label: string };
 
 const OUTCOME_LABELS = {
   interview: "Interview",
@@ -113,21 +120,18 @@ function dated(label: string, iso: string | null): string[] {
 }
 
 /**
- * The list, newest change first (then by title). Rows that fail to parse, or
- * whose job is missing, are left out, never shown half-filled.
+ * The list, newest activity first (then by title). Activity is the latest of
+ * submitted, approved or found: applications.updated_at is not bumped on status
+ * moves, so it can't order anything. Rows that fail to parse, or whose job is
+ * missing, are left out, never shown half-filled.
  */
 export function buildApplications(
-  jobs: readonly unknown[],
   applications: readonly unknown[],
 ): ListItem[] {
-  const jobsById = new Map(
-    parseAll(ListJobRow, jobs).map((job) => [job.id, job]),
-  );
   return parseAll(ListApplicationRow, applications)
     .flatMap((a) => {
-      const job = jobsById.get(a.job_id);
-      const { status } = a;
-      if (!job || !isListStatus(status)) return [];
+      const { jobs: job, status } = a;
+      if (!isListStatus(status)) return [];
       const item: ListItem = {
         applicationId: a.id,
         status,
@@ -141,24 +145,43 @@ export function buildApplications(
         ],
         failureReason: status === "failed" ? a.failure_reason : null,
         outcome: a.outcome === null ? null : OUTCOME_LABELS[a.outcome],
+        outcomeValue: a.outcome,
       };
-      return [{ item, changed: time(a.updated_at) ?? 0 }];
+      const activity =
+        time(a.submitted_at) ??
+        time(a.approved_at) ??
+        time(job.first_seen_at) ??
+        0;
+      return [{ item, activity }];
     })
     .sort(
       (x, y) =>
-        y.changed - x.changed || x.item.title.localeCompare(y.item.title),
+        y.activity - x.activity || x.item.title.localeCompare(y.item.title),
     )
     .map(({ item }) => item);
 }
 
-/** Everything for "all", otherwise only that status. */
+/** Items matching both filters; "all" matches everything. */
 export function filterApplications(
   items: readonly ListItem[],
-  filter: StatusFilter,
+  status: StatusFilter,
+  outcome: OutcomeFilter = "all",
 ): ListItem[] {
-  return filter === "all"
-    ? [...items]
-    : items.filter((item) => item.status === filter);
+  return items.filter(
+    (item) =>
+      (status === "all" || item.status === status) &&
+      (outcome === "all" || item.outcomeValue === outcome),
+  );
+}
+
+export function isStatusFilter(value: string): value is StatusFilter {
+  return (
+    value === "all" || (LIST_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+export function isOutcomeFilter(value: string): value is OutcomeFilter {
+  return value === "all" || (OUTCOMES as readonly string[]).includes(value);
 }
 
 /** "All (n)", then every list status with its count, in list order. */
@@ -169,6 +192,19 @@ export function statusOptions(items: readonly ListItem[]): StatusOption[] {
       value: status,
       label: `${STATUS_LABELS[status]} (${
         items.filter((item) => item.status === status).length
+      })`,
+    })),
+  ];
+}
+
+/** "All outcomes", then every outcome with its count. */
+export function outcomeOptions(items: readonly ListItem[]): OutcomeOption[] {
+  return [
+    { value: "all", label: "All outcomes" },
+    ...OUTCOMES.map((outcome) => ({
+      value: outcome,
+      label: `${OUTCOME_LABELS[outcome]} (${
+        items.filter((item) => item.outcomeValue === outcome).length
       })`,
     })),
   ];

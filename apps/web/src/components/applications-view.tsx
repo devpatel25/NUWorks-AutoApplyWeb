@@ -6,9 +6,13 @@ import { Button } from "@/components/ui/button";
 import {
   APPLICATION_MESSAGES,
   type ListItem,
+  type OutcomeFilter,
   type StatusFilter,
   buildApplications,
   filterApplications,
+  isOutcomeFilter,
+  isStatusFilter,
+  outcomeOptions,
   statusOptions,
 } from "@/lib/applications";
 import type { ApplicationsStore } from "@/lib/applications-store";
@@ -37,6 +41,7 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
       : { kind: "error", message: APPLICATION_MESSAGES.notSetUp },
   );
   const [filter, setFilter] = useState<StatusFilter>("all");
+  const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("all");
 
   const load = useCallback(async () => {
     if (!store) return;
@@ -63,7 +68,7 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
     }
     setView({
       kind: "ready",
-      items: buildApplications(loaded.jobs, loaded.applications),
+      items: buildApplications(loaded.applications),
     });
   }, [store, progress, navigate]);
 
@@ -100,7 +105,7 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
     );
   }
 
-  const shown = filterApplications(view.items, filter);
+  const shown = filterApplications(view.items, filter, outcomeFilter);
   return (
     <div className="space-y-4">
       <label className="flex flex-col gap-1 text-sm font-medium">
@@ -108,9 +113,29 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
         <select
           className="h-9 rounded-md border bg-background px-2 font-normal"
           value={filter}
-          onChange={(e) => setFilter(e.target.value as StatusFilter)}
+          onChange={(e) => {
+            if (isStatusFilter(e.target.value)) setFilter(e.target.value);
+          }}
         >
           {statusOptions(view.items).map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="flex flex-col gap-1 text-sm font-medium">
+        Outcome
+        <select
+          className="h-9 rounded-md border bg-background px-2 font-normal"
+          value={outcomeFilter}
+          onChange={(e) => {
+            if (isOutcomeFilter(e.target.value))
+              setOutcomeFilter(e.target.value);
+          }}
+        >
+          {outcomeOptions(view.items).map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>

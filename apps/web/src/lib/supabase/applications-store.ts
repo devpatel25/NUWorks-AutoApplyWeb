@@ -6,10 +6,11 @@ import { LIST_STATUSES } from "@/lib/applications";
 import type { ApplicationsStore } from "@/lib/applications-store";
 import { supabaseSettings } from "@/lib/sign-in";
 
+// The job is embedded (composite FK), so one query returns both and the
+// 1000-row page cap can't drop an application's job. Only what a row shows;
+// the job description stays in the database.
 const APPLICATION_COLUMNS =
-  "id, job_id, status, approved_at, submitted_at, failure_reason, outcome, updated_at";
-// Only what a row shows; the job description stays in the database.
-const JOB_COLUMNS = "id, title, employer, first_seen_at";
+  "id, job_id, status, approved_at, submitted_at, failure_reason, outcome, jobs(id, title, employer, first_seen_at)";
 
 export function applicationsStore(client: SupabaseClient): ApplicationsStore {
   return {
@@ -21,15 +22,7 @@ export function applicationsStore(client: SupabaseClient): ApplicationsStore {
         .select(APPLICATION_COLUMNS)
         .in("status", [...LIST_STATUSES]);
       if (apps.error || !Array.isArray(apps.data)) return { kind: "error" };
-      const applications: unknown[] = apps.data;
-      if (applications.length === 0) {
-        return { kind: "ok", applications, jobs: [] };
-      }
-      // All of the student's own jobs (RLS), not an id list, so the URL stays
-      // short however many applications there are.
-      const jobs = await client.from("jobs").select(JOB_COLUMNS);
-      if (jobs.error || !Array.isArray(jobs.data)) return { kind: "error" };
-      return { kind: "ok", applications, jobs: jobs.data };
+      return { kind: "ok", applications: apps.data };
     },
   };
 }

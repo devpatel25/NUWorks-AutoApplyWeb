@@ -3,7 +3,7 @@
 export type ApplicationsLoaded =
   | { kind: "signed-out" }
   | { kind: "error" }
-  | { kind: "ok"; jobs: unknown[]; applications: unknown[] };
+  | { kind: "ok"; applications: unknown[] };
 
 export type ApplicationsStore = {
   load(): Promise<ApplicationsLoaded>;

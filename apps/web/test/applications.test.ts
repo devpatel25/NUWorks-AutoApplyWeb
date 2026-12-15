@@ -98,9 +98,7 @@ describe("FR-ANL-1 buildApplications", () => {
     ["ghosted", "No reply"],
     [null, null],
   ])("FR-ANL-1 outcome %s shows as %s", (outcome, label) => {
-    const [item] = buildApplications([
-      app("a1", J1, "submitted", { outcome }),
-    ]);
+    const [item] = buildApplications([app("a1", J1, "submitted", { outcome })]);
     expect(item?.outcome).toBe(label);
   });
 
