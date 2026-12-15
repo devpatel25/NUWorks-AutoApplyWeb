@@ -44,10 +44,24 @@ export function applicationsStore(
       return saved.data.length === 0 ? "refused" : "ok";
     },
 
+    // FR-APR-8 the status guard checks the move again (deadline, approved_at);
+    // its refusal (23514) or a row that is no longer failed reads as refused.
     async retry(applicationId, to) {
-      void applicationId;
-      void to;
-      return "error";
+      const { data: auth } = await client.auth.getSession();
+      if (auth.session === null) return "signed-out";
+      const moved = await client
+        .from("applications")
+        .update({ status: to })
+        .eq("id", applicationId)
+        .eq("status", "failed")
+        .select("id");
+      if (moved.error) {
+        return (moved.error as { code?: string }).code === "23514"
+          ? "refused"
+          : "error";
+      }
+      if (!Array.isArray(moved.data)) return "error";
+      return moved.data.length === 0 ? "refused" : "ok";
     },
   };
 }

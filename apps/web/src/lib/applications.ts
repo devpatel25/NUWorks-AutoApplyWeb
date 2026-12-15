@@ -135,6 +135,28 @@ function isListStatus(status: ApplicationStatus): status is ListStatus {
   return (LIST_STATUSES as readonly string[]).includes(status);
 }
 
+/**
+ * FR-APR-8 where Retry sends a failed application, or null. Same rule as the
+ * contract and the status guard: a failed submit (it was approved) goes back to
+ * approved until the deadline; a failed generation goes back to tailoring.
+ */
+function retryTarget(
+  status: ListStatus,
+  approvedAt: string | null,
+  deadline: string | null,
+  now: Date,
+): RetryTarget | null {
+  if (status !== "failed") return null;
+  const to: RetryTarget = approvedAt === null ? "tailoring" : "approved";
+  const due = time(deadline);
+  const ctx = {
+    approvedAt,
+    deadlinePassed: due !== null && due < now.getTime(),
+    manualReason: null,
+  };
+  return canTransition("web", "failed", to, ctx) ? to : null;
+}
+
 /** "Dec 3" in Boston time, or null for a missing or bad date. */
 export function formatDay(iso: string | null): string | null {
   const t = time(iso);
@@ -156,8 +178,6 @@ export function buildApplications(
   applications: readonly unknown[],
   now: Date = new Date(),
 ): ListItem[] {
-  void canTransition;
-  void now;
   return parseAll(ListApplicationRow, applications)
     .flatMap((a) => {
       const { jobs: job, status } = a;
@@ -177,7 +197,7 @@ export function buildApplications(
         outcome: a.outcome === null ? null : OUTCOME_LABELS[a.outcome],
         outcomeValue: a.outcome,
         canMarkOutcome: status === "submitted",
-        retryTo: null,
+        retryTo: retryTarget(status, a.approved_at, job.deadline ?? null, now),
       };
       const activity =
         time(a.submitted_at) ??
@@ -261,7 +281,15 @@ export function withRetry(
   applicationId: string,
   to: RetryTarget,
 ): ListItem[] {
-  void applicationId;
-  void to;
-  return [...items];
+  return items.map((item) =>
+    item.applicationId === applicationId
+      ? {
+          ...item,
+          status: to,
+          statusLabel: STATUS_LABELS[to],
+          failureReason: null,
+          retryTo: null,
+        }
+      : item,
+  );
 }
