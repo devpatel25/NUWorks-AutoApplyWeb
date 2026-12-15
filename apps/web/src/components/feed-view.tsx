@@ -41,20 +41,10 @@ export function FeedView({ store, progress, navigate }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
 
-  const load = useCallback(async () => {
+  // Reads the feed rows only, so a refused move doesn't re-check setup.
+  const loadRows = useCallback(async () => {
     if (!store) return;
     setView({ kind: "loading" });
-    if (progress) {
-      const p = await progress.load().catch(() => ({ kind: "error" }) as const);
-      if (p.kind === "signed-out") {
-        navigate(startPath(false, SETUP_DONE));
-        return;
-      }
-      if (p.kind === "ok" && p.progress !== SETUP_DONE) {
-        navigate(startPath(true, p.progress));
-        return;
-      }
-    }
     const loaded = await store.load().catch(() => ({ kind: "error" }) as const);
     if (loaded.kind === "signed-out") {
       navigate(startPath(false, SETUP_DONE));
@@ -68,7 +58,25 @@ export function FeedView({ store, progress, navigate }: Props) {
       kind: "ready",
       rows: { jobs: loaded.jobs, applications: loaded.applications },
     });
-  }, [store, progress, navigate]);
+  }, [store, navigate]);
+
+  // First load, and "Try again": send students with unfinished setup back to it.
+  const load = useCallback(async () => {
+    if (!store) return;
+    if (progress) {
+      setView({ kind: "loading" });
+      const p = await progress.load().catch(() => ({ kind: "error" }) as const);
+      if (p.kind === "signed-out") {
+        navigate(startPath(false, SETUP_DONE));
+        return;
+      }
+      if (p.kind === "ok" && p.progress !== SETUP_DONE) {
+        navigate(startPath(true, p.progress));
+        return;
+      }
+    }
+    await loadRows();
+  }, [store, progress, navigate, loadRows]);
 
   useEffect(() => {
     void load();
@@ -110,13 +118,26 @@ export function FeedView({ store, progress, navigate }: Props) {
       return;
     }
     if (result === "refused") {
-      await load();
+      await loadRows();
       setNote({ role: "status", text: FEED_MESSAGES.refused });
       return;
     }
     // Moved: update that one row here instead of reloading everything.
-    const applications = applyMove(rows.applications, card.applicationId, to);
-    setView({ kind: "ready", rows: { ...rows, applications } });
+    setView((v) =>
+      v.kind === "ready"
+        ? {
+            kind: "ready",
+            rows: {
+              ...v.rows,
+              applications: applyMove(
+                v.rows.applications,
+                card.applicationId,
+                to,
+              ),
+            },
+          }
+        : v,
+    );
     if (action === "tailor") {
       setNote({ role: "status", text: FEED_MESSAGES.tailoring });
     }
@@ -124,10 +145,9 @@ export function FeedView({ store, progress, navigate }: Props) {
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Feed" className="flex gap-2">
+      <div role="group" aria-label="Feed" className="flex gap-2">
         <Button
-          role="tab"
-          aria-selected={tab === "fresh"}
+          aria-pressed={tab === "fresh"}
           variant={tab === "fresh" ? "default" : "outline"}
           size="sm"
           onClick={() => setTab("fresh")}
@@ -135,8 +155,7 @@ export function FeedView({ store, progress, navigate }: Props) {
           New ({feed.fresh.length})
         </Button>
         <Button
-          role="tab"
-          aria-selected={tab === "skipped"}
+          aria-pressed={tab === "skipped"}
           variant={tab === "skipped" ? "default" : "outline"}
           size="sm"
           onClick={() => setTab("skipped")}
@@ -204,8 +223,8 @@ function JobCard({
       </p>
       <p className="text-sm text-muted-foreground">
         {formatDeadline(card.deadline)}
-        {card.deadlinePassed ? " · Deadline passed" : ""}
       </p>
+      {card.blockedReason && <p className="text-sm">{card.blockedReason}</p>}
       {card.manualReason && card.status === "new_match" && (
         <p className="text-sm">{card.manualReason}</p>
       )}
@@ -221,7 +240,8 @@ function JobCard({
                 Tailor resume
               </Button>
             ) : (
-              card.nuworksUrl && (
+              card.nuworksUrl &&
+              !card.deadlinePassed && (
                 <Button size="sm" asChild>
                   <a
                     href={card.nuworksUrl}

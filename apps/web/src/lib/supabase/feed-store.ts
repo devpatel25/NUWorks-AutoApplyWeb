@@ -22,20 +22,23 @@ export function feedStore(client: SupabaseClient): FeedStore {
   return {
     async load() {
       if (!(await signedIn())) return { kind: "signed-out" };
-      const apps = await client
+      // One request: each application with its job embedded (RLS limits both to
+      // the student's own rows). Not "all jobs": that hits the row cap as old
+      // applications pile up. Not an id list: hundreds of ids could push the
+      // URL past the gateway's limit.
+      const { data, error } = await client
         .from("applications")
-        .select("id, job_id, status")
+        .select(`id, job_id, status, jobs(${JOB_COLUMNS})`)
         .in("status", FEED_STATUSES);
-      if (apps.error || !Array.isArray(apps.data)) return { kind: "error" };
-      const applications: unknown[] = apps.data;
-      if (applications.length === 0) {
-        return { kind: "ok", applications, jobs: [] };
+      if (error || !Array.isArray(data)) return { kind: "error" };
+      const applications: unknown[] = [];
+      const jobs: unknown[] = [];
+      for (const row of data as Record<string, unknown>[]) {
+        const { jobs: job, ...application } = row;
+        applications.push(application);
+        if (job !== null && typeof job === "object") jobs.push(job);
       }
-      // All of the student's own jobs (RLS), not an id list: hundreds of ids
-      // after a big first scrape could push the URL past the gateway's limit.
-      const jobs = await client.from("jobs").select(JOB_COLUMNS);
-      if (jobs.error || !Array.isArray(jobs.data)) return { kind: "error" };
-      return { kind: "ok", applications, jobs: jobs.data };
+      return { kind: "ok", applications, jobs };
     },
 
     async move(applicationId, from, to) {

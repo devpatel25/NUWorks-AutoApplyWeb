@@ -42,6 +42,8 @@ export type FeedCard = {
   /** Set when the posting must be applied to on NUworks by hand (FR-TLR-10). */
   manualReason: string | null;
   deadlinePassed: boolean;
+  /** Why the card has no way forward, or null when it has one. */
+  blockedReason: string | null;
   canTailor: boolean;
   canSkip: boolean;
   canRestore: boolean;
@@ -98,6 +100,13 @@ function toCard(
     manualReason: job.manual_reason,
   };
   const { status } = application;
+  // A posting past its deadline can never be approved (FR-APR-7), so tailoring
+  // it would only spend the student's Claude time. The shared status rules still
+  // allow the move; this is the feed's own choice.
+  const canTailor =
+    !deadlinePassed && canTransition("web", status, "tailoring", ctx);
+  const nuworksUrl = safeNuworksUrl(job.url);
+  const canRestore = canTransition("web", status, "new_match", ctx);
   return {
     applicationId: application.id,
     status,
@@ -107,13 +116,34 @@ function toCard(
     deadline: job.deadline,
     score: job.score,
     matchedTerms: job.matched_terms ?? [],
-    nuworksUrl: safeNuworksUrl(job.url),
+    nuworksUrl,
     manualReason: job.manual_reason,
     deadlinePassed,
-    canTailor: canTransition("web", status, "tailoring", ctx),
+    blockedReason: blockedReason(status, deadlinePassed, canTailor, nuworksUrl),
+    canTailor,
     canSkip: canTransition("web", status, "skipped", ctx),
-    canRestore: canTransition("web", status, "new_match", ctx),
+    canRestore,
   };
+}
+
+function blockedReason(
+  status: "new_match" | "skipped",
+  deadlinePassed: boolean,
+  canTailor: boolean,
+  nuworksUrl: string | null,
+): string | null {
+  if (status === "skipped") {
+    return deadlinePassed
+      ? "Deadline passed. This posting can't be restored."
+      : null;
+  }
+  if (deadlinePassed) {
+    return "Deadline passed. This posting can't be applied to any more.";
+  }
+  if (!canTailor && !nuworksUrl) {
+    return "This posting has no valid link, so it can't be opened from here. Skip it or find it on NUworks.";
+  }
+  return null;
 }
 
 /** Highest score first, then the nearest deadline (none last), then title. */
