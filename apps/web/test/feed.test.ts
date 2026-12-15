@@ -122,6 +122,58 @@ describe("FR-APR-2 card actions", () => {
     });
   });
 
+  test("FR-APR-2 a new match past its deadline can't be tailored, only skipped, and says why", () => {
+    const [card] = buildFeed(
+      [job("j1", { deadline: "2026-12-01T00:00:00Z" })],
+      [app("a1", "j1")],
+      NOW,
+    ).fresh;
+    expect(card).toMatchObject({
+      canTailor: false,
+      canSkip: true,
+      deadlinePassed: true,
+    });
+    expect(card?.blockedReason).toMatch(/can't be applied to any more/i);
+  });
+
+  test("FR-APR-2 the deadline day itself can still be tailored", () => {
+    const [card] = buildFeed(
+      [job("j1", { deadline: NOW.toISOString() })],
+      [app("a1", "j1")],
+      NOW,
+    ).fresh;
+    expect(card).toMatchObject({ canTailor: true, blockedReason: null });
+  });
+
+  test("FR-TLR-10 a manual posting with an unsafe link says it has no link", () => {
+    const [card] = buildFeed(
+      [
+        job("j1", {
+          manual_reason: "Needs a portfolio",
+          url: "https://example.com/x",
+        }),
+      ],
+      [app("a1", "j1")],
+      NOW,
+    ).fresh;
+    expect(card).toMatchObject({ nuworksUrl: null, canTailor: false });
+    expect(card?.blockedReason).toMatch(/no valid link/i);
+  });
+
+  test("FR-APR-2 a skipped job past its deadline says it can't be restored", () => {
+    const [card] = buildFeed(
+      [job("j1", { deadline: "2026-12-01T00:00:00Z" })],
+      [app("a1", "j1", "skipped")],
+      NOW,
+    ).skipped;
+    expect(card?.blockedReason).toMatch(/can't be restored/i);
+  });
+
+  test("FR-APR-2 a normal card has no blocked reason", () => {
+    const [card] = buildFeed([job("j1")], [app("a1", "j1")], NOW).fresh;
+    expect(card?.blockedReason).toBeNull();
+  });
+
   test("FR-APR-2 a skipped job can be restored before its deadline", () => {
     const [card] = buildFeed(
       [job("j1")],

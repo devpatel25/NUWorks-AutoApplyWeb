@@ -41,29 +41,32 @@ describe("FR-APR-2 feedStore.load", () => {
     expect(f.calls).toEqual([]);
   });
 
-  test("FR-APR-2 reads feed applications, then the student's jobs (no id list in the URL)", async () => {
+  test("FR-APR-2 one query reads the feed applications with their jobs embedded", async () => {
     const f = fakeClient([
-      { data: APPS, error: null },
-      { data: JOBS, error: null },
+      {
+        data: [
+          { ...APPS[0], jobs: JOBS[0] },
+          { id: "a2", job_id: "j2", status: "skipped", jobs: null },
+        ],
+        error: null,
+      },
     ]);
     expect(await feedStore(f.client).load()).toEqual({
       kind: "ok",
-      applications: APPS,
+      applications: [APPS[0], { id: "a2", job_id: "j2", status: "skipped" }],
       jobs: JOBS,
     });
     expect(f.calls).toEqual([
       ["from", "applications"],
-      ["select", "id, job_id, status"],
-      ["in", "status", ["new_match", "skipped"]],
-      ["from", "jobs"],
       [
         "select",
-        "id, title, employer, location, deadline, url, score, matched_terms, manual_reason",
+        "id, job_id, status, jobs(id, title, employer, location, deadline, url, score, matched_terms, manual_reason)",
       ],
+      ["in", "status", ["new_match", "skipped"]],
     ]);
   });
 
-  test("FR-APR-2 no feed applications means no jobs query", async () => {
+  test("FR-APR-2 no feed applications is an empty feed", async () => {
     const f = fakeClient([{ data: [], error: null }]);
     expect(await feedStore(f.client).load()).toEqual({
       kind: "ok",
@@ -77,12 +80,7 @@ describe("FR-APR-2 feedStore.load", () => {
 
   test.each([
     [[{ data: null, error: { code: "500" } }]],
-    [
-      [
-        { data: APPS, error: null },
-        { data: null, error: { code: "500" } },
-      ],
-    ],
+    [[{ data: { not: "a list" }, error: null }]],
   ])("FR-APR-2 a read error is reported", async (replies) => {
     const f = fakeClient(replies);
     expect(await feedStore(f.client).load()).toEqual({ kind: "error" });

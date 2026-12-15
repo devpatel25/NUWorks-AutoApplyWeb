@@ -124,7 +124,7 @@ describe("FR-APR-2 feed", () => {
     );
     expect(store.move).toHaveBeenCalledWith("a1", "new_match", "skipped");
 
-    fireEvent.click(screen.getByRole("tab", { name: /skipped/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^skipped/i }));
     fireEvent.click(
       within(card("Data Analyst Co-op")).getByRole("button", {
         name: /restore/i,
@@ -133,7 +133,7 @@ describe("FR-APR-2 feed", () => {
     await waitFor(() =>
       expect(store.move).toHaveBeenCalledWith("a1", "skipped", "new_match"),
     );
-    fireEvent.click(screen.getByRole("tab", { name: /new/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^new/i }));
     expect(await screen.findByText("Data Analyst Co-op")).toBeTruthy();
   });
 
@@ -146,13 +146,84 @@ describe("FR-APR-2 feed", () => {
       />,
     );
     await screen.findByText("Robotics Co-op");
-    fireEvent.click(screen.getByRole("tab", { name: /skipped/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^skipped/i }));
     const old = within(card("Old Skipped Co-op"));
     expect(
       (old.getByRole("button", { name: /restore/i }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
     expect(old.getByText(/deadline passed/i)).toBeTruthy();
+    expect(old.getByText(/can't be restored/i)).toBeTruthy();
+  });
+
+  test("FR-APR-2 a posting past its deadline offers neither Tailor nor Open on NUworks, and says why", async () => {
+    const data: FeedLoaded = {
+      kind: "ok",
+      jobs: [
+        job("j1", { title: "Closed Co-op", deadline: "2020-01-01T00:00:00Z" }),
+      ],
+      applications: [app("a1", "j1")],
+    };
+    render(
+      <FeedView
+        store={fakeFeed(data)}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    await screen.findByText("Closed Co-op");
+    const closed = within(card("Closed Co-op"));
+    expect(closed.queryByRole("button", { name: /tailor/i })).toBeNull();
+    expect(closed.queryByRole("link", { name: /open on nuworks/i })).toBeNull();
+    expect(closed.getByText(/can't be applied to any more/i)).toBeTruthy();
+    expect(
+      (closed.getByRole("button", { name: /skip/i }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  test("FR-TLR-10 a manual posting with an unsafe link says it has no link", async () => {
+    const data: FeedLoaded = {
+      kind: "ok",
+      jobs: [
+        job("j1", {
+          title: "Odd Link Co-op",
+          manual_reason: "Apply on NUworks: needs a portfolio",
+          url: "https://example.com/elsewhere",
+        }),
+      ],
+      applications: [app("a1", "j1")],
+    };
+    render(
+      <FeedView
+        store={fakeFeed(data)}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    await screen.findByText("Odd Link Co-op");
+    const odd = within(card("Odd Link Co-op"));
+    expect(odd.queryByRole("link")).toBeNull();
+    expect(odd.getByText(/no valid link/i)).toBeTruthy();
+  });
+
+  test("FR-APR-2 the tabs are toggle buttons that say which one is showing", async () => {
+    render(
+      <FeedView
+        store={fakeFeed()}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    await screen.findByText("Robotics Co-op");
+    expect(screen.queryByRole("tab")).toBeNull();
+    const fresh = screen.getByRole("button", { name: /^new/i });
+    const skipped = screen.getByRole("button", { name: /^skipped/i });
+    expect(fresh.getAttribute("aria-pressed")).toBe("true");
+    expect(skipped.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(skipped);
+    expect(fresh.getAttribute("aria-pressed")).toBe("false");
+    expect(skipped.getAttribute("aria-pressed")).toBe("true");
   });
 
   test("FR-TLR-10 a manual-only posting offers Open on NUworks instead of Tailor", async () => {
@@ -186,6 +257,18 @@ describe("FR-APR-2 feed", () => {
     );
     expect(await screen.findByText(FEED_MESSAGES.refused)).toBeTruthy();
     await waitFor(() => expect(store.load).toHaveBeenCalledTimes(2));
+  });
+
+  test("FR-ONB-2 a refused move reloads the rows without re-checking setup", async () => {
+    const store = fakeFeed(DATA, "refused");
+    const progress = fakeProgress();
+    render(<FeedView store={store} progress={progress} navigate={vi.fn()} />);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(
+      within(card("Robotics Co-op")).getByRole("button", { name: /skip/i }),
+    );
+    await waitFor(() => expect(store.load).toHaveBeenCalledTimes(2));
+    expect(progress.load).toHaveBeenCalledTimes(1);
   });
 
   test("FR-APR-2 a failed move keeps the card and shows an error", async () => {
