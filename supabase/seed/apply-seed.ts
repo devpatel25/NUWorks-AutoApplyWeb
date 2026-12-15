@@ -26,12 +26,30 @@ export async function runInTransaction(
 
 export async function applySeed(db: Queryable, s: SeedData): Promise<void> {
   const u = s.user.id;
-  // auth.users insert: GoTrue's sign-up hook is bypassed on purpose, no email is sent.
+  // Raw auth.users insert: GoTrue's sign-up hook is bypassed on purpose. GoTrue still has to
+  // find this user to email a sign-in code, so it needs the default instance_id, empty-string
+  // tokens (NULLs break its row scan) and an email identity. Rerun also repairs older seeds.
   await db.query(
-    `insert into auth.users (id, aud, role, email, email_confirmed_at, created_at, updated_at,
-                             raw_app_meta_data, raw_user_meta_data)
-     values ($1, 'authenticated', 'authenticated', $2, now(), now(), now(), '{}', '{}')
-     on conflict (id) do nothing`,
+    `insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at, created_at,
+                             updated_at, raw_app_meta_data, raw_user_meta_data,
+                             confirmation_token, recovery_token, email_change,
+                             email_change_token_new)
+     values ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2,
+             now(), now(), now(), '{"provider":"email","providers":["email"]}', '{}',
+             '', '', '', '')
+     on conflict (id) do update set
+       instance_id = excluded.instance_id, confirmation_token = '', recovery_token = '',
+       email_change = '', email_change_token_new = '',
+       raw_app_meta_data = excluded.raw_app_meta_data`,
+    [u, s.user.email],
+  );
+  await db.query(
+    `insert into auth.identities (id, user_id, provider_id, provider, identity_data,
+                                  last_sign_in_at, created_at, updated_at)
+     values (gen_random_uuid(), $1::uuid, $1::text, 'email',
+             jsonb_build_object('sub', $1::text, 'email', $2::text, 'email_verified', true),
+             now(), now(), now())
+     on conflict (provider_id, provider) do nothing`,
     [u, s.user.email],
   );
 
