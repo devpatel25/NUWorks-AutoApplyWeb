@@ -234,3 +234,30 @@ describe("FR-ANL-1 applications list", () => {
     );
   });
 });
+
+describe("FR-APR-3 link to the review screen", () => {
+  test("FR-APR-3 only applications waiting for approval link to their review", async () => {
+    render(
+      <ApplicationsView
+        store={fakeStore({
+          ...DATA,
+          jobs: [...DATA.jobs, job("j3", { title: "Web Co-op" })],
+          applications: [
+            ...DATA.applications,
+            app("a3", "j3", "pending_approval"),
+          ],
+        } as ApplicationsLoaded)}
+        progress={fakeProgress()}
+        navigate={vi.fn()}
+      />,
+    );
+    await screen.findByText("Web Co-op");
+    const link = within(row("Web Co-op")).getByRole("link", {
+      name: "Review and approve",
+    });
+    expect(link.getAttribute("href")).toBe("/review/a3");
+    expect(
+      within(row("Robotics Co-op")).queryByRole("link", { name: /review/i }),
+    ).toBeNull();
+  });
+});
