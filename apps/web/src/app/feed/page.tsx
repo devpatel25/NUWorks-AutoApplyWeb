@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
+import { FeedScreen } from "@/components/feed-screen";
 
 export const metadata: Metadata = { title: "Feed · NUworks Auto-Apply" };
 
-// FR-ONB-2 where finished setup lands. ponytail: the real feed of matching
-// postings (FR-APR-2) replaces this page in W3 (#57).
+// FR-APR-2 the feed: matching NUworks postings, best match first.
 export default function FeedPage() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
-      <h1 className="text-3xl font-semibold tracking-tight">Your feed</h1>
-      <p className="text-muted-foreground">
-        Setup is done. Matching NUworks postings will show here once your laptop
-        agent finishes its first check.
-      </p>
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
+      <div className="space-y-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Your feed</h1>
+        <p className="text-muted-foreground">
+          New NUworks postings that match your profile. Tailor the ones worth
+          it; nothing is submitted until you approve it.
+        </p>
+      </div>
+      <FeedScreen />
     </main>
   );
 }
