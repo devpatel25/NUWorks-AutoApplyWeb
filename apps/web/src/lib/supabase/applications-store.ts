@@ -1,5 +1,6 @@
-// FR-ANL-1 the applications list through Supabase as the signed-in student. RLS
-// (#25) limits reads to the student's own rows. Read only: nothing is changed.
+// FR-ANL-1 the applications list through Supabase as the signed-in student, and
+// FR-ANL-2 marking an outcome. RLS (#25) limits reads and writes to the
+// student's own rows; the column grant allows only status, outcome, outcome_at.
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { LIST_STATUSES } from "@/lib/applications";
@@ -12,7 +13,10 @@ import { supabaseSettings } from "@/lib/sign-in";
 const APPLICATION_COLUMNS =
   "id, job_id, status, approved_at, submitted_at, failure_reason, outcome, jobs(id, title, employer, first_seen_at)";
 
-export function applicationsStore(client: SupabaseClient): ApplicationsStore {
+export function applicationsStore(
+  client: SupabaseClient,
+  now: () => Date = () => new Date(),
+): ApplicationsStore {
   return {
     async load() {
       const { data: auth } = await client.auth.getSession();
@@ -23,6 +27,14 @@ export function applicationsStore(client: SupabaseClient): ApplicationsStore {
         .in("status", [...LIST_STATUSES]);
       if (apps.error || !Array.isArray(apps.data)) return { kind: "error" };
       return { kind: "ok", applications: apps.data };
+    },
+
+    async setOutcome(applicationId, outcome) {
+      void client;
+      void now;
+      void applicationId;
+      void outcome;
+      return "error";
     },
   };
 }
@@ -41,5 +53,8 @@ export function browserApplicationsStore(): ApplicationsStore | null {
     (store ??= applicationsStore(
       createBrowserClient(settings.url, settings.anonKey),
     ));
-  return { load: () => get().load() };
+  return {
+    load: () => get().load(),
+    setOutcome: (id, outcome) => get().setOutcome(id, outcome),
+  };
 }

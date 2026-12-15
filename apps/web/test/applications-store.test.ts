@@ -17,6 +17,8 @@ function fakeClient(replies: Reply[], session = true) {
     const c = {
       select: (...a: unknown[]) => (calls.push(["select", ...a]), c),
       in: (...a: unknown[]) => (calls.push(["in", ...a]), c),
+      update: (...a: unknown[]) => (calls.push(["update", ...a]), c),
+      eq: (...a: unknown[]) => (calls.push(["eq", ...a]), c),
       then: (ok: (r: Reply) => unknown) => Promise.resolve(reply).then(ok),
     };
     return c;
@@ -77,6 +79,52 @@ describe("FR-ANL-1 applicationsStore.load", () => {
     expect(await applicationsStore(f.client).load()).toEqual({
       kind: "error",
     });
+  });
+});
+
+describe("FR-ANL-2 applicationsStore.setOutcome", () => {
+  const NOW = new Date("2026-12-15T12:00:00Z");
+
+  test("FR-ANL-2 saves the outcome and its time, only on a submitted row", async () => {
+    const f = fakeClient([{ data: [{ id: "a1" }], error: null }]);
+    expect(
+      await applicationsStore(f.client, () => NOW).setOutcome(
+        "a1",
+        "interview",
+      ),
+    ).toBe("ok");
+    expect(f.calls).toEqual([
+      ["from", "applications"],
+      [
+        "update",
+        { outcome: "interview", outcome_at: "2026-12-15T12:00:00.000Z" },
+      ],
+      ["eq", "id", "a1"],
+      ["eq", "status", "submitted"],
+      ["select", "id"],
+    ]);
+  });
+
+  test("FR-ANL-2 no row changed means refused (not submitted, or not yours)", async () => {
+    const f = fakeClient([{ data: [], error: null }]);
+    expect(
+      await applicationsStore(f.client, () => NOW).setOutcome("a1", "reject"),
+    ).toBe("refused");
+  });
+
+  test("FR-ANL-2 a write error is reported", async () => {
+    const f = fakeClient([{ data: null, error: { code: "42501" } }]);
+    expect(
+      await applicationsStore(f.client, () => NOW).setOutcome("a1", "ghosted"),
+    ).toBe("error");
+  });
+
+  test("FR-ANL-2 no session means signed out, and nothing is written", async () => {
+    const f = fakeClient([], false);
+    expect(
+      await applicationsStore(f.client, () => NOW).setOutcome("a1", "ghosted"),
+    ).toBe("signed-out");
+    expect(f.calls).toEqual([]);
   });
 });
 

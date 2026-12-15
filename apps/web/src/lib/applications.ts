@@ -41,6 +41,12 @@ export const APPLICATION_MESSAGES = {
   emptyFilter: "No applications with this status.",
 } as const;
 
+// FR-ANL-2 what the outcome buttons say when a save doesn't go through.
+export const OUTCOME_MESSAGES = {
+  saveFailed: "Couldn't save the outcome. Check your connection and try again.",
+  refused: "Only submitted applications can get an outcome.",
+} as const;
+
 export const ListJobRow = z.object({
   id: z.string(),
   title: z.string(),
@@ -74,6 +80,8 @@ export type ListItem = {
   outcome: string | null;
   /** The raw outcome, for filtering. */
   outcomeValue: Outcome | null;
+  /** FR-ANL-2 only submitted applications can be marked. */
+  canMarkOutcome: boolean;
 };
 
 export type StatusOption = { value: StatusFilter; label: string };
@@ -84,6 +92,9 @@ const OUTCOME_LABELS = {
   reject: "Rejected",
   ghosted: "No reply",
 } as const;
+
+/** FR-ANL-2 the one-tap outcome buttons, in order. */
+export const OUTCOME_CHOICES: readonly { value: Outcome; label: string }[] = [];
 
 const DAY = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -146,6 +157,7 @@ export function buildApplications(
         failureReason: status === "failed" ? a.failure_reason : null,
         outcome: a.outcome === null ? null : OUTCOME_LABELS[a.outcome],
         outcomeValue: a.outcome,
+        canMarkOutcome: false,
       };
       const activity =
         time(a.submitted_at) ??
@@ -208,4 +220,15 @@ export function outcomeOptions(items: readonly ListItem[]): OutcomeOption[] {
       })`,
     })),
   ];
+}
+
+/** FR-ANL-2 the list after one application's outcome was saved. */
+export function withOutcome(
+  items: readonly ListItem[],
+  applicationId: string,
+  outcome: Outcome,
+): ListItem[] {
+  void applicationId;
+  void outcome;
+  return [...items];
 }
