@@ -55,6 +55,19 @@ test("FR-ONB-3 valid code -> 200, 43-char token, only hashes stored", async () =
   );
 });
 
+test.each(["abcd2345", "  abcd2345\n", " ABCD2345 "])(
+  "FR-ONB-3 pasted code %j is trimmed and uppercased before hashing",
+  async (code) => {
+    const { store, route } = setup();
+    const res = await post(route, { ...ok, code });
+    expect(res.status).toBe(200);
+    expect(store.claimCode).toHaveBeenCalledWith(
+      sha("ABCD2345"),
+      new Date(NOW).toISOString(),
+    );
+  },
+);
+
 test("FR-ONB-3 unknown, used or expired code -> 401, no device created", async () => {
   const { store, route } = setup(null);
   const res = await post(route, ok);

@@ -97,7 +97,7 @@ describe("FR-APR-3 reviewStore.load", () => {
       ["from", "jobs"],
       [
         "select",
-        "id, title, employer, location, deadline, description, manual_reason",
+        "id, title, employer, location, deadline, description, manual_reason, required_docs",
       ],
       ["eq", "id", "j1"],
       ["maybeSingle"],

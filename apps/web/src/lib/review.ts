@@ -20,6 +20,8 @@ export const ReviewJobRow = z.object({
   deadline: z.string().nullable(),
   description: z.string().nullable(),
   manual_reason: z.string().nullable(),
+  // Which documents the posting asks for (doc_type values, incl. transcript).
+  required_docs: z.array(z.string()).default([]),
 });
 
 export const ReviewApplicationRow = z.object({
@@ -80,6 +82,8 @@ export const REVIEW_MESSAGES = {
   noDocuments: "No documents yet.",
   regenerating: "A document is being redone. Approve turns on when it's ready.",
   missingPdf: "A document has no PDF yet.",
+  missingRequired: "This posting asks for a document that isn't ready yet.",
+  unreadable: "A document couldn't be read, so this can't be approved yet.",
   noPdf: "PDF not available",
 } as const;
 
@@ -115,7 +119,10 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
   const { status, approved_at } = application.data;
   const { deadline, manual_reason } = job.data;
 
-  const rows = parseAll(ReviewDocumentRow, input.documents).sort(
+  const parsedRows = parseAll(ReviewDocumentRow, input.documents);
+  // A row we can't read must block Approve, not vanish (sameVersions fails closed).
+  const unreadable = parsedRows.length !== input.documents.length;
+  const rows = parsedRows.sort(
     (a, b) => DOC_ORDER.indexOf(a.doc_type) - DOC_ORDER.indexOf(b.doc_type),
   );
   const documents: ReviewDocument[] = rows.map((d) => ({
@@ -141,13 +148,19 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     ? REVIEW_MESSAGES.notPending
     : !canTransition("web", status, "approved", ctx)
       ? REVIEW_MESSAGES.deadlinePassed
-      : documents.length === 0
-        ? REVIEW_MESSAGES.noDocuments
-        : documents.some((d) => d.regenerating)
-          ? REVIEW_MESSAGES.regenerating
-          : documents.some((d) => d.pdfUrl === null)
-            ? REVIEW_MESSAGES.missingPdf
-            : null;
+      : unreadable
+        ? REVIEW_MESSAGES.unreadable
+        : documents.length === 0
+          ? REVIEW_MESSAGES.noDocuments
+          : job.data.required_docs.some(
+                (t) => t in DOC_LABELS && !rows.some((d) => d.doc_type === t),
+              )
+            ? REVIEW_MESSAGES.missingRequired
+            : documents.some((d) => d.regenerating)
+              ? REVIEW_MESSAGES.regenerating
+              : documents.some((d) => d.pdfUrl === null)
+                ? REVIEW_MESSAGES.missingPdf
+                : null;
 
   const day = formatDay(deadline);
   return {
