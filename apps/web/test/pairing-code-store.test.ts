@@ -92,3 +92,13 @@ describe("FR-ONB-3 lookupUser", () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe("FR-ONB-3 lookupUser timeout", () => {
+  test("FR-ONB-3 the Auth lookup carries an abort signal so a slow Auth cannot hang the route", async () => {
+    const calls = stubFetch([
+      new Response(JSON.stringify({ id: "u-1" }), { status: 200 }),
+    ]);
+    await lookupUser("tok");
+    expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
+  });
+});

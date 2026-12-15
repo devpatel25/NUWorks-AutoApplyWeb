@@ -10,6 +10,7 @@ export const lookupUser: UserLookup = async (accessToken) => {
   if (!url || !anonKey) return null;
   const res = await fetch(`${url}/auth/v1/user`, {
     cache: "no-store",
+    signal: AbortSignal.timeout(5000),
     headers: { apikey: anonKey, authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) return null;
