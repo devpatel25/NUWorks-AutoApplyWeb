@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ProfileForm } from "@/components/profile-form";
+import { ProfileScreen } from "@/components/profile-screen";
 
 export const metadata: Metadata = {
   title: "Your profile · NUworks Auto-Apply",
@@ -16,7 +16,7 @@ export default function ProfilePage() {
           so keep it accurate.
         </p>
       </div>
-      <ProfileForm />
+      <ProfileScreen />
     </main>
   );
 }
