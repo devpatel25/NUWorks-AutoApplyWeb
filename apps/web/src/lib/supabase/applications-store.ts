@@ -11,7 +11,7 @@ import { supabaseSettings } from "@/lib/sign-in";
 // 1000-row page cap can't drop an application's job. Only what a row shows;
 // the job description stays in the database.
 const APPLICATION_COLUMNS =
-  "id, job_id, status, approved_at, submitted_at, failure_reason, outcome, jobs(id, title, employer, first_seen_at)";
+  "id, job_id, status, approved_at, submitted_at, failure_reason, outcome, jobs(id, title, employer, first_seen_at, deadline)";
 
 export function applicationsStore(
   client: SupabaseClient,
@@ -43,6 +43,12 @@ export function applicationsStore(
       if (saved.error || !Array.isArray(saved.data)) return "error";
       return saved.data.length === 0 ? "refused" : "ok";
     },
+
+    async retry(applicationId, to) {
+      void applicationId;
+      void to;
+      return "error";
+    },
   };
 }
 
@@ -63,5 +69,6 @@ export function browserApplicationsStore(): ApplicationsStore | null {
   return {
     load: () => get().load(),
     setOutcome: (id, outcome) => get().setOutcome(id, outcome),
+    retry: (id, to) => get().retry(id, to),
   };
 }
