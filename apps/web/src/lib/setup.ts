@@ -48,6 +48,7 @@ export const STEP_INFO: Record<SetupStep, StepInfo> = {
   extras: {
     title: "Fine-tune your matches",
     body: "How recent postings must be, keywords and companies to skip, how often to check, and quiet hours.",
+    link: { href: "/filters", label: "Open your filters" },
   },
 };
 
