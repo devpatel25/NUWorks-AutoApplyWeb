@@ -241,10 +241,9 @@ describe("FR-APR-3 link to the review screen", () => {
       <ApplicationsView
         store={fakeStore({
           ...DATA,
-          jobs: [...DATA.jobs, job("j3", { title: "Web Co-op" })],
           applications: [
             ...DATA.applications,
-            app("a3", "j3", "pending_approval"),
+            app("a3", job("j3", { title: "Web Co-op" }), "pending_approval"),
           ],
         } as ApplicationsLoaded)}
         progress={fakeProgress()}
