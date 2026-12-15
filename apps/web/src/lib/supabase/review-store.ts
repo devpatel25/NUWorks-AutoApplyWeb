@@ -9,7 +9,7 @@ import type { ReviewResult, ReviewStore } from "@/lib/review-store";
 import { supabaseSettings } from "@/lib/sign-in";
 
 const JOB_COLUMNS =
-  "id, title, employer, location, deadline, description, manual_reason";
+  "id, title, employer, location, deadline, description, manual_reason, required_docs";
 const DOCUMENT_COLUMNS = "id, doc_type, version, pdf_path, pending_request";
 const BUCKET = "resumes";
 // Signed PDF links last 10 minutes; reloading the page makes new ones.

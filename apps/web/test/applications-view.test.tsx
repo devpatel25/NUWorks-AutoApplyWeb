@@ -240,9 +240,9 @@ describe("FR-APR-3 link to the review screen", () => {
     render(
       <ApplicationsView
         store={fakeStore({
-          kind: "ok",
+          ...DATA,
           applications: [
-            ...(DATA.kind === "ok" ? DATA.applications : []),
+            ...DATA.applications,
             app("a3", job("j3", { title: "Web Co-op" }), "pending_approval"),
           ],
         })}
