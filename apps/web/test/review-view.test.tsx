@@ -122,6 +122,34 @@ describe("FR-APR-3 review screen", () => {
     expect(store.load).toHaveBeenCalledTimes(2);
   });
 
+  test("FR-APR-3 after Approve the screen stays mounted and doesn't say there's nothing to approve", async () => {
+    const store = fakeStore();
+    store.load
+      .mockResolvedValueOnce(DATA)
+      .mockResolvedValueOnce({
+        ...DATA,
+        application: reviewApp({ status: "approved" }),
+      });
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(approve());
+    await screen.findByText(REVIEW_MESSAGES.approved);
+    expect(screen.queryByText("Loading this application…")).toBeNull();
+    expect(screen.queryByText(REVIEW_MESSAGES.notPending)).toBeNull();
+  });
+
+  test("FR-APR-3 if the reload after Approve fails, the Approved note stays", async () => {
+    const store = fakeStore();
+    store.load
+      .mockResolvedValueOnce(DATA)
+      .mockResolvedValueOnce({ kind: "error" });
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(approve());
+    await screen.findByText(new RegExp(REVIEW_MESSAGES.approved));
+    expect(screen.getByText("Robotics Co-op")).toBeTruthy();
+  });
+
   test("FR-APR-3 Approve is off while a document is being redone, and says why", async () => {
     show(
       fakeStore({

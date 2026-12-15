@@ -80,6 +80,8 @@ export const REVIEW_MESSAGES = {
   noDocuments: "No documents yet.",
   regenerating: "A document is being redone. Approve turns on when it's ready.",
   missingPdf: "A document has no PDF yet.",
+  missingRequired: "This posting asks for a document that isn't ready yet.",
+  unreadable: "A document couldn't be read, so this can't be approved yet.",
   noPdf: "PDF not available",
 } as const;
 
