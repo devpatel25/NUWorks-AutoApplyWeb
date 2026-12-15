@@ -61,27 +61,113 @@ export const SavedFilters = z.object({
   quiet_hours: z.object({ start: z.string(), end: z.string() }).nullish(),
 });
 
+const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+const DEFAULT_DAYS = 30;
+const DEFAULT_INTERVAL = 30;
+
+function isDays(n: number): n is FiltersRow["posted_within_days"] {
+  return (POSTED_WITHIN_DAYS as readonly number[]).includes(n);
+}
+
+/** One entry per comma or line, trimmed; blanks and repeats (any case) dropped. */
+function splitList(text: string): string[] {
+  const seen = new Set<string>();
+  return text
+    .split(/[,\n]/)
+    .map((s) => s.trim())
+    .filter((s) => {
+      const key = s.toLowerCase();
+      if (s === "" || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+function listError(items: readonly string[]): string | null {
+  if (items.length > MAX_LIST_ITEMS) return FILTERS_MESSAGES.tooMany;
+  if (items.some((s) => s.length > MAX_ITEM_LENGTH))
+    return FILTERS_MESSAGES.tooLong;
+  return null;
+}
+
+/** Whole minutes in the polite range, or null. */
+function parseInterval(text: string): number | null {
+  if (!/^\d+$/.test(text.trim())) return null;
+  const n = Number(text.trim());
+  return n >= MIN_INTERVAL && n <= MAX_INTERVAL ? n : null;
+}
+
 /** The form for a saved row, or the table defaults when there's none. */
 export function formFromRow(row: unknown): FiltersForm {
-  void row;
+  const parsed = SavedFilters.safeParse(row);
+  const r = parsed.success ? parsed.data : {};
+  const days = r.posted_within_days;
   return {
-    postedWithinDays: "",
-    excludeKeywords: "",
-    excludeCompanies: "",
-    checkIntervalMin: "",
-    quietStart: "",
-    quietEnd: "",
+    postedWithinDays: String(
+      days !== null && days !== undefined && isDays(days) ? days : DEFAULT_DAYS,
+    ),
+    excludeKeywords: (r.exclude_keywords ?? []).join("\n"),
+    excludeCompanies: (r.exclude_companies ?? []).join("\n"),
+    checkIntervalMin: String(r.check_interval_min ?? DEFAULT_INTERVAL),
+    quietStart: r.quiet_hours?.start ?? "",
+    quietEnd: r.quiet_hours?.end ?? "",
   };
 }
 
 /** Checks the form; on success, the row to save. */
 export function parseFilters(form: FiltersForm): ParsedFilters {
-  void form;
-  return { ok: false, errors: {} };
+  const errors: Partial<Record<FiltersField, string>> = {};
+
+  const days = Number(form.postedWithinDays);
+  if (!isDays(days)) errors.postedWithinDays = FILTERS_MESSAGES.postedWithin;
+
+  const keywords = splitList(form.excludeKeywords);
+  const keywordError = listError(keywords);
+  if (keywordError) errors.excludeKeywords = keywordError;
+  const companies = splitList(form.excludeCompanies);
+  const companyError = listError(companies);
+  if (companyError) errors.excludeCompanies = companyError;
+
+  const interval = parseInterval(form.checkIntervalMin);
+  if (interval === null) errors.checkIntervalMin = FILTERS_MESSAGES.interval;
+
+  const start = form.quietStart.trim();
+  const end = form.quietEnd.trim();
+  let quiet: FiltersRow["quiet_hours"] = null;
+  if (start !== "" || end !== "") {
+    if (start === "" || end === "") {
+      errors[start === "" ? "quietEnd" : "quietStart"] =
+        FILTERS_MESSAGES.quietBoth;
+    } else if (!TIME.test(start)) {
+      errors.quietStart = FILTERS_MESSAGES.quietTime;
+    } else if (!TIME.test(end)) {
+      errors.quietEnd = FILTERS_MESSAGES.quietTime;
+    } else if (start === end) {
+      errors.quietStart = FILTERS_MESSAGES.quietSame;
+    } else {
+      quiet = { start, end };
+    }
+  }
+
+  if (Object.keys(errors).length > 0 || !isDays(days) || interval === null) {
+    return { ok: false, errors };
+  }
+  return {
+    ok: true,
+    row: {
+      posted_within_days: days,
+      exclude_keywords: keywords,
+      exclude_companies: companies,
+      check_interval_min: interval,
+      quiet_hours: quiet,
+    },
+  };
 }
 
 /** Interval choices: the fixed list, plus a saved value that isn't in it. */
 export function intervalOptions(current: string): number[] {
-  void current;
-  return [];
+  const n = parseInterval(current);
+  const all: number[] = [...CHECK_INTERVALS];
+  if (n !== null && !all.includes(n)) all.push(n);
+  return all.sort((a, b) => a - b);
 }

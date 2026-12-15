@@ -5,15 +5,40 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { FiltersStore } from "@/lib/filters-store";
 import { supabaseSettings } from "@/lib/sign-in";
 
+const FILTER_COLUMNS =
+  "posted_within_days, exclude_keywords, exclude_companies, check_interval_min, quiet_hours";
+
 export function filtersStore(client: SupabaseClient): FiltersStore {
+  async function userId(): Promise<string | null> {
+    const { data } = await client.auth.getSession();
+    return data.session?.user.id ?? null;
+  }
+
   return {
     async load() {
-      void client;
-      return { kind: "error" };
+      const id = await userId();
+      if (!id) return { kind: "signed-out" };
+      const { data, error } = await client
+        .from("search_configs")
+        .select(FILTER_COLUMNS)
+        .eq("user_id", id)
+        .maybeSingle();
+      if (error) return { kind: "error" };
+      return { kind: "ok", row: data ?? null };
     },
+
+    // One row per student (user_id is the key): insert on the first save,
+    // update after. RLS checks user_id is the signed-in student.
     async save(row) {
-      void row;
-      return "error";
+      const id = await userId();
+      if (!id) return "signed-out";
+      const { data, error } = await client
+        .from("search_configs")
+        .upsert({ user_id: id, ...row }, { onConflict: "user_id" })
+        .select("user_id");
+      return !error && Array.isArray(data) && data.length === 1
+        ? "ok"
+        : "error";
     },
   };
 }
