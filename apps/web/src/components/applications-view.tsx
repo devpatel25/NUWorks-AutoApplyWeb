@@ -6,6 +6,11 @@ import { Button } from "@/components/ui/button";
 import {
   APPLICATION_MESSAGES,
   type ListItem,
+  OUTCOME_CHOICES,
+  OUTCOME_MESSAGES,
+  type Outcome,
+  RETRY_MESSAGES,
+  type RetryTarget,
   type OutcomeFilter,
   type StatusFilter,
   buildApplications,
@@ -14,6 +19,8 @@ import {
   isStatusFilter,
   outcomeOptions,
   statusOptions,
+  withOutcome,
+  withRetry,
 } from "@/lib/applications";
 import type { ApplicationsStore } from "@/lib/applications-store";
 import { SETUP_DONE, startPath } from "@/lib/setup";
@@ -32,8 +39,17 @@ type View =
   | { kind: "error"; message: string }
   | { kind: "ready"; items: ListItem[] };
 
+type RowNote = {
+  applicationId: string;
+  message: string;
+  /** "error" is announced as an alert, "info" as a polite status. */
+  tone: "error" | "info";
+};
+
 // FR-ANL-1: the student's applications with status and dates, filterable by
-// status. Rules live in lib/applications.ts.
+// status. FR-ANL-2: one tap marks a submitted application's outcome, and it can
+// be changed later. FR-APR-8: Retry moves a failed application on again.
+// Rules live in lib/applications.ts.
 export function ApplicationsView({ store, progress, navigate }: Props) {
   const [view, setView] = useState<View>(
     store
@@ -42,6 +58,8 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
   );
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [outcomeFilter, setOutcomeFilter] = useState<OutcomeFilter>("all");
+  const [saving, setSaving] = useState<string | null>(null);
+  const [rowNote, setRowNote] = useState<RowNote | null>(null);
 
   const load = useCallback(async () => {
     if (!store) return;
@@ -75,6 +93,69 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The row updates in place on success, so filters and scroll stay put.
+  const markOutcome = async (applicationId: string, outcome: Outcome) => {
+    if (!store) return;
+    setSaving(applicationId);
+    setRowNote(null);
+    const result = await store
+      .setOutcome(applicationId, outcome)
+      .catch(() => "error" as const);
+    setSaving(null);
+    if (result === "signed-out") {
+      navigate(startPath(false, SETUP_DONE));
+      return;
+    }
+    if (result === "ok") {
+      setView((v) =>
+        v.kind === "ready"
+          ? {
+              kind: "ready",
+              items: withOutcome(v.items, applicationId, outcome),
+            }
+          : v,
+      );
+      return;
+    }
+    setRowNote({
+      applicationId,
+      tone: "error",
+      message:
+        result === "refused"
+          ? OUTCOME_MESSAGES.refused
+          : OUTCOME_MESSAGES.saveFailed,
+    });
+  };
+
+  const retry = async (applicationId: string, to: RetryTarget) => {
+    if (!store) return;
+    setSaving(applicationId);
+    setRowNote(null);
+    const result = await store
+      .retry(applicationId, to)
+      .catch(() => "error" as const);
+    setSaving(null);
+    if (result === "signed-out") {
+      navigate(startPath(false, SETUP_DONE));
+      return;
+    }
+    if (result === "ok") {
+      setView((v) =>
+        v.kind === "ready"
+          ? { kind: "ready", items: withRetry(v.items, applicationId, to) }
+          : v,
+      );
+      setRowNote({ applicationId, tone: "info", message: RETRY_MESSAGES[to] });
+      return;
+    }
+    setRowNote({
+      applicationId,
+      tone: "error",
+      message:
+        result === "refused" ? RETRY_MESSAGES.refused : RETRY_MESSAGES.failed,
+    });
+  };
 
   if (view.kind === "loading") {
     return <p className="text-muted-foreground">Loading your applications…</p>;
@@ -151,7 +232,17 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
         <ul className="space-y-3">
           {shown.map((item) => (
             <li key={item.applicationId}>
-              <ApplicationRow item={item} />
+              <ApplicationRow
+                item={item}
+                saving={saving === item.applicationId}
+                note={
+                  rowNote?.applicationId === item.applicationId ? rowNote : null
+                }
+                onMark={(outcome) =>
+                  void markOutcome(item.applicationId, outcome)
+                }
+                onRetry={(to) => void retry(item.applicationId, to)}
+              />
             </li>
           ))}
         </ul>
@@ -160,7 +251,15 @@ export function ApplicationsView({ store, progress, navigate }: Props) {
   );
 }
 
-function ApplicationRow({ item }: { item: ListItem }) {
+type RowProps = {
+  item: ListItem;
+  saving: boolean;
+  note: RowNote | null;
+  onMark: (outcome: Outcome) => void;
+  onRetry: (to: RetryTarget) => void;
+};
+
+function ApplicationRow({ item, saving, note, onMark, onRetry }: RowProps) {
   return (
     <article className="space-y-1 rounded-lg border p-4">
       <div className="flex items-start justify-between gap-2">
@@ -175,6 +274,49 @@ function ApplicationRow({ item }: { item: ListItem }) {
         <p className="text-sm text-destructive">Reason: {item.failureReason}</p>
       )}
       {item.outcome && <p className="text-sm">Outcome: {item.outcome}</p>}
+      {item.canMarkOutcome && (
+        <div
+          role="group"
+          aria-label={`Outcome for ${item.title}`}
+          className="flex flex-wrap gap-2 pt-1"
+        >
+          {OUTCOME_CHOICES.map((choice) => {
+            const current = item.outcomeValue === choice.value;
+            return (
+              <Button
+                key={choice.value}
+                size="sm"
+                variant={current ? "default" : "outline"}
+                aria-pressed={current}
+                disabled={saving}
+                onClick={() => onMark(choice.value)}
+              >
+                {choice.label}
+              </Button>
+            );
+          })}
+        </div>
+      )}
+      {item.retryTo && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={saving}
+          onClick={() => item.retryTo && onRetry(item.retryTo)}
+        >
+          Retry
+        </Button>
+      )}
+      {note &&
+        (note.tone === "error" ? (
+          <p role="alert" className="text-sm text-destructive">
+            {note.message}
+          </p>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {note.message}
+          </p>
+        ))}
       {item.status === "pending_approval" && (
         <Link
           href={`/review/${item.applicationId}`}
