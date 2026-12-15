@@ -94,7 +94,8 @@ const OUTCOME_LABELS = {
 } as const;
 
 /** FR-ANL-2 the one-tap outcome buttons, in order. */
-export const OUTCOME_CHOICES: readonly { value: Outcome; label: string }[] = [];
+export const OUTCOME_CHOICES: readonly { value: Outcome; label: string }[] =
+  OUTCOMES.map((value) => ({ value, label: OUTCOME_LABELS[value] }));
 
 const DAY = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -157,7 +158,7 @@ export function buildApplications(
         failureReason: status === "failed" ? a.failure_reason : null,
         outcome: a.outcome === null ? null : OUTCOME_LABELS[a.outcome],
         outcomeValue: a.outcome,
-        canMarkOutcome: false,
+        canMarkOutcome: status === "submitted",
       };
       const activity =
         time(a.submitted_at) ??
@@ -228,7 +229,9 @@ export function withOutcome(
   applicationId: string,
   outcome: Outcome,
 ): ListItem[] {
-  void applicationId;
-  void outcome;
-  return [...items];
+  return items.map((item) =>
+    item.applicationId === applicationId
+      ? { ...item, outcome: OUTCOME_LABELS[outcome], outcomeValue: outcome }
+      : item,
+  );
 }

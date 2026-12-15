@@ -29,12 +29,19 @@ export function applicationsStore(
       return { kind: "ok", applications: apps.data };
     },
 
+    // Only a submitted row changes; anything else (or another student's row,
+    // hidden by RLS) updates nothing and is reported as refused.
     async setOutcome(applicationId, outcome) {
-      void client;
-      void now;
-      void applicationId;
-      void outcome;
-      return "error";
+      const { data: auth } = await client.auth.getSession();
+      if (auth.session === null) return "signed-out";
+      const saved = await client
+        .from("applications")
+        .update({ outcome, outcome_at: now().toISOString() })
+        .eq("id", applicationId)
+        .eq("status", "submitted")
+        .select("id");
+      if (saved.error || !Array.isArray(saved.data)) return "error";
+      return saved.data.length === 0 ? "refused" : "ok";
     },
   };
 }
