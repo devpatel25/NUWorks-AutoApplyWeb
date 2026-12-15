@@ -88,7 +88,12 @@ describe("FR-ONB-3 pairing code", () => {
     ).toBeTruthy();
     expect(screen.getByText("Expires in 10:00")).toBeTruthy();
 
-    act(() => vi.advanceTimersByTime(61_000));
+    // Flush the pending passive effect so the 1s interval exists before time
+    // moves; otherwise a slow run advances the clock with no interval yet.
+    await act(async () => {});
+    await act(async () => {
+      vi.advanceTimersByTime(61_000);
+    });
     expect(screen.getByText("Expires in 8:59")).toBeTruthy();
   });
 
@@ -99,7 +104,10 @@ describe("FR-ONB-3 pairing code", () => {
       await screen.findByRole("button", { name: "Get a pairing code" }),
     );
     await screen.findByText("ABCD2345");
-    act(() => vi.advanceTimersByTime(10 * 60_000));
+    await act(async () => {});
+    await act(async () => {
+      vi.advanceTimersByTime(10 * 60_000);
+    });
     expect(screen.queryByText("ABCD2345")).toBeNull();
     expect(screen.getByText(PAIRING_MESSAGES.expired)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Get a new code" }));
