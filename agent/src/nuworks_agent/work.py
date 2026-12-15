@@ -182,9 +182,9 @@ def work_once(
     submits cut short by an expired session, and finished work whose report failed.
 
     The agent may not move `submitting` back to `approved`, and /work lists only
-    `tailoring` and `approved`, so these are kept here and finished first. They are
-    lost if the agent restarts (see the persist-carry issue); D10 adds stuck-
-    `submitting` recovery.
+    `tailoring` and `approved`, so these are kept here and finished first. A restart
+    loses the carry itself: ReportingClient keeps unsent submit-phase reports on disk
+    (replayed at startup) and `recover_stuck` settles apps left `submitting`.
     """
     carry = interrupted if interrupted is not None else []
     carried = {a["id"] for a in carry}

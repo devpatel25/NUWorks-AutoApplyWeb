@@ -20,6 +20,7 @@ from nuworks_agent.wire import (
     make_submit,
     make_tailor,
     recover_stuck,
+    replay_unsent,
 )
 
 UID = "11111111-1111-4111-8111-111111111111"
@@ -469,3 +470,139 @@ def test_fr_apr_6_dry_run_state_never_persists_inflight_but_tracks_uploads() -> 
     assert st.inflight() == {} and LocalState().inflight() == {}
     st.apply(AID, ("n",), ())
     assert [t.nuworks_document_id for t in LocalState().tracked()] == ["n"]
+
+
+class FlakyApi(FakeApi):
+    """Fails record_uploads / report_status with `fail` while it is set."""
+
+    fail: Exception | None = None
+
+    def record_uploads(self, *a: Any) -> None:
+        if self.fail:
+            raise self.fail
+        super().record_uploads(*a)
+
+    def report_status(
+        self, app_id: str, status: str, reason: str | None = None
+    ) -> None:
+        if self.fail:
+            raise self.fail
+        super().report_status(app_id, status, reason)
+
+
+def test_fr_apr_8_unreported_final_status_survives_a_restart() -> None:
+    state = LocalState()
+    state.set_inflight(AID, JOB)
+    a = FlakyApi()
+    a.fail = api.ApiError("status failed (502)")
+    with pytest.raises(api.ApiError):
+        ReportingClient(a, state).report_status(AID, "failed", "real reason")
+    # restart: new process, new objects, healthy app
+    a2, state2 = FlakyApi(), LocalState()
+    replay_unsent(ReportingClient(a2, state2), state2)
+    assert a2.calls == [("status", AID, "failed", "real reason")]
+    assert LocalState().unsent() == [] and LocalState().inflight() == {}
+
+
+def test_fr_apr_8_unreported_uploads_survive_a_restart() -> None:
+    a = FlakyApi()
+    a.fail = api.ApiError("uploads failed (502)")
+    with pytest.raises(api.ApiError):
+        ReportingClient(a, LocalState()).record_uploads(AID, ("n1",), ("o1",))
+    a2, state2 = FlakyApi(), LocalState()
+    replay_unsent(ReportingClient(a2, state2), state2)
+    assert a2.calls == [("uploads", AID, ("n1",), ("o1",))]
+    assert LocalState().unsent() == []
+
+
+def test_fr_apr_8_retry_in_session_neither_duplicates_nor_lingers() -> None:
+    state = LocalState()
+    state.set_inflight(AID, JOB)
+    a = FlakyApi()
+    c = ReportingClient(a, state)
+    a.fail = api.ApiError("502")
+    for _ in range(2):
+        with pytest.raises(api.ApiError):
+            c.report_status(AID, "submitted")
+    assert len(LocalState().unsent()) == 1
+    a.fail = None
+    c.report_status(AID, "submitted")
+    assert LocalState().unsent() == []
+
+
+def test_fr_apr_8_only_submit_phase_reports_are_persisted() -> None:
+    a = FlakyApi()
+    a.fail = api.ApiError("502")
+    c = ReportingClient(a, LocalState())
+    for status in ("pending_approval", "failed"):  # no inflight mark: tailoring phase
+        with pytest.raises(api.ApiError):
+            c.report_status(AID, status, "r" if status == "failed" else None)
+    assert LocalState().unsent() == []
+
+
+def test_fr_apr_8_replay_drops_a_409_and_keeps_a_blip() -> None:
+    state = LocalState()
+    state.set_inflight(AID, JOB)
+    a = FlakyApi()
+    a.fail = api.ApiError("502")
+    with pytest.raises(api.ApiError):
+        ReportingClient(a, state).report_status(AID, "submitted")
+    replay_unsent(ReportingClient(a, state), state)  # still down
+    assert len(LocalState().unsent()) == 1
+    a.fail = api.Conflict("409")
+    replay_unsent(ReportingClient(a, state), state)  # app moved on
+    assert LocalState().unsent() == []
+
+
+def test_fr_apr_8_replay_stops_a_failing_app_but_not_the_others() -> None:
+    state = LocalState()
+    other = "33333333-3333-4333-8333-333333333333"
+    state.add_unsent(AID, "uploads", [["n"], []])
+    state.add_unsent(AID, "status", ["submitted", None])
+    state.add_unsent(other, "status", ["failed", "x"])
+    sent: list[tuple[Any, ...]] = []
+
+    class Half(FlakyApi):
+        def record_uploads(self, *args: Any) -> None:
+            if args[0] == AID:
+                raise api.ApiError("502")
+            sent.append(args)
+
+        def report_status(
+            self, app_id: str, status: str, reason: str | None = None
+        ) -> None:
+            sent.append((app_id, status, reason))
+
+    replay_unsent(ReportingClient(Half(), state), state)
+    assert sent == [
+        (other, "failed", "x")
+    ]  # AID's status was not sent before its uploads
+    assert [u["kind"] for u in LocalState().unsent()] == ["uploads", "status"]
+
+
+def test_fr_apr_8_dry_run_state_persists_no_unsent() -> None:
+    st = DryRunState()
+    st.add_unsent(AID, "status", ["submitted", None])
+    assert st.unsent() == [] and LocalState().unsent() == []
+
+
+def test_fr_apr_8_a_401_keeps_the_report_for_after_re_pairing() -> None:
+    state = LocalState()
+    state.set_inflight(AID, JOB)
+    a = FlakyApi()
+    a.fail = api.Unauthorized("revoked")
+    with pytest.raises(api.Unauthorized):
+        ReportingClient(a, state).report_status(AID, "submitted")
+    assert len(LocalState().unsent()) == 1
+
+
+def test_fr_apr_8_replay_keeps_everything_and_re_raises_on_a_401() -> None:
+    state = LocalState()
+    state.set_inflight(AID, JOB)
+    state.add_unsent(AID, "uploads", [["n"], []])
+    state.add_unsent(AID, "status", ["submitted", None])
+    a = FlakyApi()
+    a.fail = api.Unauthorized("revoked")
+    with pytest.raises(api.Unauthorized):
+        replay_unsent(ReportingClient(a, state), state)
+    assert len(LocalState().unsent()) == 2

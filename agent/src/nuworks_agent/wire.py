@@ -41,9 +41,13 @@ class LocalState:
         path = session.config_dir() / STATE_FILE
         try:
             raw = json.loads(path.read_text())
-            return {"tracked": list(raw["tracked"]), "inflight": dict(raw["inflight"])}
+            return {
+                "tracked": list(raw["tracked"]),
+                "inflight": dict(raw["inflight"]),
+                "unsent": list(raw.get("unsent", [])),  # older files lack it
+            }
         except FileNotFoundError:
-            return {"tracked": [], "inflight": {}}
+            return {"tracked": [], "inflight": {}, "unsent": []}
         except (ValueError, KeyError, TypeError):
             # Corrupt: do not read it as empty (that forgets the cap-reset uploads and any
             # application in flight). Keep it for the student and start clean.
@@ -54,7 +58,7 @@ class LocalState:
                 "Check NUworks for leftover documents.",
                 file=sys.stderr,
             )
-            return {"tracked": [], "inflight": {}}
+            return {"tracked": [], "inflight": {}, "unsent": []}
 
     def _save(self, data: dict[str, Any]) -> None:
         session.write_private_json(STATE_FILE, data)
@@ -93,6 +97,24 @@ class LocalState:
         if d["inflight"].pop(app_id, None) is not None:
             self._save(d)
 
+    def unsent(self) -> list[dict[str, Any]]:
+        """Submit-phase reports the app has not acknowledged (ids and statuses only)."""
+        return list(self._load()["unsent"])
+
+    def add_unsent(self, app_id: str, kind: str, args: list[Any]) -> None:
+        step = {"app_id": app_id, "kind": kind, "args": args}
+        d = self._load()
+        if step not in d["unsent"]:
+            d["unsent"].append(step)
+            self._save(d)
+
+    def drop_unsent(self, app_id: str, kind: str, args: list[Any]) -> None:
+        step = {"app_id": app_id, "kind": kind, "args": args}
+        d = self._load()
+        if step in d["unsent"]:
+            d["unsent"].remove(step)
+            self._save(d)
+
 
 class ReportingClient:
     """Wraps the ApiClient for the work loop. Marks an application as in flight before
@@ -115,8 +137,17 @@ class ReportingClient:
     ) -> None:
         if status == "submitting" and app_id in self._jobs:
             self._state.set_inflight(app_id, self._jobs[app_id])
+        # FR-APR-8: only submit-phase finals are kept for a restart; a tailoring-phase
+        # report is redone anyway because /work lists the app again.
+        keep = status in FINAL and app_id in self._state.inflight()
         try:
-            self.inner.report_status(app_id, status, failure_reason)
+            self._send(
+                app_id,
+                "status",
+                [status, failure_reason],
+                keep,
+                lambda: self.inner.report_status(app_id, status, failure_reason),
+            )
         except api.Conflict:
             if status in FINAL:
                 self._state.clear_inflight(app_id)
@@ -127,7 +158,33 @@ class ReportingClient:
     def record_uploads(
         self, app_id: str, uploaded: tuple[str, ...], deleted: tuple[str, ...]
     ) -> None:
-        self.inner.record_uploads(app_id, uploaded, deleted)
+        self._send(
+            app_id,
+            "uploads",
+            [list(uploaded), list(deleted)],
+            True,
+            lambda: self.inner.record_uploads(app_id, uploaded, deleted),
+        )
+
+    def _send(
+        self,
+        app_id: str,
+        kind: str,
+        args: list[Any],
+        keep: bool,
+        call: Callable[[], None],
+    ) -> None:
+        """Run `call`; a blip leaves the report in the local state file (FR-APR-8)."""
+        try:
+            call()
+        except api.Conflict:
+            self._state.drop_unsent(app_id, kind, args)  # 409 can never succeed
+            raise
+        except api.ApiError:  # includes Unauthorized: it can succeed after re-pairing
+            if keep:
+                self._state.add_unsent(app_id, kind, args)
+            raise
+        self._state.drop_unsent(app_id, kind, args)
 
     def heartbeat(self, *, last_scrape_at: str | None, nuworks_session: str) -> None:
         self.inner.heartbeat(
@@ -174,6 +231,12 @@ class DryRunState(LocalState):
         pass
 
     def clear_inflight(self, app_id: str) -> None:
+        pass
+
+    def unsent(self) -> list[dict[str, Any]]:
+        return []
+
+    def add_unsent(self, app_id: str, kind: str, args: list[Any]) -> None:
         pass
 
 
@@ -343,6 +406,27 @@ def recover_stuck(client: ReportingClient, nw: Any, state: LocalState) -> None:
             pass  # the app moved on; ReportingClient already cleared the mark
         except api.ApiError:
             pass  # keep the mark, try again next start
+
+
+def replay_unsent(client: ReportingClient, state: LocalState) -> None:
+    """FR-APR-8: re-send reports a restart cut off, in order, before `recover_stuck`.
+    A failing app is skipped (its later steps need the earlier ones); others go on.
+    A report that landed but lost its reply is sent again next start and gets a 409,
+    which drops it. A 401 keeps everything and propagates."""
+    blocked: set[str] = set()
+    for s in state.unsent():
+        if s["app_id"] in blocked:
+            continue
+        try:
+            if s["kind"] == "uploads":
+                up, dele = s["args"]
+                client.record_uploads(s["app_id"], tuple(up), tuple(dele))
+            else:
+                client.report_status(s["app_id"], *s["args"])
+        except api.Unauthorized:
+            raise
+        except api.ApiError:  # a 409 was dropped by the client; a blip stays for later
+            blocked.add(s["app_id"])
 
 
 @contextmanager
