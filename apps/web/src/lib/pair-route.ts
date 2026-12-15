@@ -30,6 +30,12 @@ export const makePairRoute =
       } catch {
         return Response.json({ error: "invalid_json" }, { status: 400 });
       }
+      // Pasted codes may be lowercase or padded; codes are generated uppercase.
+      if (json && typeof json === "object" && "code" in json) {
+        const { code } = json;
+        if (typeof code === "string")
+          json = { ...json, code: code.trim().toUpperCase() };
+      }
       const parsed = PairRequest.safeParse(json);
       if (!parsed.success)
         return Response.json(
