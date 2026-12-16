@@ -453,3 +453,18 @@ def test_401_is_never_retried() -> None:
     with pytest.raises(api.Unauthorized):
         run_paced(c, [model(1)])
     assert c.attempts == 1
+
+
+def test_fr_agt_6_nuworks_state_defaults_ok_and_round_trips(home: Path) -> None:
+    assert session.nuworks_state() == "ok"
+    session.record_nuworks_state("expired")
+    assert session.nuworks_state() == "expired"
+    (home / "nuworks_session.json").write_text("not json")
+    assert session.nuworks_state() == "ok"  # unreadable: fall back, never raise
+
+
+def test_fr_agt_6_run_records_expired_then_ok_for_the_work_loop() -> None:
+    go(FakeClient(), [], check_session=lambda: "expired")
+    assert session.nuworks_state() == "expired"
+    go(FakeClient(), [])
+    assert session.nuworks_state() == "ok"

@@ -554,3 +554,63 @@ def test_fr_agt_6_revoked_token_on_heartbeat_ends_the_loop() -> None:
             sleep=lambda _: polls.update(i=polls["i"] + 1),
             stop=lambda: polls["i"] >= 3,  # red guard: never loop forever
         )
+
+
+def _session_run(
+    c: FakeClient,
+    stored: dict[str, str],
+    *,
+    submit: Any = never,
+    tailor: Any = never,
+    polls: int = 1,
+) -> None:
+    n = {"i": 0}
+    work_session(
+        c,
+        tailor=tailor,
+        submit=submit,
+        sleep=lambda _: n.update(i=n["i"] + 1),
+        stop=lambda: n["i"] >= polls,
+        nuworks_state=lambda: stored["v"],
+        record_nuworks_state=lambda v: stored.update(v=v),
+    )
+
+
+def test_fr_agt_6_idle_pass_reports_the_stored_expired_state_not_ok() -> None:
+    c, stored = FakeClient([]), {"v": "expired"}  # `agent run` saw the expiry
+    _session_run(c, stored)
+    assert [b[1] for b in c.beats] == ["expired", "expired"]  # before and after
+    assert stored["v"] == "expired"
+
+
+def test_fr_agt_6_successful_submit_proves_session_ok_and_stores_it() -> None:
+    c, stored = FakeClient([app("a1", "approved")]), {"v": "expired"}
+    _session_run(c, stored, submit=ok_submit)
+    assert [b[1] for b in c.beats] == ["expired", "ok"]
+    assert stored["v"] == "ok"
+
+
+def test_fr_agt_6_expiry_seen_by_the_work_pass_is_stored_for_other_loops() -> None:
+    def expired(_: dict[str, Any]) -> SubmitResult:
+        raise SessionExpired()
+
+    c, stored = FakeClient([app("a1", "approved")]), {"v": "ok"}
+    _session_run(c, stored, submit=expired)
+    assert [b[1] for b in c.beats] == ["ok", "expired"]
+    assert stored["v"] == "expired"
+
+
+def test_fr_agt_6_heartbeat_is_sent_before_a_long_pass_starts() -> None:
+    order: list[str] = []
+
+    class C(FakeClient):
+        def heartbeat(
+            self, *, last_scrape_at: str | None, nuworks_session: str
+        ) -> None:
+            order.append("beat")
+
+    def slow_tailor(_: dict[str, Any]) -> None:
+        order.append("tailor")
+
+    _session_run(C([app("a1", "tailoring")]), {"v": "ok"}, tailor=slow_tailor)
+    assert order == ["beat", "tailor", "beat"]
