@@ -76,7 +76,7 @@ const hex32 = (n: number) => n.toString(16).padStart(32, "0");
 const DAY = 86_400_000;
 
 const USER_ID = uuid(1, 1);
-const EMAIL = "demo.student@northeastern.edu";
+export const DEFAULT_DEMO_EMAIL = "demo.student@northeastern.edu";
 
 interface Row {
   title: string;
@@ -231,14 +231,17 @@ const ROWS: Row[] = [
   },
 ];
 
-export function buildSeed(now: Date): SeedData {
+export function buildSeed(
+  now: Date,
+  email: string = DEFAULT_DEMO_EMAIL,
+): SeedData {
   const at = (days: number) =>
     new Date(now.getTime() + days * DAY).toISOString();
 
   const profile: Profile = {
     contact: {
       full_name: "Demo Student",
-      email: EMAIL,
+      email,
       phone: null,
       location: "Boston, MA",
     },
@@ -314,7 +317,7 @@ export function buildSeed(now: Date): SeedData {
         application_id: id,
         doc_type: "resume",
         content_json: {
-          contact: { full_name: "Demo Student", email: EMAIL },
+          contact: { full_name: "Demo Student", email },
           skills: ["Python", "TypeScript", "React"],
           summary: "Fictional demo resume.",
         },
@@ -327,7 +330,7 @@ export function buildSeed(now: Date): SeedData {
   return {
     user: {
       id: USER_ID,
-      email: EMAIL,
+      email,
       display_name: "Demo Student",
       setup_step: "feed",
     },

@@ -4,6 +4,8 @@
 // Limit: the guard cannot know which project is production. It trusts SEED_STAGING_REF to be
 // staging; naming the production ref there passes. What it does catch is a URL that points at
 // some other project than the one named, including shared poolers (ref only in the username).
+import { DEFAULT_DEMO_EMAIL } from "./seed-data.ts";
+
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 export function assertSafeTarget(
@@ -42,4 +44,19 @@ export function assertSafeTarget(
     return;
   }
   throw new Error("seed: set SEED_TARGET=local or SEED_TARGET=staging");
+}
+
+// Hosted demo signs in through a real inbox: SEED_DEMO_EMAIL replaces the fictional address.
+// Checked before the database is touched; the message never repeats the value.
+export function resolveDemoEmail(
+  env: Record<string, string | undefined>,
+): string {
+  const raw = env.SEED_DEMO_EMAIL?.trim();
+  if (!raw) return DEFAULT_DEMO_EMAIL;
+  const email = raw.toLowerCase();
+  if (!/^[a-z0-9._%+-]+@northeastern\.edu$/.test(email))
+    throw new Error(
+      "seed: SEED_DEMO_EMAIL must be a valid @northeastern.edu address",
+    );
+  return email;
 }
