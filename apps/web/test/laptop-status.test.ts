@@ -69,6 +69,12 @@ describe("FR-AGT-6 laptopStatus", () => {
     });
   });
 
+  test("FR-AGT-6 the first check can take a while, so waiting doesn't claim it isn't running", () => {
+    expect(laptopStatus(input({ heartbeat: null }), NOW).text).toBe(
+      "Your laptop is paired but hasn't checked in yet. Its first check can take a while. If it isn't running, run this on your laptop:",
+    );
+  });
+
   test("FR-AGT-6 a recent check-in is online, with when it last checked NUworks", () => {
     expect(laptopStatus(input(), NOW)).toEqual({
       kind: "online",
@@ -140,7 +146,12 @@ describe("FR-AGT-6 laptopStatus", () => {
       version: "0.1.0",
       nuworks_session: "expired",
     });
-    expect(laptopStatus(input({ heartbeat: expired }), NOW).kind).toBe("login");
+    expect(laptopStatus(input({ heartbeat: expired }), NOW)).toEqual({
+      kind: "login",
+      tone: "warn",
+      text: "Your NUworks login on your laptop ran out, and the laptop stopped checking. Log in again, then start it, by running these on your laptop:",
+      command: "agent login\nagent run",
+    });
   });
 
   test("FR-AGT-6 an unreadable check-in counts as not checked in", () => {
