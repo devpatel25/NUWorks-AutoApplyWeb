@@ -142,6 +142,10 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
   const rows = parsedRows.sort(
     (a, b) => DOC_ORDER.indexOf(a.doc_type) - DOC_ORDER.indexOf(b.doc_type),
   );
+  const due = deadline === null ? null : Date.parse(deadline);
+  // Same rule as the status guard: the deadline itself still counts as in time.
+  const deadlinePassed =
+    due !== null && !Number.isNaN(due) && due < now.getTime();
   const documents: ReviewDocument[] = rows.map((d) => ({
     id: d.id,
     label: DOC_LABELS[d.doc_type],
@@ -149,13 +153,13 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     regenerating: d.pending_request !== "none",
     pdfUrl: d.pdf_path === null ? null : (input.pdfUrls[d.id] ?? null),
     content: isContent(d.content_json) ? d.content_json : null,
-    canChange: status === "pending_approval" && d.pending_request === "none",
+    // Not after the deadline: the result could never be approved.
+    canChange:
+      status === "pending_approval" &&
+      d.pending_request === "none" &&
+      !deadlinePassed,
   }));
 
-  const due = deadline === null ? null : Date.parse(deadline);
-  // Same rule as the status guard: the deadline itself still counts as in time.
-  const deadlinePassed =
-    due !== null && !Number.isNaN(due) && due < now.getTime();
   const ctx = {
     approvedAt: approved_at,
     deadlinePassed,

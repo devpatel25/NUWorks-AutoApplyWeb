@@ -10,7 +10,7 @@ export const MAX_NOTE = 500;
 
 export const CHANGE_MESSAGES = {
   noteEmpty: "Say what should change.",
-  noteTooLong: `Keep the note under ${MAX_NOTE} characters.`,
+  noteTooLong: `Keep the note to ${MAX_NOTE} characters or fewer.`,
   sentRedo:
     "Sent. Your laptop will redo this document. Approve turns on when it's ready.",
   sentEdit:
@@ -105,7 +105,8 @@ export function applyEdits(
   const copy = structuredClone(content);
   for (const field of editableFields(content)) {
     const raw = values[fieldKey(field.path)];
-    if (raw === undefined) continue;
+    // An untouched field stays exactly as it was, spaces and all.
+    if (raw === undefined || raw === field.value) continue;
     setAt(
       copy,
       field.path,
