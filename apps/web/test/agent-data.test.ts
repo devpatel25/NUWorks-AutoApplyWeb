@@ -145,3 +145,63 @@ test("FR-APR-4 a failed query throws without echoing the URL or body", async () 
   expect((err as Error).message).not.toContain(USER);
   expect((err as Error).message).not.toContain("secret body");
 });
+
+const uploadsInput = {
+  uploads: [
+    { nuworks_document_id: "d1", application_id: APP, is_transcript: false },
+    { nuworks_document_id: "d2", application_id: null, is_transcript: true },
+  ],
+  deleted_ids: ["d0"],
+};
+const appLookup = (c: Call) =>
+  c.method === "GET" && c.url.includes("applications?");
+
+test("FR-AGT-5 recordUploads inserts idempotently under the token's user_id", async () => {
+  stub((c) =>
+    appLookup(c)
+      ? Response.json([{ status: "submitting" }])
+      : Response.json([]),
+  );
+  expect(await agentData.recordUploads(USER, uploadsInput)).toBe("ok");
+  const post = calls.find(
+    (c) => c.method === "POST" && c.url.includes("agent_uploads"),
+  );
+  expect(post?.url).toContain("on_conflict=user_id,nuworks_document_id");
+  const rows = JSON.parse(post?.body ?? "[]");
+  expect(rows).toHaveLength(2);
+  expect(rows.every((r: { user_id: string }) => r.user_id === USER)).toBe(true);
+  expect(rows[0]).toMatchObject({
+    nuworks_document_id: "d1",
+    application_id: APP,
+    is_transcript: false,
+  });
+});
+
+test("FR-AGT-5 recordUploads refuses another student's application and writes nothing", async () => {
+  stub((c) => (appLookup(c) ? Response.json([]) : Response.json([])));
+  expect(await agentData.recordUploads(USER, uploadsInput)).toBe("not_found");
+  expect(calls.some((c) => c.method !== "GET")).toBe(false);
+});
+
+test("FR-AGT-5 recordUploads soft-deletes only the caller's own live rows", async () => {
+  stub((c) =>
+    appLookup(c)
+      ? Response.json([{ status: "submitting" }])
+      : Response.json([]),
+  );
+  await agentData.recordUploads(USER, uploadsInput);
+  const patch = calls.find((c) => c.method === "PATCH");
+  expect(patch?.url).toContain("agent_uploads");
+  expect(patch?.url).toContain(`user_id=eq.${USER}`);
+  expect(patch?.url).toMatch(/nuworks_document_id=in\.\(.*d0.*\)/);
+  expect(patch?.url).toContain("deleted_at=is.null");
+  expect(Object.keys(JSON.parse(patch?.body ?? "{}"))).toEqual(["deleted_at"]);
+});
+
+test("FR-AGT-5 recordUploads with nothing to record makes no write", async () => {
+  stub(() => Response.json([]));
+  expect(
+    await agentData.recordUploads(USER, { uploads: [], deleted_ids: [] }),
+  ).toBe("ok");
+  expect(calls).toHaveLength(0);
+});
