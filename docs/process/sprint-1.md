@@ -34,9 +34,9 @@ Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2)
 
 **What went badly**
 
-- **Merge lag.** Most Sprint 1 PRs were opened Dec 6 to 7 but merged on Dec 13 (#15, #16, #23, #25, #30, #31), because the PRs were stacked on each other and reviewed late. The board showed "Done" days before `main` had the code. Only #14 and #17 merged inside the sprint (Dec 8).
-- **The zeroshot PATH hack.** The zeroshot run added machine-specific `PATH` lines to `scripts/test.sh` and `scripts/check.sh` (commit `283e179`). They worked on one laptop and would have broken CI and the partner's machine. Found in review on Dec 6 and removed.
+- **Foundation landed late.** The milestone was due Dec 8, but only #14 and #17 merged by then. The status rules (#15) and contract (#16) were opened Dec 5 and 6 and sat in stacked review until Dec 13. The CI, core tables and status-trigger PRs (#23, #25, #30, #31) were only opened Dec 12 to 13. The board showed the issues "Done" before `main` had the code.
+- **The zeroshot PATH hack.** The zeroshot run added machine-specific `PATH` lines to `scripts/test.sh` and `scripts/check.sh` (commit `283e179`). They worked on one laptop and would have broken CI and the partner's machine. Removed in `1403381`.
 - **The corepack pnpm break.** Corepack's pnpm shim could not run pnpm 12 on this machine, which is what caused the PATH hack in the first place. Fix: install pnpm globally with npm. The README still says `corepack enable`; that needs a recheck on a clean machine.
 - No refactor commits in the first features, so the red, green, refactor history was thin for the HW4 rubric.
 
-**Carry to Sprint 2.** Merge stacked PRs sooner, check scripts for machine-specific paths in review, keep one PR per FR group.
+**Carry to Sprint 2.** Open and merge foundation PRs sooner, check scripts for machine-specific paths in review, keep one PR per FR group.
