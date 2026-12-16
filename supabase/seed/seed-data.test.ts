@@ -91,6 +91,15 @@ describe("buildSeed", () => {
     expect(seed.user.email).toMatch(/^demo\./);
   });
 
+  it("uses an email override everywhere and keeps the fixed user id", () => {
+    const o = buildSeed(NOW, "pat.el@northeastern.edu");
+    expect(o.user.id).toBe(seed.user.id);
+    expect(o.user.email).toBe("pat.el@northeastern.edu");
+    expect(o.profile.contact.email).toBe("pat.el@northeastern.edu");
+    const json = JSON.stringify(o);
+    expect(json).not.toContain("demo.student@northeastern.edu");
+  });
+
   it("is deterministic for a given clock", () => {
     expect(buildSeed(NOW)).toEqual(seed);
   });

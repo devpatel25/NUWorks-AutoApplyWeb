@@ -1,7 +1,7 @@
 // The seed must never touch production: a local database, or a hosted one whose project ref
 // the operator names in SEED_STAGING_REF and that ref appears in the host or the username.
 import { describe, expect, it } from "vitest";
-import { assertSafeTarget } from "./guard.ts";
+import { assertSafeTarget, resolveDemoEmail } from "./guard.ts";
 
 const LOCAL = "postgresql://postgres:x@127.0.0.1:54322/postgres";
 const DIRECT =
@@ -96,5 +96,39 @@ describe("assertSafeTarget", () => {
     } catch (e) {
       expect(String(e)).not.toContain("postgres:x");
     }
+  });
+});
+
+// FR-ONB-1: hosted demo signs in through a real inbox, so the seed email is overridable.
+describe("resolveDemoEmail", () => {
+  it("defaults to the fictional demo address when unset or blank", () => {
+    expect(resolveDemoEmail({})).toBe("demo.student@northeastern.edu");
+    expect(resolveDemoEmail({ SEED_DEMO_EMAIL: "  " })).toBe(
+      "demo.student@northeastern.edu",
+    );
+  });
+
+  it("accepts an @northeastern.edu override, trimmed and lowercased", () => {
+    expect(
+      resolveDemoEmail({ SEED_DEMO_EMAIL: " Pat.El@Northeastern.EDU " }),
+    ).toBe("pat.el@northeastern.edu");
+  });
+
+  it.each([
+    "someone@gmail.com",
+    "a@northeastern.edu.evil.com",
+    "a@mail.northeastern.edu",
+    "@northeastern.edu",
+    "not an email@northeastern.edu",
+    "a@@northeastern.edu",
+  ])("refuses %s without echoing it", (bad) => {
+    let msg = "";
+    try {
+      resolveDemoEmail({ SEED_DEMO_EMAIL: bad });
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).toMatch(/SEED_DEMO_EMAIL/);
+    expect(msg).not.toContain(bad);
   });
 });
