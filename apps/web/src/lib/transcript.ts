@@ -6,10 +6,9 @@ export const TRANSCRIPT_MESSAGES = {
   loadFailed: "Couldn't load your transcript setting. Check your connection.",
   saveFailed: "Couldn't save that. Check your connection and try again.",
   signedOut: "Sign in to save your transcript setting.",
-  savedOn:
-    "Saved. Postings that ask for a transcript can now be approved, and your laptop adds your file.",
+  savedOn: "Saved. Postings that ask for a transcript can now be approved.",
   savedOff:
     "Saved. Postings that ask for a transcript will wait until you turn this on again.",
   explain:
-    "Your laptop uploads your transcript to NUworks once, as your own document, and reuses it. The file never comes to this app; it only remembers this switch.",
+    "Tick this once your transcript is ready on your laptop and in your NUworks documents. The file never comes to this app; it only remembers this switch.",
 } as const;
