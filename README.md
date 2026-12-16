@@ -10,19 +10,32 @@ CS6983 Project 3 (pair project). Spec: [docs/PRD.md](docs/PRD.md). Agent API: [d
 
 Two halves, joined by Supabase:
 
-```text
- Your laptop (agent, Python)                 Web app (Next.js on Vercel)
- ---------------------------                 ---------------------------
- log in to NUworks (SSO + Duo)               sign in with a 6-digit email code
- scrape new postings, score them   --jobs--> feed: Tailor or Skip
- write the resume with `claude -p` <-Tailor- review: posting next to the PDF
- upload the PDF                    --docs--> Approve or Skip
- submit on NUworks                 <-Approve applications list: status and dates
- report submitted / failed         --status-> pairing screen, profile editor
-                    \                         /
-                     Supabase: Postgres + Row Level Security,
-                     private PDF storage, email sign-in
+```mermaid
+flowchart LR
+  Phone["Student phone (PWA)"]
+  NU["NUworks (Symplicity)"]
+  subgraph Laptop["Student laptop"]
+    Agent["Python agent: Playwright + claude -p"]
+  end
+  subgraph Web["Next.js (hosting: #52)"]
+    Pages["Web app screens"]
+    API["/api/agent/v1 routes"]
+  end
+  subgraph SB["Supabase"]
+    DB[("Postgres + RLS")]
+    Store[("Storage: resumes")]
+    Auth["Auth: email code"]
+  end
+  Agent <-->|"login, scrape, submit"| NU
+  Agent -->|"device token"| API
+  Agent -->|"PDF upload with /session JWT"| Store
+  Phone -->|"review, Tailor, Skip, Approve"| Pages
+  Pages --> DB
+  Pages --> Auth
+  API --> DB
 ```
+
+The agent never gets the service role key and never submits before the Approve tap. It learns about Tailor and Approve by polling `/work` every 30 to 60 seconds (Realtime is planned, see FR-APR-4). Approve on the review screen is the only way an application reaches `approved`.
 
 - **The agent** runs only on your laptop. It does everything that needs NUworks or Claude. Your NUworks password, SSO/Duo session and Claude login never leave the laptop.
 - **The web app** is the control panel: sign-in, profile, feed, review and approve, applications list, pairing the laptop.
@@ -43,6 +56,13 @@ Two halves, joined by Supabase:
 | Agent                   | `agent pair`, `agent login`, `agent run`, `agent work`, `agent nuworks-check` (see [agent/README.md](agent/README.md)) |
 
 Still to come: outcome marking and the analytics page (FR-ANL-2, FR-ANL-4), push alerts, and the hosted deploy (issue #52).
+
+## Hosted app and demo data
+
+- **Hosted app:** runs Dev's real account and real data, with real email-code sign-in. The laptop agent pairs to it for the real run. The hosted project is never seeded. Only Dev's account can sign in on the hosted app until custom SMTP is configured; after that, a grader signing in with their own `@northeastern.edu` address sees their own empty account.
+- **Seeded demo:** the fictional demo student (a posting and application in every status, plus analytics) exists only on the local stack below.
+- Both run the same code from `main`; only the config differs. The agent keeps the two setups apart with `NUWORKS_AGENT_HOME`, one folder per setup ([agent/README.md](agent/README.md)).
+- The hosted setup runbook is [docs/hosted-setup.md](docs/hosted-setup.md) (lands with #124); the hosted deploy itself (#52) is not finished yet.
 
 ## Run the web app on your laptop
 

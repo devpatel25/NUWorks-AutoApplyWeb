@@ -33,7 +33,7 @@ NUworks Auto-Apply lets any Northeastern student apply to NUworks postings withi
 - Other user roles (advisors, mentors, admins).
 - Reading email to detect outcomes. Outcomes are marked manually.
 - Hosting the browser automation in the cloud, or storing any NUworks credentials or sessions server-side.
-- A separate public demo mode with mock jobs (the video shows a real run; the deployed app uses seeded data).
+- A separate public demo mode with mock jobs (the video shows a real run on the hosted app, and the seeded demo student exists only on the local stack).
 
 ## 2. Users, feature areas and flow
 
@@ -195,7 +195,7 @@ Every table is owned by one student through `user_id` and protected by Row Level
 
 **Storage.** One private bucket, `resumes`, with paths `{user_id}/{application_id}/{doc_type}.pdf` (deterministic, overwritten on each regenerate) and storage policies matching the table RLS. The web app serves PDFs through short-lived signed URLs. Daily cleanup deletes PDFs only for finished applications: `submitted`, `expired`, and `skipped` with the deadline passed. It never deletes PDFs for `new_match`, `tailoring`, `pending_approval`, `approved`, `submitting` or `failed`. This keeps the 1 GB free limit safe.
 
-**Seed data.** A seed script creates a demo student with a realistic but fictional profile, jobs with fictional employers, and applications across every status and outcome. No real employer names or personal details in seed data. Production stays separate from staging seed data.
+**Seed data.** A seed script creates a demo student with a realistic but fictional profile, jobs with fictional employers, and applications across every status and outcome. No real employer names or personal details in seed data. The seed runs only against the local stack (and staging if one exists). The hosted app is the real account on real data and is never seeded; only Dev's account can sign in on the hosted app until custom SMTP is configured; after that, a grader signing in with their own @northeastern.edu address sees their own empty account. The seeded demo shows every status and the analytics locally.
 
 ## 6. Agent-to-app API contract
 
@@ -322,12 +322,12 @@ Contribution should stay balanced, since P3 grades can shift by up to ±10% base
 | Dec 9 | Deadline: professor approval in #projects; submit the P3 Proposal (Slack post URL) on Canvas; join the P3 Canvas group |
 | Dec 9–12 | Push, approval screen, Realtime submit, status reporting, applications list |
 | Dec 12–14 | Outcomes, nudges, analytics, cleanup, security gates, E2E, coverage to 70%+ |
-| Dec 15 | Record the real-run video, seed the deployed app, finish README |
+| Dec 15 | Record the real-run video, run the hosted app on the real account, finish README |
 | Dec 16 | Deadline: Project 3 submission |
 
 **Deliverables**
 
-- Public Vercel URL running on production Supabase with seeded data.
+- Public Vercel URL running on production Supabase with the real account (not seeded). The seeded demo runs locally.
 - GitHub repo with full history: TDD commits, PRs with reviews, worktree branches, `.claude/` setup.
 - README: what it does, the approval-gated framing, architecture, setup for the agent and the web app, free-tier notes, testing and CI.
 - 5–10 minute video: a recorded real run on Dev's own account (posting found, push on phone, approve, submitted), then the deployed app and the Claude Code workflow. Hide personal details and real employer names where possible.
@@ -340,4 +340,4 @@ Contribution should stay balanced, since P3 grades can shift by up to ±10% base
 - [ ] Capture NUworks' filter definitions (`/api/v2/jobs/filters/students`) and typed-search parameters; confirm co-op cycle is one of the filters.
 - [ ] Exact NUworks Apply flow: form fields, attachments, document cap, confirmation, and the JSON endpoints. Answered by the Playwright MCP research.
 - [ ] Map every P3 rubric item (security gates, required Claude Code features, coverage, video length) to a section of this PRD.
-- [x] Work split: Dev owns the backend (agent, schema and RLS, agent-facing routes, push, cron); the partner owns the frontend plus the web-facing routes, E2E tests, README and seeded deploy.
+- [x] Work split: Dev owns the backend (agent, schema and RLS, agent-facing routes, push, cron); the partner owns the frontend plus the web-facing routes, E2E tests and README; Dev runs the hosted deploy (#52).
