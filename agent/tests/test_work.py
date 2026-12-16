@@ -20,6 +20,10 @@ def app(i: str, status: str, **kw: Any) -> dict[str, Any]:
 class FakeClient:
     apps: list[dict[str, Any]]
     calls: list[tuple[Any, ...]] = field(default_factory=list)
+    beats: list[tuple[str | None, str]] = field(default_factory=list)
+
+    def heartbeat(self, *, last_scrape_at: str | None, nuworks_session: str) -> None:
+        self.beats.append((last_scrape_at, nuworks_session))
 
     def work(self) -> dict[str, Any]:
         return {"applications": self.apps}
@@ -490,3 +494,63 @@ def test_fr_apr_8_any_submit_exception_still_records_partial_uploads() -> None:
     work_once(c, tailor=never, submit=boom)
     assert ("uploads", "a1", (), ("d0",)) in c.calls
     assert statuses(c)[-1][1] == "failed"
+
+
+def test_fr_agt_6_work_loop_sends_one_heartbeat_per_poll_with_state() -> None:
+    sleeps: list[float] = []
+    n = {"i": 0}
+
+    class C(FakeClient):
+        def work(self) -> dict[str, Any]:
+            n["i"] += 1
+            return super().work()
+
+    c = C([])
+    work_session(
+        c,
+        tailor=never,
+        submit=never,
+        sleep=sleeps.append,
+        stop=lambda: n["i"] >= 2,
+        last_scrape_at=lambda: "2026-12-15T10:00:00Z",
+    )
+    assert c.beats == [("2026-12-15T10:00:00Z", "ok")] * 2
+    assert all(s >= 30 for s in sleeps)  # at most one heartbeat per 30s
+
+
+def test_fr_agt_6_failed_heartbeat_never_breaks_the_work_loop() -> None:
+    n = {"i": 0}
+
+    class C(FakeClient):
+        def heartbeat(
+            self, *, last_scrape_at: str | None, nuworks_session: str
+        ) -> None:
+            raise api.ApiError("heartbeat failed (502)")
+
+    c = C([app("a1", "approved")])
+    work_session(
+        c,
+        tailor=never,
+        submit=ok_submit,
+        sleep=lambda _: n.update(i=n["i"] + 1),
+        stop=lambda: n["i"] >= 2,
+    )
+    assert ("a1", "submitted", None) in statuses(c)
+
+
+def test_fr_agt_6_revoked_token_on_heartbeat_ends_the_loop() -> None:
+    class C(FakeClient):
+        def heartbeat(
+            self, *, last_scrape_at: str | None, nuworks_session: str
+        ) -> None:
+            raise api.Unauthorized("revoked")
+
+    with pytest.raises(api.Unauthorized):
+        polls = {"i": 0}
+        work_session(
+            C([]),
+            tailor=never,
+            submit=never,
+            sleep=lambda _: polls.update(i=polls["i"] + 1),
+            stop=lambda: polls["i"] >= 3,  # red guard: never loop forever
+        )
