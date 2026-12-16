@@ -514,7 +514,7 @@ def test_fr_agt_6_work_loop_sends_one_heartbeat_per_poll_with_state() -> None:
         stop=lambda: n["i"] >= 2,
         last_scrape_at=lambda: "2026-12-15T10:00:00Z",
     )
-    assert c.beats == [("2026-12-15T10:00:00Z", "ok")] * 4  # before + after, x2
+    assert c.beats == [("2026-12-15T10:00:00Z", "ok")] * 2  # one per idle pass
     assert all(s >= 30 for s in sleeps)  # at most one heartbeat per 30s
 
 
@@ -580,7 +580,7 @@ def _session_run(
 def test_fr_agt_6_idle_pass_reports_the_stored_expired_state_not_ok() -> None:
     c, stored = FakeClient([]), {"v": "expired"}  # `agent run` saw the expiry
     _session_run(c, stored)
-    assert [b[1] for b in c.beats] == ["expired", "expired"]  # before and after
+    assert [b[1] for b in c.beats] == ["expired"]  # one beat, not before+after
     assert stored["v"] == "expired"
 
 
@@ -615,3 +615,10 @@ def test_fr_agt_6_heartbeat_is_sent_before_a_long_pass_starts() -> None:
 
     _session_run(C([app("a1", "tailoring")]), {"v": "ok"}, tailor=slow_tailor)
     assert order == ["beat", "tailor", "beat"]
+
+
+def test_fr_agt_6_idle_pass_sends_exactly_one_heartbeat() -> None:
+    # before+after ms apart would write 2 agent_events rows per poll (3-6k a day)
+    c = FakeClient([])
+    _session_run(c, {"v": "ok"})
+    assert len(c.beats) == 1
