@@ -22,15 +22,15 @@ Review a PR against this repo's rules and leave a structured comment. The review
 
 ## 3. Review with C.L.E.A.R.
 
-One short comment per letter, citing `file:line`. The course's meaning of each letter is not in the repo yet.
+One short comment per letter, citing `file:line`:
 
-- **C**: TODO(course definition, asked via advisor)
-- **L**: TODO
-- **E**: TODO
-- **A**: TODO
-- **R**: TODO
+- **C**oncise
+- **L**ogical
+- **E**xplicit
+- **A**daptive
+- **R**eflective
 
-Until the definitions are filled in, review against the section 2 checks and label the comment sections C, L, E, A, R without guessing what they mean.
+Keep each comment to the finding and its fix; the section 2 checks supply the content.
 
 ## 4. Post
 
@@ -38,7 +38,7 @@ Post one PR comment (`gh pr comment <PR#> --body-file ...`):
 
 ```
 ## Review (C.L.E.A.R.)
-C: ...   L: ...   E: ...   A: ...   R: ...   (headings per section 3)
+C: ...   L: ...   E: ...   A: ...   R: ...
 ## Must-fix
 - path:line: problem. fix.
 ## Security boxes
