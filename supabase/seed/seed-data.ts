@@ -329,7 +329,7 @@ export function buildSeed(now: Date): SeedData {
       id: USER_ID,
       email: EMAIL,
       display_name: "Demo Student",
-      setup_step: "done",
+      setup_step: "feed",
     },
     profile,
     search_config: {
