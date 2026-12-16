@@ -76,6 +76,11 @@ class FakeClient:
         self.uploads: list[tuple[list[dict[str, Any]], bool]] = []
         self.beats: list[tuple[str | None, str]] = []
         self.fail_upload_on: int | None = None
+        self.fail_with: Exception | None = None  # raised by every upload when set
+        # one 429 (its retry_after) per upload attempt, popped in order
+        self.limits: list[float | None] = []
+        self.attempts = 0
+        self.events: list[object] = []  # "upload" and slept seconds, in order
 
     def config(self) -> dict[str, Any]:
         return self.cfg
@@ -83,6 +88,12 @@ class FakeClient:
     def upload_jobs(
         self, jobs: list[dict[str, Any]], *, silent: bool
     ) -> dict[str, Any]:
+        self.attempts += 1
+        self.events.append("attempt")
+        if self.limits:
+            raise api.RateLimited(self.limits.pop(0))
+        if self.fail_with is not None:
+            raise self.fail_with
         if self.fail_upload_on == len(self.uploads):
             raise api.ApiError("500")
         self.uploads.append((jobs, silent))
@@ -361,3 +372,84 @@ def test_a_failing_session_probe_is_transient_not_fatal() -> None:
 
     with pytest.raises(TransientScrapeError):
         go(FakeClient(), [model(1)], check_session=probe)
+
+
+# --- FR-AGT-3 / FR-AGT-8 / #110: stay under the 60 requests/min device limit ----------
+
+
+def run_paced(c: FakeClient, models: list[dict[str, Any]]) -> None:
+    go(c, models, sleep=c.events.append)
+
+
+def after_first_upload(c: FakeClient) -> list[object]:
+    """Everything the run did from its first upload request on (scrape sleeps excluded)."""
+    return c.events[c.events.index("attempt") :]
+
+
+def test_upload_batches_are_paced_so_a_big_first_scrape_stays_under_the_limit() -> None:
+    c = FakeClient()
+    run_paced(c, [model(n) for n in range(1, 12)])  # 11 jobs -> 3 batches
+    assert after_first_upload(c) == [
+        "attempt",
+        runner.UPLOAD_PACE_S,
+        "attempt",
+        runner.UPLOAD_PACE_S,
+        "attempt",
+    ]
+    assert runner.UPLOAD_PACE_S >= 1.0
+
+
+def test_429_waits_retry_after_then_completes_and_advances_seen() -> None:
+    c = FakeClient()
+    c.limits = [7.0]
+    models = [model(n) for n in range(1, 8)]
+    run_paced(c, models)
+    assert len(uploaded(c)) == 7
+    assert after_first_upload(c)[:3] == ["attempt", 7.0, "attempt"]
+    c.uploads.clear()
+    go(c, models)
+    assert uploaded(c) == []  # complete scrape: nothing is resent
+
+
+def test_429_without_retry_after_still_waits_before_retrying() -> None:
+    c = FakeClient()
+    c.limits = [None]
+    run_paced(c, [model(1)])
+    waits = [e for e in after_first_upload(c) if isinstance(e, float)]
+    assert len(uploaded(c)) == 1
+    assert len(waits) == 1 and 1.0 <= waits[0] <= runner.MAX_RATE_WAIT_S
+
+
+def test_429_retry_after_is_capped() -> None:
+    c = FakeClient()
+    c.limits = [86400.0]
+    run_paced(c, [model(1)])
+    waits = [e for e in after_first_upload(c) if isinstance(e, float)]
+    assert waits == [runner.MAX_RATE_WAIT_S]
+
+
+def test_429_forever_gives_up_after_bounded_retries_and_keeps_postings_unseen() -> None:
+    c = FakeClient()
+    c.limits = [1.0] * 50
+    with pytest.raises(api.RateLimited):
+        run_paced(c, [model(1)])
+    assert c.attempts == runner.UPLOAD_ATTEMPTS
+    c.limits = []
+    go(c, [model(1)])
+    assert len(uploaded(c)) == 1
+
+
+def test_non_429_errors_are_not_retried() -> None:
+    c = FakeClient()
+    c.fail_with = api.ApiError("jobs failed (500)")
+    with pytest.raises(api.ApiError):
+        run_paced(c, [model(1)])
+    assert after_first_upload(c) == ["attempt"]  # one try, no wait
+
+
+def test_401_is_never_retried() -> None:
+    c = FakeClient()
+    c.fail_with = api.Unauthorized("401")
+    with pytest.raises(api.Unauthorized):
+        run_paced(c, [model(1)])
+    assert c.attempts == 1
