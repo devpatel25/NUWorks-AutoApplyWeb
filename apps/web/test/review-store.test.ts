@@ -443,6 +443,23 @@ describe("FR-TLR-9 reviewStore.load and the transcript", () => {
     });
   });
 
+  test("FR-TLR-9 a session that ends mid-load is an error, and the flag isn't read", async () => {
+    const f = fakeClient([
+      { data: reviewApp(), error: null },
+      { data: job, error: null },
+      { data: [], error: null },
+      { data: { transcript_added: true }, error: null },
+    ]);
+    const signedIn = await f.client.auth.getSession();
+    vi.mocked(f.client.auth.getSession)
+      .mockResolvedValueOnce(signedIn)
+      .mockResolvedValueOnce({ data: { session: null }, error: null });
+    expect(await reviewStore(f.client).load(APP_ID)).toEqual({
+      kind: "error",
+    });
+    expect(f.calls.some((c) => c[1] === "profiles")).toBe(false);
+  });
+
   test("FR-TLR-9 a posting that doesn't ask for it doesn't read the flag", async () => {
     const f = fakeClient([
       { data: reviewApp(), error: null },
