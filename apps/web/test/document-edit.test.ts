@@ -75,6 +75,27 @@ describe("FR-TLR-7 editableFields", () => {
     ]);
   });
 
+  test("FR-TLR-7 a list with a multi-line item is edited item by item, so saving can't split it", () => {
+    const content = { bullets: ["Built X\nfor Y", "Wrote Z"] };
+    expect(editableFields(content)).toEqual([
+      {
+        path: ["bullets", 0],
+        label: "Bullets · 1",
+        kind: "text",
+        value: "Built X\nfor Y",
+      },
+      {
+        path: ["bullets", 1],
+        label: "Bullets · 2",
+        kind: "text",
+        value: "Wrote Z",
+      },
+    ]);
+    expect(
+      applyEdits(content, { [fieldKey(["bullets", 1])]: "Wrote Z twice" }),
+    ).toEqual({ bullets: ["Built X\nfor Y", "Wrote Z twice"] });
+  });
+
   test("FR-TLR-7 an entry with no name is numbered", () => {
     expect(
       editableFields({ projects: [{ summary: "A thing." }] }).map(
@@ -146,6 +167,13 @@ describe("FR-TLR-5 unsupportedClaims", () => {
       "500",
       "Initech",
     ]);
+  });
+
+  test("FR-TLR-5 the word I is never a claim", () => {
+    const edited = applyEdits(RESUME, {
+      [fieldKey(["summary"])]: "Robotics student. Built tools I used daily.",
+    });
+    expect(unsupportedClaims(RESUME, edited, PROFILE)).toEqual([]);
   });
 
   test("FR-TLR-5 no new claims means no warning", () => {

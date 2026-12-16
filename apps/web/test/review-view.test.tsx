@@ -144,6 +144,20 @@ describe("FR-APR-3 review screen", () => {
     expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
+  test("FR-TLR-7 Approve is off while a Redo or Edit form is open, so an unsent edit isn't approved by mistake", async () => {
+    show(fakeStore());
+    await screen.findByText("Robotics Co-op");
+    expect(approve().hasAttribute("disabled")).toBe(false);
+    fireEvent.click(
+      within(
+        screen.getByText(/Resume · version/).closest("li") as HTMLElement,
+      ).getByRole("button", { name: "Edit text" }),
+    );
+    expect(approve().hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(approve().hasAttribute("disabled")).toBe(false);
+  });
+
   test("FR-APR-3 Approve approves exactly the versions on screen", async () => {
     const store = fakeStore();
     show(store);

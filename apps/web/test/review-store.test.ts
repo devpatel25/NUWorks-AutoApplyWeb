@@ -398,9 +398,18 @@ describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
 
 describe("FR-TLR-7 reviewStore.resend", () => {
   test("FR-TLR-7 sends a stuck application back to tailoring, only from pending_approval", async () => {
-    const f = fakeClient([{ data: [{ id: APP_ID }], error: null }]);
+    const f = fakeClient([
+      {
+        data: [{ pending_request: "none" }, { pending_request: "redo" }],
+        error: null,
+      },
+      { data: [{ id: APP_ID }], error: null },
+    ]);
     expect(await reviewStore(f.client).resend(APP_ID)).toBe("ok");
     expect(f.calls).toEqual([
+      ["from", "tailored_documents"],
+      ["select", "pending_request"],
+      ["eq", "application_id", APP_ID],
       ["from", "applications"],
       ["update", { status: "tailoring" }],
       ["eq", "id", APP_ID],
@@ -410,8 +419,26 @@ describe("FR-TLR-7 reviewStore.resend", () => {
   });
 
   test("FR-TLR-7 an application that moved on is refused", async () => {
-    const f = fakeClient([{ data: [], error: null }]);
+    const f = fakeClient([
+      { data: [{ pending_request: "edit" }], error: null },
+      { data: [], error: null },
+    ]);
     expect(await reviewStore(f.client).resend(APP_ID)).toBe("refused");
+  });
+
+  test("FR-TLR-7 with no request still waiting (a stale page) nothing is sent", async () => {
+    const f = fakeClient([
+      { data: [{ pending_request: "none" }], error: null },
+    ]);
+    expect(await reviewStore(f.client).resend(APP_ID)).toBe("refused");
+    expect(f.calls.filter((c) => c[0] === "from")).toEqual([
+      ["from", "tailored_documents"],
+    ]);
+  });
+
+  test("FR-TLR-7 a failed read of the documents is an error", async () => {
+    const f = fakeClient([{ data: null, error: { code: "500" } }]);
+    expect(await reviewStore(f.client).resend(APP_ID)).toBe("error");
   });
 
   test("FR-TLR-7 signed out sends nothing", async () => {
