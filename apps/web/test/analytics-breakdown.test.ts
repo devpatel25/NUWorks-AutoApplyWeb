@@ -106,4 +106,32 @@ describe("FR-ANL-5 breakdown", () => {
       expect(breakdown(bad, by)).toEqual([]);
     }
   });
+
+  test("FR-ANL-5 the same Monday date in two years stays two weeks", () => {
+    // Jan 4 is a Monday in both 2027 and 2038.
+    expect(
+      breakdown(
+        [row("2027-01-04T15:00:00Z", null), row("2038-01-04T15:00:00Z", null)],
+        "week",
+      ),
+    ).toHaveLength(2);
+  });
+
+  test("FR-ANL-5 Other and Unknown employer go last on a tie", () => {
+    const tie = [
+      row("2026-12-01T15:00:00Z", null, " ", "Marketing Co-op"),
+      row("2026-12-01T15:00:00Z", null, "Zinc Works", "Software Co-op"),
+      row("2026-12-01T15:00:00Z", null, "Birch Health", "UX Design Co-op"),
+    ];
+    expect(breakdown(tie, "role").map((g) => g.label)).toEqual([
+      "Product and design",
+      "Software",
+      "Other",
+    ]);
+    expect(breakdown(tie, "employer").map((g) => g.label)).toEqual([
+      "Birch Health",
+      "Zinc Works",
+      "Unknown employer",
+    ]);
+  });
 });
