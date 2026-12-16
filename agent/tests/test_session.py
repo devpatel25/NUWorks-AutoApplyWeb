@@ -496,3 +496,9 @@ def test_write_private_json_keeps_the_old_file_when_serialising_fails(
     assert sorted(p.name for p in home.iterdir()) == [
         "device.json"
     ]  # no temp file left
+
+
+def test_fr_agt_6_login_clears_a_stored_expired_state(home: Path) -> None:
+    session.record_nuworks_state("expired")
+    run_login(FakeLaunch([ok()]), [], poll_s=2)
+    assert session.nuworks_state() == "ok"  # else the "log in again" banner sticks

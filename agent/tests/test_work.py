@@ -622,3 +622,26 @@ def test_fr_agt_6_idle_pass_sends_exactly_one_heartbeat() -> None:
     c = FakeClient([])
     _session_run(c, {"v": "ok"})
     assert len(c.beats) == 1
+
+
+def test_fr_agt_6_unwritable_state_file_does_not_end_the_loop(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def broken(_: str) -> None:
+        raise OSError(13, "Permission denied", "/home/someone/nuworks_session.json")
+
+    c = FakeClient([app("a1", "approved")])
+    n = {"i": 0}
+    work_session(
+        c,
+        tailor=never,
+        submit=ok_submit,
+        sleep=lambda _: n.update(i=n["i"] + 1),
+        stop=lambda: n["i"] >= 2,
+        nuworks_state=lambda: "expired",
+        record_nuworks_state=broken,
+    )
+    assert n["i"] == 2  # polled again
+    assert ("a1", "submitted", None) in statuses(c)
+    err = capsys.readouterr().err
+    assert "someone" not in err and "Permission" not in err  # no paths or detail
