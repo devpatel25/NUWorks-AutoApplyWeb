@@ -1,30 +1,30 @@
 # Hosted setup runbook (#52)
 
-Puts the app on one Supabase Free project and one Vercel Hobby project for the demo, with a 2-hour cap. **Dev does every account, dashboard and key step himself.** This file has names and commands only: no keys, no URLs with passwords, no refs.
+Puts the app on one Supabase Free project and one Vercel Hobby project, with a 2-hour cap. **Dev does every account, dashboard and key step himself.** This file has names and commands only: no keys, no URLs with passwords, no refs.
 
-**Scope (honest line, reusable in the README).** Deployed app runs on a single demo Supabase project with fictional seed data; a separate clean prod project is future work (PRD §5).
+**Scope (honest line, reusable in the README).** The deployed app runs on a single Supabase project and is used with Dev's own real account and real data. The fictional seeded demo stays on the local stack only. A separate clean prod project and other students signing in are future work (PRD §5). Every Approve on the hosted app is a real NUworks submit.
 
 Sources: `supabase/config.jsonc`, `supabase/migrations/`, `supabase/seed/` (`run.ts`, `guard.ts`, `apply-seed.ts`), `process.env.*` reads in `apps/web/src`, `agent/src/nuworks_agent/api.py`, `docs/demo-runbook.md` (Part D needs this file).
 
 **Secrets rule for every step.** Paste a secret into the shell with `read -rs NAME` (no echo, nothing in shell history) and `export NAME`, never as an inline `NAME=value` on the command line, and never into a file in the repo. Close the terminal when done. `apps/web/.env.local` stays local-only and is not used here.
 
 ```bash
-read -rs SUPABASE_SERVICE_ROLE_KEY && export SUPABASE_SERVICE_ROLE_KEY   # example pattern
+read -rs SOME_SECRET && export SOME_SECRET   # example pattern
 ```
 
 ## 0. Before you start
 
 - Supabase CLI installed (`supabase --version`; 3.x tested locally), logged in: `supabase login` (opens a browser).
 - `pnpm install` done in this repo, on an up-to-date `main`.
-- `cd agent && uv sync` done, for step 9.
+- `cd agent && uv sync` done, for step 10.
 
 ## 1. Create the Supabase project (prod)
 
-1. https://supabase.com/dashboard → **New project**. Organization: yours (Free plan). Name: `nuworks-autoapply`. Region: East US. Generate a strong **database password** and keep it in your password manager (you need it in steps 2 and 6).
+1. https://supabase.com/dashboard → **New project**. Organization: yours (Free plan). Name: `nuworks-autoapply`. Region: East US. Generate a strong **database password** and keep it in your password manager (you need it in step 2).
 2. Wait until the project is healthy (about 2 minutes).
 3. Write down (not in the repo) the **project ref**: the subdomain in `https://<ref>.supabase.co`, also shown under **Project Settings → General**.
 
-Staging is skipped today. This one project is the **demo stack (staging role)**: it gets the seeded demo student (step 6), so it is not a clean production database.
+Staging is skipped today. This one project is the hosted stack and is **not seeded** (step 6). Only Dev's own account signs in to it: no other real students until custom SMTP and a clean prod project exist.
 
 ## 1b. JWT check (do this before anything else)
 
@@ -89,10 +89,10 @@ Check (after step 8): signing in with a non-`@northeastern.edu` address fails, e
 
 **4b. Sender (decide).**
 
-- **Today (default): built-in sender.** It only delivers to members of the Supabase organization, at about 2 emails an hour. Dev's own @northeastern.edu address works if it is the org's login email; classmates and the partner do not receive codes. Enough for the video.
+- **Today (default): built-in sender.** It only delivers to members of the Supabase organization, at about 2 emails an hour. It works for Dev's real @northeastern.edu address because that is the Supabase account's team email; classmates and the partner do not receive codes.
 - **Later: custom SMTP** (needed before anyone else signs in, PRD section 3). **Authentication → Emails → SMTP Settings** → enable custom SMTP with a free sender's host, port, user, password and a sender address. Credentials live only in the dashboard. Domain verification can take longer than today's cap, so it is out of scope for today.
 
-**4c. Rate limit.** **Authentication → Rate Limits** shows the email limit. With the built-in sender it is fixed; with custom SMTP, raise it from the default if testers hit it.
+**4c. Rate limit.** **Authentication → Rate Limits** shows the email limit. With the built-in sender it is fixed; with custom SMTP, raise it from the default only temporarily if testers hit it, then reset it to the default (a higher limit weakens brute-force and abuse protection).
 
 ## 5. Storage bucket
 
@@ -100,32 +100,9 @@ Nothing to click. Migration `20261204000003_supporting_tables.sql` creates the p
 
 Check: **Storage** shows `resumes` marked **Private**, and **Storage → Policies** lists the three policies.
 
-## 6. Seed the demo student
+## 6. Never seed the hosted project
 
-The seed uses an **owner Postgres connection string**, not the service role key: `supabase/seed/run.ts` reads `SEED_DATABASE_URL` and connects with `pg`. The guard (`guard.ts`) allows only `SEED_TARGET=local` or `SEED_TARGET=staging` with the project ref named. It trusts the named ref and does not know which project is prod. Since today's single project is the demo stack, name its ref and leave `PROD_REF` unset.
-
-1. Dashboard → **Connect** → **Session pooler** (IPv4; the Direct connection is IPv6-only on Free). Copy the URI. Its user is `postgres.<ref>`, which is what the guard checks. Replace `[YOUR-PASSWORD]` with the step 1 password.
-2. In the shell:
-
-```bash
-read -rs SEED_DATABASE_URL && export SEED_DATABASE_URL
-```
-
-Paste the URI with `?sslmode=require` on the end, then press Enter.
-
-Run this from the laptop shell, never from a Vercel build. The guard refuses when `NODE_ENV` or `VERCEL_ENV` is `production`, so check that both are unset: `echo "${NODE_ENV:-unset} ${VERCEL_ENV:-unset}"`.
-
-```bash
-SEED_TARGET=staging SEED_STAGING_REF=<ref> pnpm --filter @nuworks/supabase-tests seed
-```
-
-Expect: `seeded 13 jobs, ...` (counts only; it never prints the URL). Running it again is safe: it replaces the demo student's rows.
-
-If the guard refuses, its message says why. A "matches neither the host nor the username" error means the URI is for a different project. If Postgres refuses the `auth.users` insert, stop and tell orch; do not work around it with the service role key.
-
-```bash
-unset SEED_DATABASE_URL
-```
+**Never seed the hosted project.** The seeded demo student (fictional jobs and applications in every status) is for the local stack only. The hosted project holds Dev's real account and real data, and the seed script replaces a student's rows. Do not run `pnpm --filter @nuworks/supabase-tests seed` with `SEED_TARGET=staging` against it, and do not set `SEED_DATABASE_URL` in the shell used for this runbook. Nothing in this runbook needs the seed.
 
 ## 7. Vercel project
 
@@ -161,32 +138,28 @@ Sign-in uses the 6-digit code, so it does not depend on redirects. This only sto
 | # | Check | Pass |
 | --- | --- | --- |
 | V1 | Open `https://<project>.vercel.app/sign-in`, enter a gmail address | UI refuses before any code is sent |
-| V2 | Sign in with Dev's own @northeastern.edu address (the Supabase org login) | Code arrives as "Your sign-in code", app opens (new user, empty feed). This proves the hook, the template and the sender |
-| V3 | Sign in as the demo student (below) | `/feed` shows the 13 seeded jobs; `/applications` shows every status |
-| V4 | `/pair` → generate code; then `cd agent && uv run agent pair <code> --api-url https://<project>.vercel.app` | Device listed on `/pair`. The agent's `api._origin` accepts `https://` on any host, including `*.vercel.app`; plain `http://` only for localhost |
-| V5 | `export NUWORKS_AGENT_SUPABASE_URL=https://<ref>.supabase.co NUWORKS_AGENT_SUPABASE_ANON_KEY=<publishable key>` then `uv run agent work --once` | Polls `/work` with no 401. The `/session` JWT and Storage path are proven at demo runbook C7 (first upload) |
+| V2 | Sign in with Dev's real @northeastern.edu address (the Supabase account's team email) | Code arrives as "Your sign-in code", app opens (new user, empty feed). This proves the hook, the template and the sender |
+| V3 | `/pair` → generate code; then pair as in step 10 | Device listed on `/pair`. The agent's `api._origin` accepts `https://` on any host, including `*.vercel.app`; plain `http://` only for localhost |
+| V4 | `export NUWORKS_AGENT_SUPABASE_URL=https://<ref>.supabase.co NUWORKS_AGENT_SUPABASE_ANON_KEY=<publishable key>` then `uv run agent work --once` | Polls `/work` with no 401. The `/session` JWT and Storage path are proven at demo runbook C7 (first upload) |
 
-**Demo student sign-in on hosted.** `demo.student@northeastern.edu` is not a real inbox, and the built-in sender would not deliver to it anyway. Get a one-time code without sending an email, using the admin API with the service key in the shell only:
+**Sign-in on hosted.** Sign in on `https://<project>.vercel.app/sign-in` with your real @northeastern.edu email. The built-in sender delivers it because that address is the Supabase account's team email; the limit is 2 codes per hour, so do not retry in a loop. Do not use the service role key to mint codes.
 
-```bash
-read -rs SUPABASE_SERVICE_ROLE_KEY && export SUPABASE_SERVICE_ROLE_KEY
-```
+## 10. Agent setup (hosted)
 
-```bash
-cd supabase && SUPABASE_URL=https://<ref>.supabase.co node --input-type=module -e '
-import { createClient } from "@supabase/supabase-js";
-const c = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
-const { data, error } = await c.auth.admin.generateLink({ type: "magiclink", email: "demo.student@northeastern.edu" });
-console.log(error ? error.message : data.properties.email_otp);'
-```
+The hosted and local agents must not share state. Use a separate home folder for each: hosted `~/.config/nuworks-agent-hosted`, local `~/.config/nuworks-agent-local` (set `NUWORKS_AGENT_HOME` to the matching one in every shell before running `agent`).
 
 ```bash
-unset SUPABASE_SERVICE_ROLE_KEY
+export NUWORKS_AGENT_HOME=~/.config/nuworks-agent-hosted
+cd agent
+uv run agent pair --api-url https://<project>.vercel.app <code>
+uv run agent login
 ```
 
-On `/sign-in`, enter `demo.student@northeastern.edu`. The app sends a code that never arrives, which is fine. Type the printed 6 digits instead. The code is single-use and expires after the project's OTP expiry (1 hour by default). Generate a fresh one right before recording. If the app's own send hits the email rate limit, the printed code still works.
+The pairing code comes from `/pair` on the Vercel URL. `agent login` opens a visible browser for NUworks SSO and Duo.
 
-## 10. Keep it alive
+**Rehearse with a dry run first:** `export NUWORKS_AGENT_DRY_RUN=1`, then `uv run agent work --once`. It reads from the app and sends nothing to NUworks. Unset it only when you mean to submit: **every Approve on hosted is a real submit** to NUworks with your real account.
+
+## 11. Keep it alive
 
 - Supabase Free **pauses a project after about a week of low activity**. Data is kept. The dashboard shows a **Restore** button, and a restore takes a few minutes.
 - Before grading, the showcase and recording: open the dashboard, confirm the project is **Active**, then sign in once on the Vercel URL.
@@ -194,4 +167,4 @@ On `/sign-in`, enter `demo.student@northeastern.edu`. The app sends a code that 
 
 ## Out of scope today
 
-Staging project and preview env, custom SMTP, Vercel Cron (outcome nudges, PDF cleanup), Web Push VAPID keys, CI deploy and migrations on merge. Each needs its own ticket.
+Staging project and preview env, a clean prod project, other students signing in, custom SMTP, Vercel Cron (outcome nudges, PDF cleanup), Web Push VAPID keys, CI deploy and migrations on merge. Each needs its own ticket.
