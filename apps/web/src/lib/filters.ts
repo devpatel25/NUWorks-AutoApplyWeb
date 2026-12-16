@@ -1,8 +1,9 @@
 // FR-ONB-4 the student's own filters (search_configs): how far back to look,
 // keywords and companies to skip, how often the laptop checks, and quiet
-// hours. Pure functions, so the form only shows them. NUworks' own filter
+// hours, and the co-op cycle (FR-ONB-6). Pure functions, so the form only shows them. NUworks' own filter
 // options come later, once the agent uploads them.
 import { z } from "zod";
+import { cycleLabel, parseCycle } from "@/lib/coop-cycle";
 
 export const POSTED_WITHIN_DAYS = [7, 14, 30, 60] as const;
 export const CHECK_INTERVALS = [15, 30, 60, 120, 240] as const;
@@ -27,8 +28,9 @@ export const FILTERS_MESSAGES = {
   quietBoth: "Set both quiet-hours times, or leave both empty.",
   quietTime: "Use a time like 22:00.",
   quietSame: "Quiet hours can't start and end at the same time.",
-  coopCycle: "stub-coopCycle",
-  cycleStarted: "stub-cycleStarted",
+  coopCycle: "Pick a co-op cycle from the list, or Any cycle.",
+  cycleStarted:
+    "This cycle has already started. Pick your next one so new postings keep matching.",
 } as const;
 
 /** What the form holds: every field as the text the inputs show. */
@@ -63,6 +65,7 @@ export const SavedFilters = z.object({
   exclude_companies: z.array(z.string()).nullish(),
   check_interval_min: z.number().nullish(),
   quiet_hours: z.object({ start: z.string(), end: z.string() }).nullish(),
+  coop_cycle: z.string().nullish(),
 });
 
 const TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
@@ -101,6 +104,12 @@ function parseInterval(text: string): number | null {
   return n >= MIN_INTERVAL && n <= MAX_INTERVAL ? n : null;
 }
 
+/** A saved cycle in the form's wording; a label it doesn't know is kept as is. */
+function cycleText(saved: string | null | undefined): string {
+  const cycle = parseCycle(saved);
+  return cycle ? cycleLabel(cycle) : (saved ?? "");
+}
+
 /** The form for a saved row, or the table defaults when there's none. */
 export function formFromRow(row: unknown): FiltersForm {
   const parsed = SavedFilters.safeParse(row);
@@ -115,7 +124,7 @@ export function formFromRow(row: unknown): FiltersForm {
     checkIntervalMin: String(r.check_interval_min ?? DEFAULT_INTERVAL),
     quietStart: r.quiet_hours?.start ?? "",
     quietEnd: r.quiet_hours?.end ?? "",
-    coopCycle: "", // red-phase stub
+    coopCycle: cycleText(r.coop_cycle),
   };
 }
 
@@ -154,6 +163,12 @@ export function parseFilters(form: FiltersForm): ParsedFilters {
     }
   }
 
+  // FR-ONB-6: one of the offered labels, or none.
+  const cycleInput = form.coopCycle.trim();
+  const cycle = cycleInput === "" ? null : parseCycle(cycleInput);
+  if (cycleInput !== "" && cycle === null)
+    errors.coopCycle = FILTERS_MESSAGES.coopCycle;
+
   if (Object.keys(errors).length > 0 || !isDays(days) || interval === null) {
     return { ok: false, errors };
   }
@@ -165,7 +180,7 @@ export function parseFilters(form: FiltersForm): ParsedFilters {
       exclude_companies: companies,
       check_interval_min: interval,
       quiet_hours: quiet,
-      coop_cycle: null, // red-phase stub
+      coop_cycle: cycle ? cycleLabel(cycle) : null,
     },
   };
 }
