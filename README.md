@@ -29,14 +29,13 @@ flowchart LR
   Agent <-->|"login, scrape, submit"| NU
   Agent -->|"device token"| API
   Agent -->|"PDF upload with /session JWT"| Store
-  Phone -->|"review, Tailor, Skip"| Pages
-  Phone -->|"Approve gate: the only way to reach approved"| Pages
+  Phone -->|"review, Tailor, Skip, Approve"| Pages
   Pages --> DB
   Pages --> Auth
   API --> DB
 ```
 
-The agent never gets the service role key and never submits before the Approve tap. It learns about Tailor and Approve by polling `/work`.
+The agent never gets the service role key and never submits before the Approve tap. It learns about Tailor and Approve by polling `/work` every 30 seconds (Realtime is planned, see FR-APR-4). Approve on the review screen is the only way an application reaches `approved`.
 
 - **The agent** runs only on your laptop. It does everything that needs NUworks or Claude. Your NUworks password, SSO/Duo session and Claude login never leave the laptop.
 - **The web app** is the control panel: sign-in, profile, feed, review and approve, applications list, pairing the laptop.
@@ -57,6 +56,13 @@ The agent never gets the service role key and never submits before the Approve t
 | Agent                   | `agent pair`, `agent login`, `agent run`, `agent work`, `agent nuworks-check` (see [agent/README.md](agent/README.md)) |
 
 Still to come: outcome marking and the analytics page (FR-ANL-2, FR-ANL-4), push alerts, and the hosted deploy (issue #52).
+
+## Hosted app and demo data
+
+- **Hosted app:** runs Dev's real account and real data, with real email-code sign-in. The laptop agent pairs to it for the real run. The hosted project is never seeded. If you sign in with your own `@northeastern.edu` address, you see your own empty account.
+- **Seeded demo:** the fictional demo student (a posting and application in every status, plus analytics) exists only on the local stack below.
+- Both run the same code from `main`; only the config differs. The agent keeps the two setups apart with `NUWORKS_AGENT_HOME`, one folder per setup ([agent/README.md](agent/README.md)).
+- The hosted setup steps are in [docs/hosted-setup.md](docs/hosted-setup.md) (#52, not finished yet).
 
 ## Run the web app on your laptop
 

@@ -30,13 +30,13 @@ Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2)
 - The contract-first split worked. Once the Zod schemas and JSON Schema export existed (#16), the agent and web halves were built in parallel worktrees.
 - The status machine lives in Postgres (#31), so the rule is enforced in one place for both halves.
 - Research before code: the NUworks Apply flow was mapped with Playwright MCP (#43, merged as #70) before any submit code was written.
-- A zeroshot run built the first TDD feature (#15, status rules) with a red `test(apr)` commit before the green `feat(apr)` commit.
+- The first TDD feature (#15, status rules) has a red `test(apr)` commit before the green `feat(apr)` commit.
 
 **What went badly**
 
 - **Foundation landed late.** The milestone was due Dec 8, but only #14 and #17 merged by then. The status rules (#15) and contract (#16) were opened Dec 5 and 6 and sat in stacked review until Dec 13. The CI, core tables and status-trigger PRs (#23, #25, #30, #31) were only opened Dec 12 to 13.
 - **The zeroshot PATH hack.** The zeroshot run added machine-specific `PATH` lines to `scripts/test.sh` and `scripts/check.sh` (commit `283e179`). They worked on one laptop and would have broken CI and the partner's machine. Removed in `1403381`.
-- **The corepack pnpm break.** Corepack's pnpm shim could not run pnpm 12 on this machine, which is what caused the PATH hack in the first place. Fix: install pnpm globally with npm. The README still says `corepack enable`; that needs a recheck on a clean machine.
-- No refactor commits in the first features, so the red, green, refactor history was thin for the HW4 rubric.
+- **The corepack pnpm break.** Corepack's pnpm shim could not run pnpm 12 on this machine, which, as we recall, is what led to the PATH hack (no repo evidence of the cause). Fix: install pnpm globally with npm. The README still says `corepack enable`; that needs a recheck on a clean machine.
+- #15 and #16 had no refactor commits that I could find, so their red, green, refactor history was thin for the HW4 rubric. Later features did refactor (FR-TLR-1: `cb4b421`, `8c1ba3c`, `5162c07`).
 
 **Carry to Sprint 2.** Open and merge foundation PRs sooner, check scripts for machine-specific paths in review, keep one PR per FR group.

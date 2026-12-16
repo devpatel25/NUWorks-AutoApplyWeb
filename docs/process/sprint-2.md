@@ -21,15 +21,15 @@ Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2)
 
 **What went well**
 
-- Over 50 commits landed on `main` on Dec 15 alone. The agent side (#64 to #82) was merged Dec 13 to 14, so the web screens (#83 to #103, Dec 15) had a working API to build against.
+- About 40 commits (60+ including merges) landed on `main` on Dec 15 alone. The agent side (#64 to #82) was merged Dec 13 to 14, so the web screens (#83 to #103, Dec 14 to 15) had a working API to build against.
 - The demo path audit found real blockers before the recording, and each one became an issue with a red test first.
 - Analytics and outcome marking merged (#100, #101), so all four success metrics are on the analytics page.
 - CI gates (gitleaks, CodeQL, pgTAP, `pip-audit`, E2E) ran on every PR from #23 on.
 
 **What went badly**
 
-- **429 on the first scrape (#110, fixed by #117).** The agent uploaded 5 jobs per request with no pause, and the server rate limit is 60 requests a minute per device. With more than 300 postings the first scrape could never finish. Found in a dry run against real NUworks on Dec 15, not in tests. Fix: pace batches and honor `Retry-After`.
-- **Uploads blocker (#116, fixed by #119).** The agent's `/uploads` call 404ed because the route did not exist, so a real submit never reported `submitted` and the app stayed on `submitting`. The contract had the schema (`UploadsRecordRequest`) but no route. Found in the demo-path audit on Dec 16, the day of the deadline.
+- **429 on the first scrape (#110, fixed by #117).** The agent uploaded 5 jobs per request with no pause, and the server rate limit is 60 requests a minute per device. With more than 300 postings the first scrape could never finish. Found in a dry run against real NUworks on the evening of Dec 15 (ET), not in tests. Fix: pace batches and honor `Retry-After`.
+- **Uploads blocker (#116, fixed by #119; the issue closes after the rehearsal shows `submitted`).** The agent's `/uploads` call 404ed because the route did not exist, so a real submit never reported `submitted` and the app stayed on `submitting`. The contract had the schema (`UploadsRecordRequest`) but no route. Found in the demo-path audit the same evening of Dec 15 (ET), 35 minutes after #110 was opened.
 - **Seed and app disagreed (#105, fixed by #106).** The seed wrote `setup_step = 'done'` but the app expects `'feed'`, so the demo student was stuck in the setup wizard.
 - **CI red on `main`-bound PRs (#92).** An applications-view test broke when jobs became embedded in the query.
 - **Not finished by the deadline:** hosted deploy (#52, still "Sprint ready"; runbook in PR #124), push alerts (FR-APR-1), the daily cron, transcript upload (FR-TLR-9) and Redo/Edit text (FR-TLR-7, PR #107 in review).
