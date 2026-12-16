@@ -166,7 +166,7 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
       };
     },
 
-    async approve(applicationId, versions) {
+    async approve(applicationId, versions, needsTranscript = false) {
       if (!(await signedIn())) return "error";
       // FR-APR-3: approve only the versions on screen. The database stores the
       // versions it approved, and refuses while a Redo or Edit is pending.
@@ -176,6 +176,21 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
         .eq("application_id", applicationId);
       if (current.error || !Array.isArray(current.data)) return "error";
       if (!sameVersions(versions, current.data)) return "changed";
+      // FR-TLR-9: the switch may have been turned off since the page loaded.
+      if (needsTranscript) {
+        const { data: auth } = await client.auth.getSession();
+        const userId = auth.session?.user.id;
+        if (!userId) return "error";
+        const profile = await client
+          .from("profiles")
+          .select("transcript_added")
+          .eq("user_id", userId)
+          .maybeSingle();
+        if (profile.error) return "error";
+        const added = (profile.data as { transcript_added?: unknown } | null)
+          ?.transcript_added;
+        if (added !== true) return "refused";
+      }
       return move(applicationId, "approved");
     },
 
@@ -254,7 +269,8 @@ export function browserReviewStore(): ReviewStore | null {
     ));
   return {
     load: (id) => get().load(id),
-    approve: (id, versions) => get().approve(id, versions),
+    approve: (id, versions, needsTranscript) =>
+      get().approve(id, versions, needsTranscript),
     skip: (id) => get().skip(id),
     requestRedo: (id, docId, version, note) =>
       get().requestRedo(id, docId, version, note),

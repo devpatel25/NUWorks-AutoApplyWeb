@@ -138,7 +138,11 @@ export function ReviewView({
     setNote(null);
     const result: ReviewResult = await (
       action === "approve"
-        ? store.approve(review.applicationId, review.versions)
+        ? store.approve(
+            review.applicationId,
+            review.versions,
+            review.transcript !== null,
+          )
         : store.skip(review.applicationId)
     ).catch(() => "error" as const);
     setBusy(false);

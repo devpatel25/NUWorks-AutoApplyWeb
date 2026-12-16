@@ -195,10 +195,12 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
                 (t) => t in DOC_LABELS && !rows.some((d) => d.doc_type === t),
               )
             ? REVIEW_MESSAGES.missingRequired
-            : transcript === "missing"
-              ? REVIEW_MESSAGES.transcriptMissing
-              : documents.some((d) => d.regenerating)
-                ? REVIEW_MESSAGES.regenerating
+            : // A stuck request first: it explains the Send to laptop again
+              // button, and the transcript row says it's missing anyway.
+              documents.some((d) => d.regenerating)
+              ? REVIEW_MESSAGES.regenerating
+              : transcript === "missing"
+                ? REVIEW_MESSAGES.transcriptMissing
                 : documents.some((d) => d.pdfUrl === null)
                   ? REVIEW_MESSAGES.missingPdf
                   : null;

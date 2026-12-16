@@ -48,8 +48,14 @@ export function TranscriptSetting({
       setView({ kind: "signed-out" });
       return;
     }
-    if (result === "error") {
-      setNote({ role: "alert", text: TRANSCRIPT_MESSAGES.saveFailed });
+    if (result === "error" || result === "no-profile") {
+      setNote({
+        role: "alert",
+        text:
+          result === "error"
+            ? TRANSCRIPT_MESSAGES.saveFailed
+            : TRANSCRIPT_MESSAGES.noProfile,
+      });
       return;
     }
     setView({ kind: "ready", added });

@@ -34,9 +34,9 @@ export function transcriptStore(client: SupabaseClient): TranscriptStore {
         .update({ transcript_added: added })
         .eq("user_id", id)
         .select("user_id");
-      return !error && Array.isArray(data) && data.length === 1
-        ? "ok"
-        : "error";
+      if (error || !Array.isArray(data)) return "error";
+      // No profile row to change yet (the profile was never saved).
+      return data.length === 1 ? "ok" : "no-profile";
     },
   };
 }
