@@ -11,6 +11,12 @@ import {
   metricTiles,
   parseMinutes,
 } from "@/lib/analytics";
+import {
+  BREAKDOWN_MESSAGES,
+  BREAKDOWN_OPTIONS,
+  type BreakdownBy,
+  breakdown,
+} from "@/lib/analytics-breakdown";
 import type { AnalyticsStore, MinutesStore } from "@/lib/analytics-store";
 import { SETUP_DONE, startPath } from "@/lib/setup";
 import type { ProgressStore } from "@/lib/setup-store";
@@ -31,7 +37,8 @@ type View =
   | { kind: "error"; message: string }
   | { kind: "ready"; rows: unknown[] };
 
-// FR-ANL-4: the four success metrics. Rules live in lib/analytics.ts.
+// FR-ANL-4: the four success metrics. FR-ANL-5: a breakdown by employer, role
+// type or week. Rules live in lib/analytics.ts and lib/analytics-breakdown.ts.
 export function AnalyticsView({
   store,
   progress,
@@ -49,6 +56,7 @@ export function AnalyticsView({
     () => minutes.load() ?? DEFAULT_MINUTES,
   );
   const [minutesText, setMinutesText] = useState(String(perApplication));
+  const [by, setBy] = useState<BreakdownBy>("employer");
 
   const load = useCallback(async () => {
     if (!store) return;
@@ -106,6 +114,7 @@ export function AnalyticsView({
     perApplication,
   );
   const minutesValid = parseMinutes(minutesText) !== null;
+  const groups = breakdown(view.rows, by);
 
   return (
     <div className="space-y-6">
@@ -152,6 +161,60 @@ export function AnalyticsView({
         Hours saved is an estimate: submitted applications times the minutes
         above, spread over the weeks since your first submission.
       </p>
+
+      <section aria-label="Breakdown" className="space-y-3">
+        <h2 className="text-lg font-semibold">Breakdown</h2>
+        <div className="flex flex-wrap gap-2">
+          {BREAKDOWN_OPTIONS.map((o) => (
+            <Button
+              key={o.by}
+              size="sm"
+              variant={by === o.by ? "default" : "outline"}
+              aria-pressed={by === o.by}
+              onClick={() => setBy(o.by)}
+            >
+              {o.label}
+            </Button>
+          ))}
+        </div>
+        {groups.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {BREAKDOWN_MESSAGES.none}
+          </p>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b text-left text-muted-foreground">
+                <th scope="col" className="py-2 font-normal">
+                  {BREAKDOWN_OPTIONS.find((o) => o.by === by)?.label}
+                </th>
+                <th scope="col" className="py-2 text-right font-normal">
+                  Submitted
+                </th>
+                <th scope="col" className="py-2 text-right font-normal">
+                  Interviews
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map((g) => (
+                <tr key={g.label} className="border-b last:border-0">
+                  <th scope="row" className="py-2 text-left font-medium">
+                    {g.label}
+                  </th>
+                  <td className="py-2 text-right">{g.submitted}</td>
+                  <td className="py-2 text-right">{g.interviews}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {by === "role" && (
+          <p className="text-xs text-muted-foreground">
+            {BREAKDOWN_MESSAGES.roleRule}
+          </p>
+        )}
+      </section>
     </div>
   );
 }
