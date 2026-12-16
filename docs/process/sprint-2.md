@@ -15,7 +15,15 @@ Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2)
 | Infra | #52 hosted Supabase and Vercel (I1), #53 seed script (I2), #54 E2E smoke (I3) |
 | Added mid-sprint | #104 outcome rule (needs migration), #105 seed setup step, #110 first-scrape 429, #114 heartbeat from the work loop, #116 uploads route |
 
-**Standups.** [TO BE DONE: partner standups]
+**Standups (Kunal, frontend).** Built from Kunal's commits, PRs and reviews; times are Eastern. Days with no repo activity are left out.
+
+| Day | Done | Next | Blockers |
+| --- | --- | --- | --- |
+| Dec 12 | Profile and manual-project schemas, profile form, `POST /api/profile` and the `/profile` page (FR-TLR-1), all red then green. Opened #18 and #19. Commented on #16. | Sign-in and the setup wizard. | Stacked foundation PRs (#15, #16) still open, so the web screens wait for their shapes. |
+| Dec 13 | Fixed profile review notes. Built sign-in with a 6-digit code (FR-ONB-1, #61) and the setup wizard (FR-ONB-2, #62). Reviewed #15, #22, #24 and #30. That night: the feed (#83), applications list (#84), review screen (#85), pairing screen (#86) and profile save (#87). | Get the five screen PRs reviewed. | Waiting on review of #83 to #87. |
+| Dec 14 | Review fixes on #83 to #87; all merged. | Outcomes, analytics, Retry, filters. | None |
+| Dec 15 | README (#99). Outcome marking (FR-ANL-2, #100), analytics page (FR-ANL-4, #101), Retry (FR-APR-8, #102), filters page (FR-ONB-4, #103). That night: fixed the demo student stuck in setup (#106, from #105). Opened Redo and Edit (FR-TLR-7, #107), projects page (FR-TLR-8, #108), transcript switch (FR-TLR-9, #109), laptop status banner (FR-AGT-6, #111) and co-op cycle filter (FR-ONB-6, #112). | Menu on every screen, reviews of the agent fixes. | None |
+| Dec 16 | Menu on every screen (FR-APR-2, #120). Reviewed #117, #118 and #119. Fixed Dev's review notes on #107, #109 and #111. Analytics breakdown (FR-ANL-5, #121), README update (#122). Reviewed the hosting guide (#124) twice and #126. | Merge the open web PRs, record the video, submit. | #107, #109, #111, #120, #121 and #122 waiting on review; hosted deploy (#52) is Dev's. |
 
 ## Retro
 

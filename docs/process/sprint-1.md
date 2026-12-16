@@ -21,7 +21,13 @@ Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2)
 
 **Definition of done.** Failing test committed before the code (CLAUDE.md), CI green, one approving review from the partner.
 
-**Standups.** [TO BE DONE: partner standups]
+**Standups (Kunal, frontend).** Built from Kunal's commits, PRs and reviews; times are Eastern. Days with no repo activity are left out.
+
+| Day | Done | Next | Blockers |
+| --- | --- | --- | --- |
+| Dec 6 (late) | Reviewed #14 (PRD and contract alignment), #15 (status rules) and #16 (agent contract). | Start the web app shell. | None |
+| Dec 7 | Built the web app shell (FR-ONB-2): Next.js, PWA manifest, service worker, security headers. Failing tests first, then fixes for HSTS preload and the portrait lock. Opened #17. | Address review on #17. | None |
+| Dec 8 | Matched the CLAUDE.md Node version to `engines` (>=22.12). #17 merged. | Profile editor (FR-TLR-1). | The profile screen needs the contract (#16) and core tables, which are still in review. |
 
 ## Retro
 
