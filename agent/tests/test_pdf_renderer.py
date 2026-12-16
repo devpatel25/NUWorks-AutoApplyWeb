@@ -3,9 +3,9 @@
 from typing import Any
 
 import pytest
+from test_playwright_nuworks import make
 
 from nuworks_agent import wire
-from test_playwright_nuworks import make
 
 
 class _Page:
@@ -37,9 +37,11 @@ def test_pdf_renderer_renders_on_factory_page_and_never_starts_playwright(
 
 def test_page_closes_when_body_raises() -> None:
     page = _Page()
-    with pytest.raises(RuntimeError):
-        with wire.pdf_renderer(lambda: page):  # type: ignore[arg-type]
-            raise RuntimeError
+    with (
+        pytest.raises(RuntimeError),
+        wire.pdf_renderer(lambda: page),  # type: ignore[arg-type]
+    ):
+        raise RuntimeError
     assert page.closed
 
 

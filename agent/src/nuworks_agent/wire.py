@@ -430,14 +430,11 @@ def replay_unsent(client: ReportingClient, state: LocalState) -> None:
 
 
 @contextmanager
-def pdf_renderer() -> Iterator[Render]:  # pragma: no cover - needs a real browser
-    """Headless Chromium that turns resume content into a PDF (resume.render_pdf)."""
-    from playwright.sync_api import sync_playwright
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        try:
-            page = browser.new_page()
-            yield lambda content: render_pdf(page, content)  # type: ignore[arg-type]
-        finally:
-            browser.close()
+def pdf_renderer(new_page: Callable[[], Any]) -> Iterator[Render]:
+    """Turns resume content into a PDF (resume.render_pdf) on a page of the browser
+    already open for NUworks. Playwright forbids a second sync instance in a thread."""
+    page = new_page()
+    try:
+        yield lambda content: render_pdf(page, content)
+    finally:
+        page.close()

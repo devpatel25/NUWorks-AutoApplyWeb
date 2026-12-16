@@ -77,6 +77,10 @@ class PlaywrightNuworks:
         self._found: str | None = None  # new doc id once seen, for orphan tracking
         page.on("request", self._sniff)
 
+    def new_page(self) -> Any:
+        """A fresh tab in the same browser (PDF render); caller closes it."""
+        return self._page.context.new_page()
+
     def __repr__(self) -> str:  # never show the header
         return "PlaywrightNuworks()"
 
