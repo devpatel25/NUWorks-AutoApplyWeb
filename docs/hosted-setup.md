@@ -16,7 +16,7 @@ read -rs SOME_SECRET && export SOME_SECRET   # example pattern
 
 - Supabase CLI installed (`supabase --version`; 3.x tested locally), logged in: `supabase login` (opens a browser).
 - `pnpm install` done in this repo, on an up-to-date `main`.
-- `cd agent && uv sync` done, for step 10.
+- `cd agent && uv sync` done, for step 11.
 
 ## 1. Create the Supabase project (prod)
 
@@ -140,12 +140,16 @@ Sign-in uses the 6-digit code, so it does not depend on redirects. This only sto
 | --- | --- | --- |
 | V1 | Open `https://<project>.vercel.app/sign-in`, enter a gmail address | UI refuses before any code is sent |
 | V2 | Sign in with Dev's real @northeastern.edu address (the Supabase account's team email) | Code arrives as "Your sign-in code", app opens (new user, empty feed). This proves the hook, the template and the sender |
-| V3 | `/pair` → generate code; then pair as in step 10 | Device listed on `/pair`. The agent's `api._origin` accepts `https://` on any host, including `*.vercel.app`; plain `http://` only for localhost |
-| V4 | `export NUWORKS_AGENT_SUPABASE_URL=https://<ref>.supabase.co NUWORKS_AGENT_SUPABASE_ANON_KEY=<publishable key>` then `uv run agent work --once` | Polls `/work` with no 401. The `/session` JWT and Storage path are proven at demo runbook C7 (first upload) |
+| V3 | `/pair` → generate code; then pair as in step 11 | Device listed on `/pair`. The agent's `api._origin` accepts `https://` on any host, including `*.vercel.app`; plain `http://` only for localhost |
+| V4 | `export NUWORKS_AGENT_SUPABASE_URL=https://<ref>.supabase.co NUWORKS_AGENT_SUPABASE_ANON_KEY=<publishable key>` then `uv run agent work --once --dry-run` | Polls `/work` with no 401. The `/session` JWT and Storage path are proven at demo runbook C7 (first upload) |
 
 **Sign-in on hosted.** Sign in on `https://<project>.vercel.app/sign-in` with your real @northeastern.edu email. The built-in sender delivers it because that address is the Supabase account's team email; the limit is 2 codes per hour, so do not retry in a loop. Do not use the service role key to mint codes.
 
-## 10. Agent setup (hosted)
+## 10. Fill in the hosted account
+
+The hosted account starts empty. Before the first Tailor, finish `/setup`, then `/profile` (your real profile), then `/filters` (and `/projects` if you use GitHub projects). Otherwise `/config` rejects the agent with `profile_incomplete`.
+
+## 11. Agent setup (hosted)
 
 **Never run the local and hosted agents at the same time.** It is one NUworks account: FR-AGT-8 forbids parallel NUworks sessions and the document cap is per account. Stop one before starting the other.
 
@@ -160,9 +164,11 @@ uv run agent login
 
 The pairing code comes from `/pair` on the Vercel URL. `agent login` opens a visible browser for NUworks SSO and Duo.
 
-**Rehearse with a dry run first:** `export NUWORKS_AGENT_DRY_RUN=1`, then `uv run agent work --once`. It reads from the app and sends nothing to NUworks. Unset it only when you mean to submit: **every Approve on hosted is a real submit** to NUworks with your real account.
+The agent's `work` command also needs the project's public URL and anon key (V4 above): `NUWORKS_AGENT_SUPABASE_URL` and `NUWORKS_AGENT_SUPABASE_ANON_KEY`.
 
-## 11. Keep it alive
+**Rehearse first, with the flag.** `uv run agent work --once --dry-run` goes through the NUworks steps without the final submit (`agent work --help`). `uv run agent nuworks-check <job_id>` is the local check that sends nothing and makes no app calls. Drop `--dry-run` only when you mean to submit: **every Approve on hosted is a real submit** to NUworks with your real account.
+
+## 12. Keep it alive
 
 - Supabase Free **pauses a project after about a week of low activity**. Data is kept. The dashboard shows a **Restore** button, and a restore takes a few minutes.
 - Before grading, the showcase and recording: open the dashboard, confirm the project is **Active**, then sign in once on the Vercel URL.
