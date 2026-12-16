@@ -66,6 +66,11 @@ export type Review = {
   versions: Record<string, number>;
   canApprove: boolean;
   canSkip: boolean;
+  /**
+   * FR-TLR-7 a Redo or Edit was saved but never reached the laptop: the
+   * application still waits for approval. Offer to send it again.
+   */
+  canResend: boolean;
   /** Why Approve is off, in plain words; null when it's on. */
   blocker: string | null;
 };
@@ -90,6 +95,7 @@ export const REVIEW_MESSAGES = {
   missingRequired: "This posting asks for a document that isn't ready yet.",
   unreadable: "A document couldn't be read, so this can't be approved yet.",
   noPdf: "PDF not available",
+  resent: "Sent to your laptop again. Approve turns on when it's ready.",
 } as const;
 
 export type ReviewInput = {
@@ -183,6 +189,7 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     documents,
     versions: Object.fromEntries(rows.map((d) => [d.doc_type, d.version])),
     canApprove: blocker === null,
+    canResend: false,
     canSkip: pending && canTransition("web", status, "skipped", ctx),
     blocker,
   };

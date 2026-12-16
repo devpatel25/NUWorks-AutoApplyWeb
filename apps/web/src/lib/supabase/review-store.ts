@@ -48,11 +48,13 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
   async function requestChange(
     applicationId: string,
     documentId: string,
+    version: number,
     patch: Record<string, unknown>,
     undo: Record<string, unknown>,
     request: "redo" | "edit",
   ): Promise<ReviewResult> {
     if (!(await signedIn())) return "error";
+    void version;
     const marked = await client
       .from("tailored_documents")
       .update(patch)
@@ -159,24 +161,31 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
       return move(applicationId, "skipped");
     },
 
-    requestRedo(applicationId, documentId, note) {
+    requestRedo(applicationId, documentId, version, note) {
       return requestChange(
         applicationId,
         documentId,
+        version,
         { pending_request: "redo", redo_note: note },
         { pending_request: "none", redo_note: null },
         "redo",
       );
     },
 
-    requestEdit(applicationId, documentId, content, original) {
+    requestEdit(applicationId, documentId, version, content, original) {
       return requestChange(
         applicationId,
         documentId,
+        version,
         { pending_request: "edit", content_json: content, redo_note: null },
         { pending_request: "none", content_json: original, redo_note: null },
         "edit",
       );
+    },
+
+    async resend(applicationId) {
+      void applicationId;
+      return "error";
     },
 
     async loadProfile() {
@@ -212,9 +221,11 @@ export function browserReviewStore(): ReviewStore | null {
     load: (id) => get().load(id),
     approve: (id, versions) => get().approve(id, versions),
     skip: (id) => get().skip(id),
-    requestRedo: (id, docId, note) => get().requestRedo(id, docId, note),
-    requestEdit: (id, docId, content, original) =>
-      get().requestEdit(id, docId, content, original),
+    requestRedo: (id, docId, version, note) =>
+      get().requestRedo(id, docId, version, note),
+    requestEdit: (id, docId, version, content, original) =>
+      get().requestEdit(id, docId, version, content, original),
+    resend: (id) => get().resend(id),
     loadProfile: () => get().loadProfile(),
   };
 }

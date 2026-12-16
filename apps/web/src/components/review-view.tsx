@@ -286,7 +286,12 @@ export function ReviewView({
                     }
                     onRedo={(text) =>
                       change("redo", (s) =>
-                        s.requestRedo(review.applicationId, d.id, text),
+                        s.requestRedo(
+                          review.applicationId,
+                          d.id,
+                          d.version,
+                          text,
+                        ),
                       )
                     }
                     onEdit={(edited, original) =>
@@ -294,6 +299,7 @@ export function ReviewView({
                         s.requestEdit(
                           review.applicationId,
                           d.id,
+                          d.version,
                           edited,
                           original,
                         ),

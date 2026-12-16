@@ -32,16 +32,25 @@ export type ReviewStore = {
   requestRedo(
     applicationId: string,
     documentId: string,
+    /** The version on screen, so a stale page can't change a newer one. */
+    version: number,
     note: string,
   ): Promise<ReviewResult>;
   /** FR-TLR-7 send the student's edited content for the laptop to re-render. */
   requestEdit(
     applicationId: string,
     documentId: string,
+    /** The version on screen, so a stale page can't overwrite a newer one. */
+    version: number,
     content: Record<string, unknown>,
     /** What the document held before, put back if the request can't finish. */
     original: Record<string, unknown>,
   ): Promise<ReviewResult>;
+  /**
+   * FR-TLR-7 send the application back to the laptop when a Redo or Edit was
+   * saved but the application never left pending_approval.
+   */
+  resend(applicationId: string): Promise<ReviewResult>;
   /** FR-TLR-5 the student's profile, for the edit warning; null if unreadable. */
   loadProfile(): Promise<unknown>;
 };
