@@ -40,9 +40,16 @@ Two halves, joined by Supabase:
 | Feed (FR-APR-2)         | Matches sorted by score, Tailor and Skip, a Skipped tab with Restore                                                   |
 | Review (FR-APR-3)       | Posting next to each tailored PDF; Approve is blocked while a document is being redone or after the deadline           |
 | Applications (FR-ANL-1) | Every application with its status, dates and failure reason, filterable by status                                      |
+| Outcomes (FR-ANL-2)     | Mark a submitted application Interview, Reject or Ghosted in one tap; change it later                                  |
+| Analytics (FR-ANL-4)    | `/analytics`: median hours to submit, interview rate, hours saved per week, share with an outcome                      |
+| Retry (FR-APR-8)        | Retry on a failed application, back to tailoring or to approved                                                        |
+| Filters (FR-ONB-4/6)    | `/filters`: posted within, skipped keywords and companies, check interval, quiet hours, co-op cycle (with a banner)    |
+| Projects (FR-TLR-8)     | `/projects`: your GitHub username, which repos count, and your own projects that aren't on GitHub                      |
 | Agent                   | `agent pair`, `agent login`, `agent run`, `agent work`, `agent nuworks-check` (see [agent/README.md](agent/README.md)) |
 
-Still to come: outcome marking and the analytics page (FR-ANL-2, FR-ANL-4), push alerts, and the hosted deploy (issue #52).
+In review: Redo and Edit text on the review screen (#107), the transcript switch (#109), the laptop status banner on the feed (#111), the menu on every screen (#120) and the analytics breakdown by employer, role type and week (#121).
+
+Still to come: push alerts (FR-APR-1), NUworks' own filter options (FR-ONB-4; the agent doesn't fetch them yet), the agent's transcript upload (FR-TLR-9), and the hosted deploy (issue #52).
 
 ## Run the web app on your laptop
 
