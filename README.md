@@ -35,7 +35,7 @@ flowchart LR
   API --> DB
 ```
 
-The agent never gets the service role key and never submits before the Approve tap. It learns about Tailor and Approve by polling `/work` every 30 seconds (Realtime is planned, see FR-APR-4). Approve on the review screen is the only way an application reaches `approved`.
+The agent never gets the service role key and never submits before the Approve tap. It learns about Tailor and Approve by polling `/work` every 30 to 60 seconds (Realtime is planned, see FR-APR-4). Approve on the review screen is the only way an application reaches `approved`.
 
 - **The agent** runs only on your laptop. It does everything that needs NUworks or Claude. Your NUworks password, SSO/Duo session and Claude login never leave the laptop.
 - **The web app** is the control panel: sign-in, profile, feed, review and approve, applications list, pairing the laptop.
@@ -62,7 +62,7 @@ Still to come: outcome marking and the analytics page (FR-ANL-2, FR-ANL-4), push
 - **Hosted app:** runs Dev's real account and real data, with real email-code sign-in. The laptop agent pairs to it for the real run. The hosted project is never seeded. If you sign in with your own `@northeastern.edu` address, you see your own empty account.
 - **Seeded demo:** the fictional demo student (a posting and application in every status, plus analytics) exists only on the local stack below.
 - Both run the same code from `main`; only the config differs. The agent keeps the two setups apart with `NUWORKS_AGENT_HOME`, one folder per setup ([agent/README.md](agent/README.md)).
-- The hosted setup runbook is PR #124 (open); the hosted deploy itself (#52) is not finished yet.
+- The hosted setup runbook is [docs/hosted-setup.md](docs/hosted-setup.md) (lands with #124); the hosted deploy itself (#52) is not finished yet.
 
 ## Run the web app on your laptop
 

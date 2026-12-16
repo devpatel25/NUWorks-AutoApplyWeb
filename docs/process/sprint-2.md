@@ -21,7 +21,7 @@ Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2)
 
 **What went well**
 
-- About 40 commits (60+ including merges) landed on `main` on Dec 15 alone. The agent side (#64 to #82) was merged Dec 13 to 14, so the web screens (#83 to #103, Dec 14 to 15) had a working API to build against.
+- About 40 commits (nearly 60 with merges) landed on `main` on Dec 15 alone. The agent side (#64 to #82) was merged Dec 13 to 14, so the web screens (#83 to #103, Dec 14 to 15) had a working API to build against.
 - The demo path audit found real blockers before the recording, and each one became an issue with a red test first.
 - Analytics and outcome marking merged (#100, #101), so all four success metrics are on the analytics page.
 - CI gates (gitleaks, CodeQL, pgTAP, `pip-audit`, E2E) ran on every PR from #23 on.
