@@ -54,7 +54,8 @@ export interface SeedDocument {
 }
 
 export interface SeedData {
-  user: { id: string; email: string; display_name: string };
+  /** setup_step must be the web app's SETUP_DONE, or the demo student lands in setup. */
+  user: { id: string; email: string; display_name: string; setup_step: string };
   profile: Profile;
   search_config: {
     posted_within_days: number;
@@ -324,7 +325,12 @@ export function buildSeed(now: Date): SeedData {
   });
 
   return {
-    user: { id: USER_ID, email: EMAIL, display_name: "Demo Student" },
+    user: {
+      id: USER_ID,
+      email: EMAIL,
+      display_name: "Demo Student",
+      setup_step: "feed",
+    },
     profile,
     search_config: {
       posted_within_days: 30,

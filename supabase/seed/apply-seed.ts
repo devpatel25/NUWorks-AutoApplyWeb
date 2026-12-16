@@ -73,9 +73,9 @@ export async function applySeed(db: Queryable, s: SeedData): Promise<void> {
 
   await db.query(
     `update public.profiles set display_name = $2, profile_json = $3::jsonb,
-            setup_step = 'done', first_scrape_done_at = now(), transcript_added = false
+            setup_step = $4, first_scrape_done_at = now(), transcript_added = false
       where user_id = $1`,
-    [u, s.user.display_name, JSON.stringify(s.profile)],
+    [u, s.user.display_name, JSON.stringify(s.profile), s.user.setup_step],
   );
   const c = s.search_config;
   await db.query(
