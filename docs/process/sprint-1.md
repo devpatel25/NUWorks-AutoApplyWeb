@@ -1,0 +1,42 @@
+# Sprint 1: Foundation (Dec 3 to Dec 9, 2026)
+
+Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2), milestone `Foundation` (due Dec 8) and `Release` items, PRD section 9 milestones, merged PR history.
+
+## Planning
+
+**Goal.** Both partners can build in parallel: an approved design, a typed agent contract, a database with RLS and an enforced status machine, a CI skeleton, and the NUworks research that tells us what the agent can do.
+
+**Issues pulled** (milestone `Foundation`, 7 issues; plus Release items):
+
+| Issue | Work |
+| --- | --- |
+| #1 | Align PRD, CLAUDE.md and contract with approved designs |
+| #2 | FR-APR-5 workspace and pure status transition rules |
+| #3 | FR-AGT-3 agent v1 contract and JSON Schema export |
+| #4 | FR-ONB-1, FR-ONB-4, FR-APR-6 core tables with RLS |
+| #5 | FR-APR-5/6/7 database-enforced status machine |
+| #6 | FR-ONB-3, FR-AGT-5/6 supporting tables and `resumes` bucket |
+| #7 | CI: lint, typecheck, coverage, pgTAP, security gates |
+| #12, #13 | Post the P3 proposal in #projects; submit it on Canvas (Release milestone) |
+
+**Definition of done.** Failing test committed before the code (CLAUDE.md), CI green, one approving review from the partner.
+
+**Standups.** [TO BE DONE: partner standups]
+
+## Retro
+
+**What went well**
+
+- The contract-first split worked. Once the Zod schemas and JSON Schema export existed (#16), the agent and web halves were built in parallel worktrees.
+- The status machine lives in Postgres (#31), so the rule is enforced in one place for both halves.
+- Research before code: the NUworks Apply flow was mapped with Playwright MCP (#43, merged as #70) before any submit code was written.
+- A zeroshot run built the first TDD feature (#15, status rules) with a red `test(apr)` commit before the green `feat(apr)` commit.
+
+**What went badly**
+
+- **Merge lag.** Most Sprint 1 PRs were opened Dec 6 to 7 but merged on Dec 13 (#15, #16, #23, #25, #30, #31), because the PRs were stacked on each other and reviewed late. The board showed "Done" days before `main` had the code. Only #14 and #17 merged inside the sprint (Dec 8).
+- **The zeroshot PATH hack.** The zeroshot run added machine-specific `PATH` lines to `scripts/test.sh` and `scripts/check.sh` (commit `283e179`). They worked on one laptop and would have broken CI and the partner's machine. Found in review on Dec 6 and removed.
+- **The corepack pnpm break.** Corepack's pnpm shim could not run pnpm 12 on this machine, which is what caused the PATH hack in the first place. Fix: install pnpm globally with npm. The README still says `corepack enable`; that needs a recheck on a clean machine.
+- No refactor commits in the first features, so the red, green, refactor history was thin for the HW4 rubric.
+
+**Carry to Sprint 2.** Merge stacked PRs sooner, check scripts for machine-specific paths in review, keep one PR per FR group.

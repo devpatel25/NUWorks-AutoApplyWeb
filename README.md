@@ -10,19 +10,33 @@ CS6983 Project 3 (pair project). Spec: [docs/PRD.md](docs/PRD.md). Agent API: [d
 
 Two halves, joined by Supabase:
 
-```text
- Your laptop (agent, Python)                 Web app (Next.js on Vercel)
- ---------------------------                 ---------------------------
- log in to NUworks (SSO + Duo)               sign in with a 6-digit email code
- scrape new postings, score them   --jobs--> feed: Tailor or Skip
- write the resume with `claude -p` <-Tailor- review: posting next to the PDF
- upload the PDF                    --docs--> Approve or Skip
- submit on NUworks                 <-Approve applications list: status and dates
- report submitted / failed         --status-> pairing screen, profile editor
-                    \                         /
-                     Supabase: Postgres + Row Level Security,
-                     private PDF storage, email sign-in
+```mermaid
+flowchart LR
+  Phone["Student phone (PWA)"]
+  NU["NUworks (Symplicity)"]
+  subgraph Laptop["Student laptop"]
+    Agent["Python agent: Playwright + claude -p"]
+  end
+  subgraph Web["Next.js (hosting: #52)"]
+    Pages["Web app screens"]
+    API["/api/agent/v1 routes"]
+  end
+  subgraph SB["Supabase"]
+    DB[("Postgres + RLS")]
+    Store[("Storage: resumes")]
+    Auth["Auth: email code"]
+  end
+  Agent <-->|"login, scrape, submit"| NU
+  Agent -->|"device token"| API
+  Agent -->|"PDF upload with /session JWT"| Store
+  Phone -->|"review, Tailor, Skip"| Pages
+  Phone -->|"Approve gate: the only way to reach approved"| Pages
+  Pages --> DB
+  Pages --> Auth
+  API --> DB
 ```
+
+The agent never gets the service role key and never submits before the Approve tap. It learns about Tailor and Approve by polling `/work`.
 
 - **The agent** runs only on your laptop. It does everything that needs NUworks or Claude. Your NUworks password, SSO/Duo session and Claude login never leave the laptop.
 - **The web app** is the control panel: sign-in, profile, feed, review and approve, applications list, pairing the laptop.
