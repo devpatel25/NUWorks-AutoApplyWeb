@@ -4,7 +4,8 @@
 export type TranscriptLoaded =
   { kind: "signed-out" } | { kind: "error" } | { kind: "ok"; added: boolean };
 
-export type TranscriptSaved = "ok" | "signed-out" | "error";
+/** no-profile: the student has no profile row to save the switch on yet. */
+export type TranscriptSaved = "ok" | "signed-out" | "no-profile" | "error";
 
 export type TranscriptStore = {
   load(): Promise<TranscriptLoaded>;

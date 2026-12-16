@@ -50,11 +50,11 @@ function fakeStore(loaded: ReviewLoaded = DATA, result: ReviewResult = "ok") {
   return {
     load: vi.fn(async (id: string) => (void id, loaded)),
     approve: vi.fn(
-      async (id: string, versions: Record<string, number>) => (
-        void id,
-        void versions,
-        result
-      ),
+      async (
+        id: string,
+        versions: Record<string, number>,
+        needsTranscript?: boolean,
+      ) => (void id, void versions, void needsTranscript, result),
     ),
     skip: vi.fn(async (id: string) => (void id, result)),
     requestRedo: vi.fn(
@@ -165,10 +165,11 @@ describe("FR-APR-3 review screen", () => {
     await screen.findByText("Robotics Co-op");
     fireEvent.click(approve());
     await screen.findByText(REVIEW_MESSAGES.approved);
-    expect(store.approve).toHaveBeenCalledExactlyOnceWith(APP_ID, {
-      resume: 3,
-      cover_letter: 1,
-    });
+    expect(store.approve).toHaveBeenCalledExactlyOnceWith(
+      APP_ID,
+      { resume: 3, cover_letter: 1 },
+      false,
+    );
     expect(store.load).toHaveBeenCalledTimes(2);
   });
 
@@ -585,6 +586,15 @@ describe("FR-TLR-9 the transcript on the review screen", () => {
       (screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  test("FR-TLR-9 Approve on a posting that needs the transcript asks the store to recheck it", async () => {
+    const store = needs(true);
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText(REVIEW_MESSAGES.approved);
+    expect(store.approve).toHaveBeenCalledWith(APP_ID, { resume: 1 }, true);
   });
 
   test("FR-TLR-9 no transcript line when the posting doesn't ask for it", async () => {

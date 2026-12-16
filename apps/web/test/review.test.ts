@@ -320,6 +320,19 @@ describe("FR-TLR-9 the transcript on the review screen", () => {
     expect(review?.blocker).toBe(REVIEW_MESSAGES.transcriptMissing);
   });
 
+  test("FR-TLR-9 a stuck request is explained first, and the transcript line still shows", () => {
+    const review = buildReview(
+      needsTranscript({
+        transcriptAdded: false,
+        documents: [doc("d1", "resume", { pending_request: "redo" })],
+      }),
+      NOW,
+    );
+    expect(review?.canResend).toBe(true);
+    expect(review?.blocker).toBe(REVIEW_MESSAGES.regenerating);
+    expect(review?.transcript).toBe("missing");
+  });
+
   test("FR-TLR-9 a missing flag counts as not added", () => {
     expect(buildReview(needsTranscript(), NOW)?.canApprove).toBe(false);
   });

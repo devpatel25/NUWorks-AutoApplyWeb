@@ -6,6 +6,7 @@ export const TRANSCRIPT_MESSAGES = {
   loadFailed: "Couldn't load your transcript setting. Check your connection.",
   saveFailed: "Couldn't save that. Check your connection and try again.",
   signedOut: "Sign in to save your transcript setting.",
+  noProfile: "Save your profile above first, then turn this on.",
   savedOn: "Saved. Postings that ask for a transcript can now be approved.",
   savedOff:
     "Saved. Postings that ask for a transcript will wait until you turn this on again.",

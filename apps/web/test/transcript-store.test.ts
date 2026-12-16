@@ -83,12 +83,17 @@ describe("FR-TLR-9 transcriptStore.save", () => {
     ]);
   });
 
-  test.each([
-    ["an error", { data: null, error: { message: "x" } }],
-    ["no row changed", { data: [], error: null }],
-  ])("FR-TLR-9 %s is an error", async (_name, reply) => {
+  test("FR-TLR-9 a write error is an error", async () => {
+    const reply = { data: null, error: { message: "x" } };
     expect(await transcriptStore(fakeClient(reply).client).save(false)).toBe(
       "error",
+    );
+  });
+
+  test("FR-TLR-9 no profile row to change says so, not a connection error", async () => {
+    const reply = { data: [], error: null };
+    expect(await transcriptStore(fakeClient(reply).client).save(true)).toBe(
+      "no-profile",
     );
   });
 

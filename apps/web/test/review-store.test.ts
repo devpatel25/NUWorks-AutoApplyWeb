@@ -202,6 +202,32 @@ describe("FR-APR-3 reviewStore.approve", () => {
     ]);
   });
 
+  test("FR-TLR-9 a posting that needs the transcript rechecks the flag before approving", async () => {
+    const f = fakeClient([
+      { data: CURRENT, error: null },
+      { data: { transcript_added: true }, error: null },
+      { data: [{ id: APP_ID }], error: null },
+    ]);
+    expect(await reviewStore(f.client).approve(APP_ID, SHOWN, true)).toBe("ok");
+    expect(f.calls.slice(3, 7)).toEqual([
+      ["from", "profiles"],
+      ["select", "transcript_added"],
+      ["eq", "user_id", "u1"],
+      ["maybeSingle"],
+    ]);
+  });
+
+  test("FR-TLR-9 a transcript switched off since the page loaded is refused, not approved", async () => {
+    const f = fakeClient([
+      { data: CURRENT, error: null },
+      { data: { transcript_added: false }, error: null },
+    ]);
+    expect(await reviewStore(f.client).approve(APP_ID, SHOWN, true)).toBe(
+      "refused",
+    );
+    expect(f.calls.some((c) => c[0] === "update")).toBe(false);
+  });
+
   test("FR-APR-3 changed documents are not approved", async () => {
     const f = fakeClient([{ data: CURRENT, error: null }]);
     expect(

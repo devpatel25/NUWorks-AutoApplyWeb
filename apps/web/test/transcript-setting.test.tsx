@@ -108,4 +108,12 @@ describe("FR-TLR-9 transcript setting", () => {
       "Tick this once your transcript is ready on your laptop and in your NUworks documents. The file never comes to this app; it only remembers this switch.",
     );
   });
+
+  test("FR-TLR-9 with no profile yet it says to save the profile first", async () => {
+    render(<TranscriptSetting store={fakeStore(undefined, "no-profile")} />);
+    fireEvent.click(await box());
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Save your profile above first, then turn this on.",
+    );
+  });
 });

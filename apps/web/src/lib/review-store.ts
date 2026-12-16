@@ -28,6 +28,8 @@ export type ReviewStore = {
   approve(
     applicationId: string,
     versions: Record<string, number>,
+    /** FR-TLR-9 the posting asks for a transcript: recheck the flag first. */
+    needsTranscript?: boolean,
   ): Promise<ReviewResult>;
   skip(applicationId: string): Promise<ReviewResult>;
   /** FR-TLR-7 ask the laptop to regenerate one document with a note. */
