@@ -44,7 +44,9 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
   // FR-TLR-7: mark one document, then send the application back to tailoring
   // so the laptop picks it up. The document policy only allows the first step
   // while the application waits for approval, so it goes first; if the second
-  // step fails, the document is put back so Approve isn't stuck.
+  // step fails, the document is put back so Approve isn't stuck. Both steps
+  // match the version on screen, so a stale page can't change a newer one. If
+  // the undo fails too, the review screen offers Send to laptop again.
   async function requestChange(
     applicationId: string,
     documentId: string,
@@ -54,13 +56,13 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
     request: "redo" | "edit",
   ): Promise<ReviewResult> {
     if (!(await signedIn())) return "error";
-    void version;
     const marked = await client
       .from("tailored_documents")
       .update(patch)
       .eq("id", documentId)
       .eq("application_id", applicationId)
       .eq("pending_request", "none")
+      .eq("version", version)
       .select("id");
     if (marked.error || !Array.isArray(marked.data)) return "error";
     if (marked.data.length === 0) return "refused";
@@ -71,6 +73,7 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
         .update(undo)
         .eq("id", documentId)
         .eq("pending_request", request)
+        .eq("version", version)
         .select("id");
     }
     return moved;
@@ -184,8 +187,8 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
     },
 
     async resend(applicationId) {
-      void applicationId;
-      return "error";
+      if (!(await signedIn())) return "error";
+      return move(applicationId, "tailoring");
     },
 
     async loadProfile() {

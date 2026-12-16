@@ -161,6 +161,28 @@ export function ReviewView({
     });
   }
 
+  // FR-TLR-7: a Redo or Edit was saved but never reached the laptop.
+  async function resend() {
+    if (!store) return;
+    setBusy(true);
+    setNote(null);
+    const result = await store
+      .resend(review.applicationId)
+      .catch(() => "error" as const);
+    setBusy(false);
+    if (result === "error") {
+      setNote({ role: "alert", text: REVIEW_MESSAGES.actionFailed });
+      return;
+    }
+    const refreshed = await load(true);
+    const text =
+      result === "ok" ? REVIEW_MESSAGES.resent : REVIEW_MESSAGES.refused;
+    setNote({
+      role: "status",
+      text: refreshed ? text : `${text} ${REVIEW_MESSAGES.loadFailed}`,
+    });
+  }
+
   // FR-TLR-7: send a Redo or an Edit. Returns false when saving failed, so the
   // form stays open; otherwise the form closes and the screen reloads.
   async function change(
@@ -318,6 +340,15 @@ export function ReviewView({
         <p className="text-sm text-muted-foreground">{review.blocker}</p>
       )}
       <div className="flex gap-2">
+        {review.canResend && (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => void resend()}
+          >
+            Send to laptop again
+          </Button>
+        )}
         <Button
           disabled={busy || !review.canApprove}
           onClick={() => void act("approve")}

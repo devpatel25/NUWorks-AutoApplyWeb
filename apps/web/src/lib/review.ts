@@ -90,7 +90,10 @@ export const REVIEW_MESSAGES = {
   notPending: "There's nothing to approve right now.",
   deadlinePassed: "The deadline has passed, so this can't be approved.",
   noDocuments: "No documents yet.",
-  regenerating: "A document is being redone. Approve turns on when it's ready.",
+  // Only shown while the application still waits for approval: the request
+  // was saved but the application never went back to the laptop.
+  regenerating:
+    "A change you asked for didn't reach your laptop yet. Tap Send to laptop again.",
   missingPdf: "A document has no PDF yet.",
   missingRequired: "This posting asks for a document that isn't ready yet.",
   unreadable: "A document couldn't be read, so this can't be approved yet.",
@@ -189,7 +192,7 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     documents,
     versions: Object.fromEntries(rows.map((d) => [d.doc_type, d.version])),
     canApprove: blocker === null,
-    canResend: false,
+    canResend: pending && documents.some((d) => d.regenerating),
     canSkip: pending && canTransition("web", status, "skipped", ctx),
     blocker,
   };
