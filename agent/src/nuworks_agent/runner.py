@@ -33,6 +33,12 @@ DETAIL_URL = f"https://{session.HOST}/students/app/jobs/detail/"
 _TAG = re.compile(r"<[^>]+>")
 _JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 _JITTER = 0.25
+# The app allows 60 requests/min/device. One batch a second stays under it; if the
+# limit still trips (other routes share the budget), wait and retry a few times.
+UPLOAD_PACE_S = 1.0
+UPLOAD_ATTEMPTS = 5
+DEFAULT_RATE_WAIT_S = 30.0
+MAX_RATE_WAIT_S = 90.0
 
 
 class Client(Protocol):
@@ -132,6 +138,24 @@ def _save_state(
     )
 
 
+def _upload_batch(
+    client: Client,
+    batch: list[dict[str, Any]],
+    silent: bool,
+    sleep: Callable[[float], None],
+) -> None:
+    """Upload one batch, waiting out 429s. Any other error (401 included) propagates."""
+    for attempt in range(UPLOAD_ATTEMPTS):
+        try:
+            client.upload_jobs(batch, silent=silent)
+            return
+        except api.RateLimited as e:
+            if attempt == UPLOAD_ATTEMPTS - 1:
+                raise
+            wait = DEFAULT_RATE_WAIT_S if e.retry_after is None else e.retry_after
+            sleep(min(wait, MAX_RATE_WAIT_S))
+
+
 def next_delay_s(cfg: Mapping[str, Any], rng: random.Random) -> float:
     """FR-AGT-8: the configured interval plus up to 25% random jitter."""
     base = cfg["search_config"]["check_interval_min"] * 60
@@ -183,7 +207,9 @@ def run_once(
             continue  # one bad posting must not 400 every batch forever
     silent = not first_done  # the first complete scrape fills the feed without a push
     for i in range(0, len(jobs), BATCH):
-        client.upload_jobs(jobs[i : i + BATCH], silent=silent)
+        if i:
+            sleep(UPLOAD_PACE_S)
+        _upload_batch(client, jobs[i : i + BATCH], silent, sleep)
     stamp = now.isoformat()
     if res.complete:
         for sp in res.postings:
