@@ -85,6 +85,10 @@ function weekStart(at: number): number {
 
 type Bucket = Group & { order: number };
 
+// "Other" and "Unknown employer" go after real groups with the same count.
+const isCatchAll = (label: string) =>
+  label === OTHER || label === UNKNOWN_EMPLOYER;
+
 /** Groups, biggest first (newest first for weeks). Bad rows are left out. */
 export function breakdown(rows: readonly unknown[], by: BreakdownBy): Group[] {
   const buckets = new Map<string, Bucket>();
@@ -95,15 +99,20 @@ export function breakdown(rows: readonly unknown[], by: BreakdownBy): Group[] {
     if (Number.isNaN(sent)) continue;
     let label: string;
     let order = 0;
+    let key: string;
     if (by === "employer") {
       label = parsed.data.jobs.employer.trim() || UNKNOWN_EMPLOYER;
+      key = label;
     } else if (by === "role") {
       label = roleType(parsed.data.jobs.title);
+      key = label;
     } else {
+      // Keyed by the start time: the label has no year.
       order = weekStart(sent);
       label = `Week of ${WEEK_LABEL.format(order)}`;
+      key = String(order);
     }
-    const bucket = buckets.get(label) ?? {
+    const bucket = buckets.get(key) ?? {
       label,
       submitted: 0,
       interviews: 0,
@@ -111,12 +120,14 @@ export function breakdown(rows: readonly unknown[], by: BreakdownBy): Group[] {
     };
     bucket.submitted += 1;
     if (parsed.data.outcome === "interview") bucket.interviews += 1;
-    buckets.set(label, bucket);
+    buckets.set(key, bucket);
   }
   const sorted = [...buckets.values()].sort((a, b) =>
     by === "week"
       ? b.order - a.order
-      : b.submitted - a.submitted || a.label.localeCompare(b.label),
+      : b.submitted - a.submitted ||
+        Number(isCatchAll(a.label)) - Number(isCatchAll(b.label)) ||
+        a.label.localeCompare(b.label),
   );
   return sorted.map(({ label, submitted, interviews }) => ({
     label,
