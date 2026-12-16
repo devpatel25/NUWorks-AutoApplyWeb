@@ -132,13 +132,30 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
       if (docs.error || !Array.isArray(docs.data)) return { kind: "error" };
       const documents: unknown[] = docs.data;
 
+      // FR-TLR-9: read the transcript flag only when the posting asks for it.
+      let transcriptAdded = false;
+      const required: unknown = (job.data as { required_docs?: unknown })
+        .required_docs;
+      if (Array.isArray(required) && required.includes("transcript")) {
+        const { data: auth } = await client.auth.getSession();
+        const profile = await client
+          .from("profiles")
+          .select("transcript_added")
+          .eq("user_id", auth.session?.user.id ?? "")
+          .maybeSingle();
+        if (profile.error) return { kind: "error" };
+        transcriptAdded =
+          (profile.data as { transcript_added?: unknown } | null)
+            ?.transcript_added === true;
+      }
+
       return {
         kind: "ok",
         application: app.data,
         job: job.data,
         documents,
         pdfUrls: await signedLinks(documents),
-        transcriptAdded: false, // red-phase stub
+        transcriptAdded,
       };
     },
 

@@ -94,7 +94,8 @@ export const REVIEW_MESSAGES = {
   missingPdf: "A document has no PDF yet.",
   missingRequired: "This posting asks for a document that isn't ready yet.",
   unreadable: "A document couldn't be read, so this can't be approved yet.",
-  transcriptMissing: "stub",
+  transcriptMissing:
+    'This posting asks for your transcript. Turn on "My transcript is ready" on your profile page first.',
   noPdf: "PDF not available",
 } as const;
 
@@ -161,6 +162,13 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     manualReason: manual_reason,
   };
   const pending = status === "pending_approval";
+  // FR-TLR-9: the transcript is the student's own file on the laptop, never a
+  // generated document; the app only knows whether it has been added.
+  const transcript = !job.data.required_docs.includes("transcript")
+    ? null
+    : input.transcriptAdded === true
+      ? "added"
+      : "missing";
 
   const blocker = !pending
     ? REVIEW_MESSAGES.notPending
@@ -174,11 +182,13 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
                 (t) => t in DOC_LABELS && !rows.some((d) => d.doc_type === t),
               )
             ? REVIEW_MESSAGES.missingRequired
-            : documents.some((d) => d.regenerating)
-              ? REVIEW_MESSAGES.regenerating
-              : documents.some((d) => d.pdfUrl === null)
-                ? REVIEW_MESSAGES.missingPdf
-                : null;
+            : transcript === "missing"
+              ? REVIEW_MESSAGES.transcriptMissing
+              : documents.some((d) => d.regenerating)
+                ? REVIEW_MESSAGES.regenerating
+                : documents.some((d) => d.pdfUrl === null)
+                  ? REVIEW_MESSAGES.missingPdf
+                  : null;
 
   const day = formatDay(deadline);
   return {
@@ -193,7 +203,7 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     canApprove: blocker === null,
     canSkip: pending && canTransition("web", status, "skipped", ctx),
     blocker,
-    transcript: null, // red-phase stub
+    transcript,
   };
 }
 
