@@ -11,7 +11,7 @@ Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2)
 | Area | Issues |
 | --- | --- |
 | Agent (D1 to D10) | #44 device-token auth, #45 `/pair` and `/session`, #46 `/config`, `/jobs`, `/heartbeat`, #47 `agent pair` and `agent run`, #48 `/work`, `/documents`, status, #49 resume generator, #50 submit, #51 work loop, #75 Playwright adapter, #76 wire the runner |
-| Web app (W1 to W5) | #8 scaffold, #9 email-code sign-in, #10 setup wizard, #11 profile editor, #56 pairing screen, #57 feed, #58 review screen, #59 applications list |
+| Web app (W1 to W5) | #8 scaffold, #9 email-code sign-in, #10 setup wizard, #11 profile editor, #56 pairing screen, #57 feed, #58 review screen, #59 applications list, #100 outcome marking, #101 analytics page, #107 Redo and Edit text (in review) |
 | Infra | #52 hosted Supabase and Vercel (I1), #53 seed script (I2), #54 E2E smoke (I3) |
 | Added mid-sprint | #104 outcome rule (needs migration), #105 seed setup step, #110 first-scrape 429, #114 heartbeat from the work loop, #116 uploads route |
 
