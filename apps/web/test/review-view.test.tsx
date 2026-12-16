@@ -42,6 +42,7 @@ const DATA: ReviewLoaded = {
     doc("d2", "cover_letter"),
   ],
   pdfUrls: PDF_URLS,
+  transcriptAdded: false,
 };
 const PROFILE = { skills: ["Python", "ROS"], summary: "Robotics student." };
 
@@ -49,11 +50,11 @@ function fakeStore(loaded: ReviewLoaded = DATA, result: ReviewResult = "ok") {
   return {
     load: vi.fn(async (id: string) => (void id, loaded)),
     approve: vi.fn(
-      async (id: string, versions: Record<string, number>) => (
-        void id,
-        void versions,
-        result
-      ),
+      async (
+        id: string,
+        versions: Record<string, number>,
+        needsTranscript?: boolean,
+      ) => (void id, void versions, void needsTranscript, result),
     ),
     skip: vi.fn(async (id: string) => (void id, result)),
     requestRedo: vi.fn(
@@ -164,10 +165,11 @@ describe("FR-APR-3 review screen", () => {
     await screen.findByText("Robotics Co-op");
     fireEvent.click(approve());
     await screen.findByText(REVIEW_MESSAGES.approved);
-    expect(store.approve).toHaveBeenCalledExactlyOnceWith(APP_ID, {
-      resume: 3,
-      cover_letter: 1,
-    });
+    expect(store.approve).toHaveBeenCalledExactlyOnceWith(
+      APP_ID,
+      { resume: 3, cover_letter: 1 },
+      false,
+    );
     expect(store.load).toHaveBeenCalledTimes(2);
   });
 
@@ -543,5 +545,61 @@ describe("FR-TLR-7 Redo and Edit on the review screen", () => {
       REVIEW_MESSAGES.actionFailed,
     );
     expect(screen.getByLabelText("What should change?")).toBeTruthy();
+  });
+});
+
+describe("FR-TLR-9 the transcript on the review screen", () => {
+  const needs = (transcriptAdded: boolean) =>
+    fakeStore({
+      ...DATA,
+      job: reviewJob({ required_docs: ["resume", "transcript"] }),
+      documents: [doc("d1", "resume")],
+      transcriptAdded,
+    });
+  const transcriptItem = () =>
+    within(screen.getByRole("list", { name: "Documents" }))
+      .getAllByRole("listitem")
+      .find((li) => li.textContent?.startsWith("Transcript")) as HTMLElement;
+
+  test("FR-TLR-9 an added transcript is listed as the student's own file", async () => {
+    show(needs(true));
+    await screen.findByText("Robotics Co-op");
+    expect(transcriptItem().textContent).toBe("Transcript · your file");
+    expect(
+      within(transcriptItem()).queryByRole("button", { name: "Redo" }),
+    ).toBeNull();
+    expect(
+      (screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  test("FR-TLR-9 a missing transcript links to the profile and keeps Approve off", async () => {
+    show(needs(false));
+    await screen.findByText("Robotics Co-op");
+    const link = within(transcriptItem()).getByRole("link", {
+      name: "Add it on your profile",
+    });
+    expect(link.getAttribute("href")).toBe("/profile");
+    expect(screen.getByText(REVIEW_MESSAGES.transcriptMissing)).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  test("FR-TLR-9 Approve on a posting that needs the transcript asks the store to recheck it", async () => {
+    const store = needs(true);
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await screen.findByText(REVIEW_MESSAGES.approved);
+    expect(store.approve).toHaveBeenCalledWith(APP_ID, { resume: 1 }, true);
+  });
+
+  test("FR-TLR-9 no transcript line when the posting doesn't ask for it", async () => {
+    show(fakeStore({ ...DATA, transcriptAdded: true }));
+    await screen.findByText("Robotics Co-op");
+    expect(screen.queryByText(/^Transcript/)).toBeNull();
   });
 });

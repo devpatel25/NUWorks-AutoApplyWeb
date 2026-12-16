@@ -73,6 +73,11 @@ export type Review = {
   canResend: boolean;
   /** Why Approve is off, in plain words; null when it's on. */
   blocker: string | null;
+  /**
+   * FR-TLR-9: the posting asks for a transcript and the student has added
+   * theirs (added) or not (missing); null when it doesn't ask.
+   */
+  transcript: "added" | "missing" | null;
 };
 
 export const REVIEW_MESSAGES = {
@@ -97,6 +102,8 @@ export const REVIEW_MESSAGES = {
   missingPdf: "A document has no PDF yet.",
   missingRequired: "This posting asks for a document that isn't ready yet.",
   unreadable: "A document couldn't be read, so this can't be approved yet.",
+  transcriptMissing:
+    'This posting asks for your transcript. Turn on "My transcript is ready" on your profile page first.',
   noPdf: "PDF not available",
   resent: "Sent to your laptop again. Approve turns on when it's ready.",
 } as const;
@@ -106,6 +113,8 @@ export type ReviewInput = {
   application: unknown;
   documents: readonly unknown[];
   pdfUrls: Record<string, string>;
+  /** FR-TLR-9: profiles.transcript_added; missing counts as not added. */
+  transcriptAdded?: boolean;
 };
 
 const DOC_ORDER = Object.keys(DOC_LABELS);
@@ -166,6 +175,13 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     manualReason: manual_reason,
   };
   const pending = status === "pending_approval";
+  // FR-TLR-9: the transcript is the student's own file on the laptop, never a
+  // generated document; the app only knows whether it has been added.
+  const transcript = !job.data.required_docs.includes("transcript")
+    ? null
+    : input.transcriptAdded === true
+      ? "added"
+      : "missing";
 
   const blocker = !pending
     ? REVIEW_MESSAGES.notPending
@@ -179,11 +195,15 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
                 (t) => t in DOC_LABELS && !rows.some((d) => d.doc_type === t),
               )
             ? REVIEW_MESSAGES.missingRequired
-            : documents.some((d) => d.regenerating)
+            : // A stuck request first: it explains the Send to laptop again
+              // button, and the transcript row says it's missing anyway.
+              documents.some((d) => d.regenerating)
               ? REVIEW_MESSAGES.regenerating
-              : documents.some((d) => d.pdfUrl === null)
-                ? REVIEW_MESSAGES.missingPdf
-                : null;
+              : transcript === "missing"
+                ? REVIEW_MESSAGES.transcriptMissing
+                : documents.some((d) => d.pdfUrl === null)
+                  ? REVIEW_MESSAGES.missingPdf
+                  : null;
 
   const day = formatDay(deadline);
   return {
@@ -199,6 +219,7 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     canResend: pending && documents.some((d) => d.regenerating),
     canSkip: pending && canTransition("web", status, "skipped", ctx),
     blocker,
+    transcript,
   };
 }
 

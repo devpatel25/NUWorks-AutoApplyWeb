@@ -88,6 +88,7 @@ describe("FR-APR-3 reviewStore.load", () => {
       job: reviewJob(),
       documents: DOCS,
       pdfUrls: { d1: `https://signed/u1/${APP_ID}/resume.pdf` },
+      transcriptAdded: false,
     });
     expect(f.calls).toEqual([
       ["from", "applications"],
@@ -199,6 +200,32 @@ describe("FR-APR-3 reviewStore.approve", () => {
       ["eq", "status", "pending_approval"],
       ["select", "id"],
     ]);
+  });
+
+  test("FR-TLR-9 a posting that needs the transcript rechecks the flag before approving", async () => {
+    const f = fakeClient([
+      { data: CURRENT, error: null },
+      { data: { transcript_added: true }, error: null },
+      { data: [{ id: APP_ID }], error: null },
+    ]);
+    expect(await reviewStore(f.client).approve(APP_ID, SHOWN, true)).toBe("ok");
+    expect(f.calls.slice(3, 7)).toEqual([
+      ["from", "profiles"],
+      ["select", "transcript_added"],
+      ["eq", "user_id", "u1"],
+      ["maybeSingle"],
+    ]);
+  });
+
+  test("FR-TLR-9 a transcript switched off since the page loaded is refused, not approved", async () => {
+    const f = fakeClient([
+      { data: CURRENT, error: null },
+      { data: { transcript_added: false }, error: null },
+    ]);
+    expect(await reviewStore(f.client).approve(APP_ID, SHOWN, true)).toBe(
+      "refused",
+    );
+    expect(f.calls.some((c) => c[0] === "update")).toBe(false);
   });
 
   test("FR-APR-3 changed documents are not approved", async () => {
@@ -475,5 +502,80 @@ describe("FR-TLR-5 reviewStore.loadProfile", () => {
         fakeClient([], { session: false }).client,
       ).loadProfile(),
     ).toBeNull();
+  });
+});
+
+describe("FR-TLR-9 reviewStore.load and the transcript", () => {
+  const job = reviewJob({ required_docs: ["resume", "transcript"] });
+
+  test("FR-TLR-9 a posting that asks for it reads the student's transcript flag", async () => {
+    const f = fakeClient([
+      { data: reviewApp(), error: null },
+      { data: job, error: null },
+      { data: [], error: null },
+      { data: { transcript_added: true }, error: null },
+    ]);
+    expect(await reviewStore(f.client).load(APP_ID)).toMatchObject({
+      kind: "ok",
+      transcriptAdded: true,
+    });
+    expect(f.calls.slice(-4)).toEqual([
+      ["from", "profiles"],
+      ["select", "transcript_added"],
+      ["eq", "user_id", "u1"],
+      ["maybeSingle"],
+    ]);
+  });
+
+  test("FR-TLR-9 no profile row means not added", async () => {
+    const f = fakeClient([
+      { data: reviewApp(), error: null },
+      { data: job, error: null },
+      { data: [], error: null },
+      { data: null, error: null },
+    ]);
+    expect(await reviewStore(f.client).load(APP_ID)).toMatchObject({
+      kind: "ok",
+      transcriptAdded: false,
+    });
+  });
+
+  test("FR-TLR-9 a failed read of the flag is an error, not a guess", async () => {
+    const f = fakeClient([
+      { data: reviewApp(), error: null },
+      { data: job, error: null },
+      { data: [], error: null },
+      { data: null, error: { message: "x" } },
+    ]);
+    expect(await reviewStore(f.client).load(APP_ID)).toEqual({
+      kind: "error",
+    });
+  });
+
+  test("FR-TLR-9 a session that ends mid-load is an error, and the flag isn't read", async () => {
+    const f = fakeClient([
+      { data: reviewApp(), error: null },
+      { data: job, error: null },
+      { data: [], error: null },
+      { data: { transcript_added: true }, error: null },
+    ]);
+    const signedIn = await f.client.auth.getSession();
+    vi.mocked(f.client.auth.getSession)
+      .mockResolvedValueOnce(signedIn)
+      .mockResolvedValueOnce({ data: { session: null }, error: null });
+    expect(await reviewStore(f.client).load(APP_ID)).toEqual({
+      kind: "error",
+    });
+    expect(f.calls.some((c) => c[1] === "profiles")).toBe(false);
+  });
+
+  test("FR-TLR-9 a posting that doesn't ask for it doesn't read the flag", async () => {
+    const f = fakeClient([
+      { data: reviewApp(), error: null },
+      { data: reviewJob(), error: null },
+      { data: [], error: null },
+    ]);
+    await reviewStore(f.client).load(APP_ID);
+    expect(f.calls.some((c) => c[1] === "profiles")).toBe(false);
   });
 });

@@ -138,7 +138,11 @@ export function ReviewView({
     setNote(null);
     const result: ReviewResult = await (
       action === "approve"
-        ? store.approve(review.applicationId, review.versions)
+        ? store.approve(
+            review.applicationId,
+            review.versions,
+            review.transcript !== null,
+          )
         : store.skip(review.applicationId)
     ).catch(() => "error" as const);
     setBusy(false);
@@ -332,6 +336,18 @@ export function ReviewView({
                 )}
               </li>
             ))}
+            {/* FR-TLR-9: the student's own file; the app never has it. */}
+            {review.transcript === "added" && (
+              <li className="text-sm">Transcript · your file</li>
+            )}
+            {review.transcript === "missing" && (
+              <li className="flex items-center justify-between gap-2 text-sm">
+                <span>Transcript · not added yet</span>
+                <Link href="/profile" className="underline underline-offset-4">
+                  Add it on your profile
+                </Link>
+              </li>
+            )}
           </ul>
         </section>
       </div>

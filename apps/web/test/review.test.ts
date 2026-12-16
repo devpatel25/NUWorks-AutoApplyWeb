@@ -16,6 +16,7 @@ const input = (
     job?: unknown;
     application?: unknown;
     documents?: unknown[];
+    transcriptAdded?: boolean;
   } = {},
 ) => ({
   job: reviewJob(),
@@ -123,6 +124,7 @@ describe("FR-APR-3 buildReview", () => {
       input({
         job: reviewJob({ required_docs: ["resume", "transcript"] }),
         documents: [doc("d1", "resume")],
+        transcriptAdded: true,
       }),
       NOW,
     );
@@ -290,5 +292,71 @@ describe("FR-APR-3 sameVersions", () => {
   test("FR-APR-3 rows that don't parse never match", () => {
     expect(sameVersions({ resume: 3 }, [{ doc_type: "resume" }])).toBe(false);
     expect(sameVersions({}, [])).toBe(false);
+  });
+});
+
+describe("FR-TLR-9 the transcript on the review screen", () => {
+  const needsTranscript = (over: Parameters<typeof input>[0] = {}) =>
+    input({
+      job: reviewJob({ required_docs: ["resume", "transcript"] }),
+      documents: [doc("d1", "resume")],
+      ...over,
+    });
+
+  test("FR-TLR-9 a posting that asks for it shows the student's own file", () => {
+    const review = buildReview(needsTranscript({ transcriptAdded: true }), NOW);
+    expect(review?.transcript).toBe("added");
+    expect(review?.canApprove).toBe(true);
+    expect(review?.blocker).toBeNull();
+  });
+
+  test("FR-TLR-9 without the transcript added, Approve is off and says why", () => {
+    const review = buildReview(
+      needsTranscript({ transcriptAdded: false }),
+      NOW,
+    );
+    expect(review?.transcript).toBe("missing");
+    expect(review?.canApprove).toBe(false);
+    expect(review?.blocker).toBe(REVIEW_MESSAGES.transcriptMissing);
+  });
+
+  test("FR-TLR-9 a stuck request is explained first, and the transcript line still shows", () => {
+    const review = buildReview(
+      needsTranscript({
+        transcriptAdded: false,
+        documents: [doc("d1", "resume", { pending_request: "redo" })],
+      }),
+      NOW,
+    );
+    expect(review?.canResend).toBe(true);
+    expect(review?.blocker).toBe(REVIEW_MESSAGES.regenerating);
+    expect(review?.transcript).toBe("missing");
+  });
+
+  test("FR-TLR-9 a missing flag counts as not added", () => {
+    expect(buildReview(needsTranscript(), NOW)?.canApprove).toBe(false);
+  });
+
+  test("FR-TLR-9 a posting that doesn't ask for it shows no transcript line", () => {
+    const review = buildReview(input({ transcriptAdded: true }), NOW);
+    expect(review?.transcript).toBeNull();
+    expect(review?.canApprove).toBe(true);
+  });
+
+  test("FR-TLR-9 a missing generated document is named first", () => {
+    const review = buildReview(
+      needsTranscript({
+        job: reviewJob({
+          required_docs: ["resume", "cover_letter", "transcript"],
+        }),
+      }),
+      NOW,
+    );
+    expect(review?.blocker).toBe(REVIEW_MESSAGES.missingRequired);
+  });
+
+  test("FR-TLR-9 the transcript is never part of what Approve approves", () => {
+    const review = buildReview(needsTranscript({ transcriptAdded: true }), NOW);
+    expect(review?.versions).toEqual({ resume: 1 });
   });
 });

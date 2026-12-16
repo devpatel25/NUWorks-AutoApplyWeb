@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { ProfileScreen } from "@/components/profile-screen";
 import { AppNav } from "@/components/app-nav";
+import { TranscriptScreen } from "@/components/transcript-screen";
 
 export const metadata: Metadata = {
   title: "Your profile · NUworks Auto-Apply",
 };
 
-// FR-TLR-1: the "base resume" every tailored document is built from.
+// FR-TLR-1: the "base resume" every tailored document is built from, and
+// FR-TLR-9: whether the student's transcript is ready.
 export default function ProfilePage() {
   return (
     <main className="mx-auto max-w-xl space-y-6 p-6">
@@ -19,6 +21,7 @@ export default function ProfilePage() {
         </p>
       </div>
       <ProfileScreen />
+      <TranscriptScreen />
     </main>
   );
 }
