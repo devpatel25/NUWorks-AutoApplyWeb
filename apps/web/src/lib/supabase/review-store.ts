@@ -188,6 +188,18 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
 
     async resend(applicationId) {
       if (!(await signedIn())) return "error";
+      // Only while a request is still waiting; a stale page must not send the
+      // whole application back for a fresh tailoring run.
+      const docs = await client
+        .from("tailored_documents")
+        .select("pending_request")
+        .eq("application_id", applicationId);
+      if (docs.error || !Array.isArray(docs.data)) return "error";
+      const waiting = docs.data.some(
+        (d: { pending_request?: unknown }) =>
+          d.pending_request === "redo" || d.pending_request === "edit",
+      );
+      if (!waiting) return "refused";
       return move(applicationId, "tailoring");
     },
 

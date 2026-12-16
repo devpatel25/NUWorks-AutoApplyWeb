@@ -350,7 +350,8 @@ export function ReviewView({
           </Button>
         )}
         <Button
-          disabled={busy || !review.canApprove}
+          // Not while a Redo or Edit form is open: its text isn't sent yet.
+          disabled={busy || !review.canApprove || changing !== null}
           onClick={() => void act("approve")}
         >
           Approve
