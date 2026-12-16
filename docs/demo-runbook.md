@@ -88,5 +88,9 @@ Record C1 through C11 in one take if possible. If C10 fails on camera, stop and 
 
 - Push and Realtime are cut; the agent polls, so Approve to submit can lag up to about 60 s. Cut the wait in the edit.
 - `agent run` ends on some Playwright errors instead of retrying.
+- Agent work accepts an `http://` Supabase URL only for `localhost` or `127.0.0.1` (`api._origin`); any other `http://` host is refused, so hosted runs need `https://`.
+- The first `agent run` scrape can hit the 60 requests/minute per-device limit (issue #110). Workaround: set posted-within to 7 days in `/filters`, then rerun.
+- `Preparing documents` is the `/applications` label for the `tailoring` status. It only clears while the laptop agent runs `uv run agent work --once` (or the `agent work` loop).
+- The local app port is whatever you start it on; the runbook's `3000` is a default. Use the same port in the `--api-url` of `agent pair`.
 - NUworks 21st-upload and delete behaviour are live-untested; keep the account under the cap.
 - Seed has no Storage PDFs for seeded documents (rows only), so seeded review screens show no PDF.
