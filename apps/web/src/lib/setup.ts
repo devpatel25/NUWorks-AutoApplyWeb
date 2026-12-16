@@ -39,7 +39,8 @@ export const STEP_INFO: Record<SetupStep, StepInfo> = {
   },
   github: {
     title: "Pick your GitHub projects",
-    body: "Your public GitHub projects can back up work samples. You'll tick which ones count once your laptop agent has read them.",
+    body: "Add your GitHub username and any projects that aren't on GitHub. Once your laptop has read your public repos, tick which ones count.",
+    link: { href: "/projects", label: "Open your projects" },
   },
   filters: {
     title: "Choose NUworks filters",
