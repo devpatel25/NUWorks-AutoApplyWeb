@@ -6,7 +6,7 @@ import type { FiltersStore } from "@/lib/filters-store";
 import { supabaseSettings } from "@/lib/sign-in";
 
 const FILTER_COLUMNS =
-  "posted_within_days, exclude_keywords, exclude_companies, check_interval_min, quiet_hours";
+  "posted_within_days, exclude_keywords, exclude_companies, check_interval_min, quiet_hours, coop_cycle";
 
 export function filtersStore(client: SupabaseClient): FiltersStore {
   async function userId(): Promise<string | null> {

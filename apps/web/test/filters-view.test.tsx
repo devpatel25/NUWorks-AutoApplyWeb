@@ -23,6 +23,7 @@ const SAVED = {
   exclude_companies: ["Fictional Corp"],
   check_interval_min: 60,
   quiet_hours: { start: "22:00", end: "07:00" },
+  coop_cycle: "Spring 2027",
 };
 
 function fakeStore(
@@ -71,6 +72,7 @@ describe("FR-ONB-4 filters page", () => {
       exclude_companies: ["Fictional Corp"],
       check_interval_min: 60,
       quiet_hours: { start: "22:00", end: "07:00" },
+      coop_cycle: "Spring 2027",
     });
   });
 
@@ -177,5 +179,43 @@ describe("FR-ONB-4 filters page", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       FILTERS_MESSAGES.notSetUp,
     );
+  });
+});
+
+describe("FR-ONB-6 the co-op cycle on the filters page", () => {
+  const NOW = new Date("2026-12-15T22:00:00Z");
+
+  test("FR-ONB-6 offers the coming cycles and saves the one picked", async () => {
+    const store = fakeStore();
+    render(<FiltersView store={store} navigate={vi.fn()} now={() => NOW} />);
+    await screen.findByRole("button", { name: "Save filters" });
+    const select = field("Co-op cycle") as unknown as HTMLSelectElement;
+    expect(select.value).toBe("Spring 2027");
+    expect([...select.options].map((o) => o.textContent)).toEqual([
+      "Any cycle",
+      "Spring 2027",
+      "Fall 2027",
+      "Spring 2028",
+      "Fall 2028",
+    ]);
+    fireEvent.change(select, { target: { value: "Fall 2027" } });
+    save();
+    await screen.findByRole("status");
+    expect(store.save.mock.calls[0]?.[0].coop_cycle).toBe("Fall 2027");
+  });
+
+  test("FR-ONB-6 a cycle that has started is marked next to the field", async () => {
+    render(
+      <FiltersView
+        store={fakeStore({
+          kind: "ok",
+          row: { ...SAVED, coop_cycle: "Fall 2026" },
+        })}
+        navigate={vi.fn()}
+        now={() => NOW}
+      />,
+    );
+    await screen.findByRole("button", { name: "Save filters" });
+    expect(screen.getByText(FILTERS_MESSAGES.cycleStarted)).toBeTruthy();
   });
 });

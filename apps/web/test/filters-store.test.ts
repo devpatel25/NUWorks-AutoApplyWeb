@@ -37,6 +37,7 @@ const ROW: FiltersRow = {
   exclude_companies: [],
   check_interval_min: 60,
   quiet_hours: null,
+  coop_cycle: "Spring 2027",
 };
 
 describe("FR-ONB-4 filtersStore.load", () => {
@@ -50,7 +51,7 @@ describe("FR-ONB-4 filtersStore.load", () => {
       ["from", "search_configs"],
       [
         "select",
-        "posted_within_days, exclude_keywords, exclude_companies, check_interval_min, quiet_hours",
+        "posted_within_days, exclude_keywords, exclude_companies, check_interval_min, quiet_hours, coop_cycle",
       ],
       ["eq", "user_id", "u1"],
       ["maybeSingle"],

@@ -11,6 +11,7 @@ import {
   intervalOptions,
   parseFilters,
 } from "@/lib/filters";
+import { cycleOptions, parseCycle, hasStarted } from "@/lib/coop-cycle";
 import type { FiltersStore } from "@/lib/filters-store";
 import { SETUP_DONE, startPath } from "@/lib/setup";
 
@@ -18,6 +19,8 @@ type Props = {
   /** The filters, or null when Supabase isn't configured. */
   store: FiltersStore | null;
   navigate: (path: string) => void;
+  /** The clock, so tests can fix it. */
+  now?: () => Date;
 };
 
 type View =
@@ -36,7 +39,11 @@ function intervalLabel(minutes: number): string {
 // FR-ONB-4: the student's own filters, saved once and editable later. Rules
 // live in lib/filters.ts. Setup and Settings both open this page, so it does
 // not send students with unfinished setup away.
-export function FiltersView({ store, navigate }: Props) {
+export function FiltersView({
+  store,
+  navigate,
+  now = () => new Date(),
+}: Props) {
   const [view, setView] = useState<View>(
     store
       ? { kind: "loading" }
@@ -203,6 +210,31 @@ export function FiltersView({ store, navigate }: Props) {
           ))}
         </select>,
       )}
+
+      {field(
+        "coopCycle",
+        "Co-op cycle",
+        <select
+          {...a11y("coopCycle")}
+          className={`h-9 ${INPUT}`}
+          value={form.coopCycle}
+          onChange={(e) => set("coopCycle")(e.target.value)}
+        >
+          {cycleOptions(form.coopCycle, now()).map((c) => (
+            <option key={c} value={c}>
+              {c === "" ? "Any cycle" : c}
+            </option>
+          ))}
+        </select>,
+      )}
+      {(() => {
+        const cycle = parseCycle(form.coopCycle);
+        return cycle && hasStarted(cycle, now()) ? (
+          <p className="text-sm text-muted-foreground">
+            {FILTERS_MESSAGES.cycleStarted}
+          </p>
+        ) : null;
+      })()}
 
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Quiet hours (optional)</legend>
