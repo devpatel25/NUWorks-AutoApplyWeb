@@ -21,7 +21,7 @@ Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2)
 
 **What went well**
 
-- 55 commits landed on `main` on Dec 15 alone. The agent side (#64 to #82) was merged Dec 13 to 14, so the web screens (#83 to #103, Dec 15) had a working API to build against.
+- Over 50 commits landed on `main` on Dec 15 alone. The agent side (#64 to #82) was merged Dec 13 to 14, so the web screens (#83 to #103, Dec 15) had a working API to build against.
 - The demo path audit found real blockers before the recording, and each one became an issue with a red test first.
 - Analytics and outcome marking merged (#100, #101), so all four success metrics are on the analytics page.
 - CI gates (gitleaks, CodeQL, pgTAP, `pip-audit`, E2E) ran on every PR from #23 on.
@@ -34,4 +34,4 @@ Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2)
 - **CI red on `main`-bound PRs (#92).** An applications-view test broke when jobs became embedded in the query.
 - **Not finished by the deadline:** hosted deploy (#52, still "Sprint ready"; runbook in PR #124), push alerts (FR-APR-1), the daily cron, transcript upload (FR-TLR-9) and Redo/Edit text (FR-TLR-7, PR #107 in review).
 
-**Lesson.** Run the whole path against the real site earlier. Two of three blockers were found only by a dry run, and one contract schema had no route behind it.
+**Lesson.** Run the whole path against the real site earlier. #110 was found only by a dry run against real NUworks; #116 by auditing the demo path in code. Unit tests passed in both cases, and one contract schema had no route behind it.
