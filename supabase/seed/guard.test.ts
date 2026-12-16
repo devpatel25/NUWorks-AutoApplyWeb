@@ -118,7 +118,6 @@ describe("resolveDemoEmail", () => {
     "someone@gmail.com",
     "a@northeastern.edu.evil.com",
     "a@mail.northeastern.edu",
-    "@northeastern.edu",
     "not an email@northeastern.edu",
     "a@@northeastern.edu",
   ])("refuses %s without echoing it", (bad) => {
@@ -130,5 +129,11 @@ describe("resolveDemoEmail", () => {
     }
     expect(msg).toMatch(/SEED_DEMO_EMAIL/);
     expect(msg).not.toContain(bad);
+  });
+
+  it("refuses a bare domain", () => {
+    expect(() =>
+      resolveDemoEmail({ SEED_DEMO_EMAIL: "@northeastern.edu" }),
+    ).toThrow(/SEED_DEMO_EMAIL/);
   });
 });

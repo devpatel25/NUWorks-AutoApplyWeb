@@ -20,6 +20,8 @@ SEED_TARGET=staging SEED_STAGING_REF=<project ref> SEED_DATABASE_URL='<owner url
 
 Rerunning replaces the demo student's rows, including devices, pushes, agent events, pairing codes and filter snapshots. The status guard is switched off only inside the seed transaction.
 
+`SEED_DEMO_EMAIL` (optional, must end in `@northeastern.edu`) seeds the demo data onto an inbox you control on hosted, so you can sign in with a real code. Seed BEFORE ever signing in with that address there, and use a separate address (for example a `+demo` alias), never the account used for the real run: each reseed overwrites that account's profile and deletes its rows.
+
 ### Sign in as the demo student (local)
 
 The seed creates the demo student as a real Supabase Auth user (`demo.student@northeastern.edu`, with an email identity), so the normal 6-digit sign-in works and the code lands in the local mail inbox. There is no password and nothing to change on staging or production: the seed guard still refuses anything but a local or named staging database, and the seed never runs in the app.
