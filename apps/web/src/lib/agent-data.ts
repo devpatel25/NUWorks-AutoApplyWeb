@@ -6,9 +6,11 @@
 import type {
   ApplicationStatus,
   DocumentRegisterRequest,
+  UploadsRecordRequest,
 } from "@nuworks/contract";
 
 export type DocumentInput = ReturnType<typeof DocumentRegisterRequest.parse>;
+export type UploadsInput = ReturnType<typeof UploadsRecordRequest.parse>;
 
 export type WorkRow = {
   id: string;
@@ -72,6 +74,15 @@ const applicationStatus = async (
   )[0]?.status ?? null;
 
 export const agentData = {
+  /** FR-AGT-5: record uploaded and deleted NUworks document ids (stub). */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- red stub
+  async recordUploads(
+    _user_id: string,
+    _body: UploadsInput,
+  ): Promise<"ok" | "not_found"> {
+    return "ok";
+  },
+
   /** FR-APR-4: the student's applications in tailoring or approved, with their documents. */
   // `since` is accepted for the contract but not applied: applications.updated_at is not bumped
   // on status moves, so filtering on it would hide applications that just entered
