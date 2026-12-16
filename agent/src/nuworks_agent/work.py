@@ -5,6 +5,7 @@ are handled one at a time, in the order the app returns them (one NUworks sessio
 """
 
 import random
+import sys
 import time
 from collections.abc import Callable
 from typing import Any, Literal, Protocol
@@ -236,17 +237,66 @@ def work_session(
     sleep: Callable[[float], None] = time.sleep,
     stop: Callable[[], bool] = lambda: False,
     rng: random.Random | None = None,
+    last_scrape_at: Callable[[], str | None] = lambda: None,
+    nuworks_state: Callable[[], str] = lambda: "ok",
+    record_nuworks_state: Callable[[str], object] = lambda _: None,
 ) -> None:
-    """Poll until `stop()`. A blip in the app must not end a long-running agent."""
+    """Poll until `stop()`. A blip in the app must not end a long-running agent.
+
+    FR-AGT-6: a heartbeat before each pass, and another after it only when the pass
+    did work (a long `claude -p` or submit pass would otherwise go silent for
+    minutes). An idle pass sends exactly one, so beats are never closer than POLL_S
+    and don't flood agent_events. The session state sent is the last one any loop
+    observed (shared file), changed only by this pass touching NUworks: expiry ->
+    "expired", a finished tailor/submit -> "ok". An idle pass never reports "ok"
+    over `agent run`'s "expired". A failed heartbeat or an unwritable state file
+    never stops the loop.
+    """
     rng = rng or random.Random()
     carry: list[App] = []
-    while not stop():
+    touched = False
+
+    def mark(fn: Callable[[App], Any]) -> Callable[[App], Any]:
+        def run(a: App) -> Any:
+            nonlocal touched
+            out = fn(a)
+            touched = True  # returned without SessionExpired: NUworks answered
+            return out
+
+        return run
+
+    def beat(state: str) -> None:
         try:
-            if (
-                work_once(client, tailor=tailor, submit=submit, interrupted=carry)
-                != "ok"
-            ):
-                client.heartbeat(last_scrape_at=None, nuworks_session="expired")
+            client.heartbeat(last_scrape_at=last_scrape_at(), nuworks_session=state)
+        except api.Unauthorized:
+            raise
+        except api.ApiError:
+            pass  # a lost heartbeat must not skip the pass
+
+    while not stop():
+        touched = False
+        try:
+            before = nuworks_state()  # read once per pass
+            beat(before)
+            res = work_once(
+                client,
+                tailor=mark(tailor),
+                submit=mark(submit),
+                interrupted=carry,
+            )
+            state = before
+            if res != "ok":
+                state = "expired"
+            elif touched:
+                state = "ok"
+            changed = state != before
+            if changed:
+                try:
+                    record_nuworks_state(state)
+                except OSError as e:  # the beat still carries the state
+                    print(f"state file not saved ({type(e).__name__})", file=sys.stderr)
+            if changed or touched:
+                beat(state)
         except api.Unauthorized:
             raise  # revoked token: the student must pair again
         except api.ApiError:

@@ -125,6 +125,10 @@ def _load_state() -> tuple[dict[str, date], str | None, bool]:
         return {}, None, False
 
 
+def last_scrape_at() -> str | None:
+    return _load_state()[1]
+
+
 def _save_state(
     seen: Mapping[str, date], last_scrape_at: str | None, first_scrape_done: bool
 ) -> None:
@@ -180,6 +184,7 @@ def run_once(
     except RuntimeError:  # the probe got an unexpected status (a 502 from NUworks, say)
         raise TransientScrapeError("NUworks session check failed") from None
     if expired:
+        session.record_nuworks_state("expired")
         client.heartbeat(last_scrape_at=last_scrape_at, nuworks_session="expired")
         return RunResult("session_expired")
     skills = cfg["profile"].get("skills", [])
@@ -195,6 +200,7 @@ def run_once(
             max_pages=max_pages,
         )
     except SessionExpired:
+        session.record_nuworks_state("expired")
         client.heartbeat(last_scrape_at=last_scrape_at, nuworks_session="expired")
         return RunResult("session_expired")
     jobs = []
@@ -216,6 +222,7 @@ def run_once(
             seen[sp.model["job_id"]] = posted_date(sp.model)
     # An incomplete run never advances `seen`: older unseen postings were not fetched.
     _save_state(seen, stamp, first_done or res.complete)
+    session.record_nuworks_state("ok")
     client.heartbeat(last_scrape_at=stamp, nuworks_session="ok")
     return RunResult("ok", len(jobs), res.complete)
 

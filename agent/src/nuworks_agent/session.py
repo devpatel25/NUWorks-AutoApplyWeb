@@ -110,6 +110,23 @@ def _logged_in(resp: Any) -> bool:
     return isinstance(body, dict) and body.get("login") is True
 
 
+NUWORKS_STATE_FILE = "nuworks_session.json"
+
+
+def nuworks_state() -> str:
+    """Last NUworks session state any loop observed ("ok" | "expired"); "ok" if unknown."""
+    try:
+        v = json.loads((config_dir() / NUWORKS_STATE_FILE).read_text())["state"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return "ok"
+    return v if v in ("ok", "expired") else "ok"
+
+
+def record_nuworks_state(state: str) -> None:
+    """Shared by `agent run` and `agent work` so neither hides the other's expiry."""
+    write_private_json(NUWORKS_STATE_FILE, {"state": state})
+
+
 def write_private_json(name: str, data: object) -> None:
     """Write `data` under the config dir: dir 0700, file 0600. Never leaves the laptop."""
     d = config_dir()
@@ -150,6 +167,7 @@ def login(
         while clock() < deadline:  # never start a probe after the deadline
             if _logged_in(_probe(ctx)):
                 write_private_json(STATE_FILENAME, ctx.storage_state())
+                record_nuworks_state("ok")  # a fresh login ends any stored expiry
                 return
             sleep(min(poll_s, max(0.0, deadline - clock())))
         raise TimeoutError("NUworks login timed out")

@@ -20,6 +20,10 @@ def app(i: str, status: str, **kw: Any) -> dict[str, Any]:
 class FakeClient:
     apps: list[dict[str, Any]]
     calls: list[tuple[Any, ...]] = field(default_factory=list)
+    beats: list[tuple[str | None, str]] = field(default_factory=list)
+
+    def heartbeat(self, *, last_scrape_at: str | None, nuworks_session: str) -> None:
+        self.beats.append((last_scrape_at, nuworks_session))
 
     def work(self) -> dict[str, Any]:
         return {"applications": self.apps}
@@ -238,7 +242,7 @@ def test_fr_apr_8_session_loop_waits_and_tells_the_app_the_session_expired() -> 
         sleep=sleeps.append,
         stop=lambda: n["i"] >= 2,
     )
-    assert len(sleeps) == 2 and beats == ["expired", "expired"]
+    assert len(sleeps) == 2 and beats[1::2] == ["expired", "expired"]
 
 
 class FlakyReport(FakeClient):
@@ -490,3 +494,154 @@ def test_fr_apr_8_any_submit_exception_still_records_partial_uploads() -> None:
     work_once(c, tailor=never, submit=boom)
     assert ("uploads", "a1", (), ("d0",)) in c.calls
     assert statuses(c)[-1][1] == "failed"
+
+
+def test_fr_agt_6_work_loop_sends_one_heartbeat_per_poll_with_state() -> None:
+    sleeps: list[float] = []
+    n = {"i": 0}
+
+    class C(FakeClient):
+        def work(self) -> dict[str, Any]:
+            n["i"] += 1
+            return super().work()
+
+    c = C([])
+    work_session(
+        c,
+        tailor=never,
+        submit=never,
+        sleep=sleeps.append,
+        stop=lambda: n["i"] >= 2,
+        last_scrape_at=lambda: "2026-12-15T10:00:00Z",
+    )
+    assert c.beats == [("2026-12-15T10:00:00Z", "ok")] * 2  # one per idle pass
+    assert all(s >= 30 for s in sleeps)  # at most one heartbeat per 30s
+
+
+def test_fr_agt_6_failed_heartbeat_never_breaks_the_work_loop() -> None:
+    n = {"i": 0}
+
+    class C(FakeClient):
+        def heartbeat(
+            self, *, last_scrape_at: str | None, nuworks_session: str
+        ) -> None:
+            raise api.ApiError("heartbeat failed (502)")
+
+    c = C([app("a1", "approved")])
+    work_session(
+        c,
+        tailor=never,
+        submit=ok_submit,
+        sleep=lambda _: n.update(i=n["i"] + 1),
+        stop=lambda: n["i"] >= 2,
+    )
+    assert ("a1", "submitted", None) in statuses(c)
+    assert n["i"] == 2  # survived the failed heartbeats and polled again
+
+
+def test_fr_agt_6_revoked_token_on_heartbeat_ends_the_loop() -> None:
+    class C(FakeClient):
+        def heartbeat(
+            self, *, last_scrape_at: str | None, nuworks_session: str
+        ) -> None:
+            raise api.Unauthorized("revoked")
+
+    with pytest.raises(api.Unauthorized):
+        polls = {"i": 0}
+        work_session(
+            C([]),
+            tailor=never,
+            submit=never,
+            sleep=lambda _: polls.update(i=polls["i"] + 1),
+            stop=lambda: polls["i"] >= 3,  # red guard: never loop forever
+        )
+
+
+def _session_run(
+    c: FakeClient,
+    stored: dict[str, str],
+    *,
+    submit: Any = never,
+    tailor: Any = never,
+    polls: int = 1,
+) -> None:
+    n = {"i": 0}
+    work_session(
+        c,
+        tailor=tailor,
+        submit=submit,
+        sleep=lambda _: n.update(i=n["i"] + 1),
+        stop=lambda: n["i"] >= polls,
+        nuworks_state=lambda: stored["v"],
+        record_nuworks_state=lambda v: stored.update(v=v),
+    )
+
+
+def test_fr_agt_6_idle_pass_reports_the_stored_expired_state_not_ok() -> None:
+    c, stored = FakeClient([]), {"v": "expired"}  # `agent run` saw the expiry
+    _session_run(c, stored)
+    assert [b[1] for b in c.beats] == ["expired"]  # one beat, not before+after
+    assert stored["v"] == "expired"
+
+
+def test_fr_agt_6_successful_submit_proves_session_ok_and_stores_it() -> None:
+    c, stored = FakeClient([app("a1", "approved")]), {"v": "expired"}
+    _session_run(c, stored, submit=ok_submit)
+    assert [b[1] for b in c.beats] == ["expired", "ok"]
+    assert stored["v"] == "ok"
+
+
+def test_fr_agt_6_expiry_seen_by_the_work_pass_is_stored_for_other_loops() -> None:
+    def expired(_: dict[str, Any]) -> SubmitResult:
+        raise SessionExpired()
+
+    c, stored = FakeClient([app("a1", "approved")]), {"v": "ok"}
+    _session_run(c, stored, submit=expired)
+    assert [b[1] for b in c.beats] == ["ok", "expired"]
+    assert stored["v"] == "expired"
+
+
+def test_fr_agt_6_heartbeat_is_sent_before_a_long_pass_starts() -> None:
+    order: list[str] = []
+
+    class C(FakeClient):
+        def heartbeat(
+            self, *, last_scrape_at: str | None, nuworks_session: str
+        ) -> None:
+            order.append("beat")
+
+    def slow_tailor(_: dict[str, Any]) -> None:
+        order.append("tailor")
+
+    _session_run(C([app("a1", "tailoring")]), {"v": "ok"}, tailor=slow_tailor)
+    assert order == ["beat", "tailor", "beat"]
+
+
+def test_fr_agt_6_idle_pass_sends_exactly_one_heartbeat() -> None:
+    # before+after ms apart would write 2 agent_events rows per poll (3-6k a day)
+    c = FakeClient([])
+    _session_run(c, {"v": "ok"})
+    assert len(c.beats) == 1
+
+
+def test_fr_agt_6_unwritable_state_file_does_not_end_the_loop(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def broken(_: str) -> None:
+        raise OSError(13, "Permission denied", "/home/someone/nuworks_session.json")
+
+    c = FakeClient([app("a1", "approved")])
+    n = {"i": 0}
+    work_session(
+        c,
+        tailor=never,
+        submit=ok_submit,
+        sleep=lambda _: n.update(i=n["i"] + 1),
+        stop=lambda: n["i"] >= 2,
+        nuworks_state=lambda: "expired",
+        record_nuworks_state=broken,
+    )
+    assert n["i"] == 2  # polled again
+    assert ("a1", "submitted", None) in statuses(c)
+    err = capsys.readouterr().err
+    assert "someone" not in err and "denied" not in err  # no paths or detail
