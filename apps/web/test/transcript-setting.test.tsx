@@ -99,4 +99,13 @@ describe("FR-TLR-9 transcript setting", () => {
     render(<TranscriptSetting store={null} />);
     expect(screen.getByText(TRANSCRIPT_MESSAGES.notSetUp)).toBeTruthy();
   });
+
+  test("FR-TLR-9 the text only promises what the app does: it keeps a switch, never the file", () => {
+    expect(TRANSCRIPT_MESSAGES.savedOn).toBe(
+      "Saved. Postings that ask for a transcript can now be approved.",
+    );
+    expect(TRANSCRIPT_MESSAGES.explain).toBe(
+      "Tick this once your transcript is ready on your laptop and in your NUworks documents. The file never comes to this app; it only remembers this switch.",
+    );
+  });
 });
