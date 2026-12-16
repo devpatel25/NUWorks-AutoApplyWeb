@@ -89,6 +89,7 @@ Check (after step 8): signing in with a non-`@northeastern.edu` address fails, e
 
 **4b. Sender (decide).**
 
+- **Precondition (check before step 9):** the built-in sender only mails Supabase team-member addresses, 2 per hour. Confirm the email of your Supabase account (dashboard → Account Preferences) is the same @northeastern.edu address you will sign in with. Dev confirmed his is.
 - **Today (default): built-in sender.** It only delivers to members of the Supabase organization, at about 2 emails an hour. It works for Dev's real @northeastern.edu address because that is the Supabase account's team email; classmates and the partner do not receive codes.
 - **Later: custom SMTP** (needed before anyone else signs in, PRD section 3). **Authentication → Emails → SMTP Settings** → enable custom SMTP with a free sender's host, port, user, password and a sender address. Credentials live only in the dashboard. Domain verification can take longer than today's cap, so it is out of scope for today.
 
@@ -146,7 +147,9 @@ Sign-in uses the 6-digit code, so it does not depend on redirects. This only sto
 
 ## 10. Agent setup (hosted)
 
-The hosted and local agents must not share state. Use a separate home folder for each: hosted `~/.config/nuworks-agent-hosted`, local `~/.config/nuworks-agent-local` (set `NUWORKS_AGENT_HOME` to the matching one in every shell before running `agent`).
+**Never run the local and hosted agents at the same time.** It is one NUworks account: FR-AGT-8 forbids parallel NUworks sessions and the document cap is per account. Stop one before starting the other.
+
+The hosted and local agents must not share state. Each `NUWORKS_AGENT_HOME` has its own NUworks login, state and device token, so run `agent login` once per home. Use a separate home folder for each: hosted `~/.config/nuworks-agent-hosted`, local `~/.config/nuworks-agent-local` (set `NUWORKS_AGENT_HOME` to the matching one in every shell before running `agent`).
 
 ```bash
 export NUWORKS_AGENT_HOME=~/.config/nuworks-agent-hosted
