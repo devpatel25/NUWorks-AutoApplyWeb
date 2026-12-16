@@ -1,6 +1,7 @@
 """FR-AGT-1: `agent pair <code>` and `agent run`."""
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -115,10 +116,10 @@ def test_fr_agt_5_work_once_recovers_then_runs_one_pass_and_reports_expiry(
     @contextmanager
     def fake_nw(dry_run: bool = False) -> Any:
         dry.append(dry_run)
-        yield object()
+        yield SimpleNamespace(new_page=object)
 
     @contextmanager
-    def fake_render() -> Any:
+    def fake_render(new_page: Any) -> Any:
         yield lambda c: b"%PDF"
 
     monkeypatch.setattr(cli, "open_nuworks", fake_nw)
@@ -175,10 +176,10 @@ def test_fr_apr_6_dry_run_sends_no_writes_to_the_app(
 
     @contextmanager
     def fake_nw(dry_run: bool = False) -> Any:
-        yield object()
+        yield SimpleNamespace(new_page=object)
 
     @contextmanager
-    def fake_render() -> Any:
+    def fake_render(new_page: Any) -> Any:
         yield lambda c: b"%PDF"
 
     submitted: list[str] = []
