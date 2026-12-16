@@ -90,7 +90,7 @@ Check (after step 8): signing in with a non-`@northeastern.edu` address fails, e
 
 **4b. Sender (decide).**
 
-- **Precondition (check before step 9):** the built-in sender only mails Supabase team-member addresses, 2 per hour. Confirm the email of your Supabase account (dashboard → Account Preferences) is the same @northeastern.edu address you will sign in with. Dev confirmed his is.
+- **Precondition (check before step 9):** the built-in sender only mails Supabase team-member addresses, 2 per hour. Confirm the email of your Supabase account (dashboard → Account Preferences) is the same @northeastern.edu address you will sign in with. Dev confirmed it is.
 - **Today (default): built-in sender.** It only delivers to members of the Supabase organization, at about 2 emails an hour. It works for Dev's real @northeastern.edu address because that is the Supabase account's team email; classmates and the partner do not receive codes.
 - **Later: custom SMTP** (needed before anyone else signs in, PRD section 3). **Authentication → Emails → SMTP Settings** → enable custom SMTP with a free sender's host, port, user, password and a sender address. Credentials live only in the dashboard. Domain verification can take longer than today's cap, so it is out of scope for today.
 
@@ -145,7 +145,7 @@ Sign-in uses the 6-digit code, so it does not depend on redirects. This only sto
 
 V4 (agent connectivity) runs after step 11, because `agent work` needs the pairing, the NUworks login and `claude -p` first.
 
-**Sign-in on hosted.** Sign in on `https://<project>.vercel.app/sign-in` with your real @northeastern.edu email. The built-in sender delivers it because that address is the Supabase account's team email; the limit is 2 codes per hour, so do not retry in a loop. Do not use the service role key to mint codes.
+**Sign-in on hosted.** Sign in on `https://<project>.vercel.app/sign-in` with your real @northeastern.edu email. The built-in sender delivers it because that address is the Supabase account's team email; the limit is 2 codes per hour, so do not retry in a loop. **If V2 fails** (no code arrives), the address you used is probably not the Supabase account's team email, because the built-in sender mails nobody else. Do not keep retrying, since each try spends one of the 2 codes per hour: check the email under Account Preferences, or set up custom SMTP (step 4b). Do not use the service role key to mint codes.
 
 ## 10. Fill in the hosted account
 
@@ -168,11 +168,11 @@ The pairing code comes from `/pair` on the Vercel URL. `agent login` opens a vis
 
 The agent's `work` command also needs the project's public URL and anon key `NUWORKS_AGENT_SUPABASE_URL` (`https://<ref>.supabase.co`) and `NUWORKS_AGENT_SUPABASE_ANON_KEY` (the legacy `anon` key). Set them in the same shell as `NUWORKS_AGENT_HOME`.
 
-**V4: connectivity and session check.** In the same shell (hosted `NUWORKS_AGENT_HOME`, both Supabase variables set), run `uv run agent work --once --dry-run`. Pass: it polls `/work` with no 401 and opens your NUworks session. It runs the `claude -p` check and opens NUworks first, so do it after `agent login`. The `/session` JWT and Storage path are proven at demo runbook C7 (first upload).
+**V4: connectivity and session check.** In the same shell (hosted `NUWORKS_AGENT_HOME`, both Supabase variables set), run `uv run agent work --once --dry-run`. Pass: it polls `/work` with no 401 and opens your NUworks session, and no application is `approved` (see the warning below). It runs the `claude -p` check and opens NUworks first, so do it after `agent login`. The `/session` JWT and Storage path are proven at demo runbook C7 (first upload).
 
 `--dry-run` is not a full Tailor/Approve rehearsal: it skips recovery and tailoring, only reads `/work`, and reports nothing to the app.
 
-**Run `--dry-run` only while no application is `approved`.** Then it is a connectivity, session and `/work` check. If an application is already approved, a dry run still uploads its resume PDF to NUworks (the upload step has no dry-run guard; only the final Apply and deletes do) and then cancels the Apply modal. That document is not tracked by the agent, so it uses one of the 20 document slots and the agent's cap reset will never delete it: delete it by hand afterwards. With an approved application, use `uv run agent nuworks-check <job_id>` instead (without `--pdf` it sends nothing and makes no app calls).
+**Run `--dry-run` only while no application is `approved`.** Then it is a connectivity, session and `/work` check. If an application is already approved, a dry run still uploads its resume PDF to NUworks (the upload step has no dry-run guard; only the final Apply and deletes do) and then cancels the Apply modal. That document is tracked in the agent's local state only (in the home folder, not reported to the app), so a later real run's cap reset may delete it. Slots are limited (20 per account, see [nuworks-research.md](nuworks-research.md)), and what a 21st upload does is untested, so check your document count first. With an approved application, use `uv run agent nuworks-check <job_id>` instead (without `--pdf` it sends nothing and makes no app calls).
 
 Drop `--dry-run` only when you mean to submit: **every Approve on hosted is a real submit** to NUworks with your real account.
 
