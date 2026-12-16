@@ -18,6 +18,8 @@ type Props = {
   /** The filters, or null when Supabase isn't configured. */
   store: FiltersStore | null;
   navigate: (path: string) => void;
+  /** The clock, so tests can fix it. */
+  now?: () => Date;
 };
 
 type View =

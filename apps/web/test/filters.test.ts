@@ -17,6 +17,7 @@ const DEFAULTS: FiltersForm = {
   checkIntervalMin: "30",
   quietStart: "",
   quietEnd: "",
+  coopCycle: "",
 };
 const form = (over: Partial<FiltersForm> = {}): FiltersForm => ({
   ...DEFAULTS,
@@ -48,6 +49,7 @@ describe("FR-ONB-4 formFromRow", () => {
       checkIntervalMin: "60",
       quietStart: "22:00",
       quietEnd: "07:00",
+      coopCycle: "",
     });
   });
 
@@ -87,6 +89,7 @@ describe("FR-ONB-4 parseFilters", () => {
         exclude_companies: ["Fictional Corp"],
         check_interval_min: 60,
         quiet_hours: { start: "22:00", end: "07:00" },
+        coop_cycle: null,
       },
     });
   });
@@ -100,6 +103,7 @@ describe("FR-ONB-4 parseFilters", () => {
         exclude_companies: [],
         check_interval_min: 30,
         quiet_hours: null,
+        coop_cycle: null,
       },
     });
   });
@@ -174,6 +178,39 @@ describe("FR-ONB-2 setup links to the filters page", () => {
     expect(STEP_INFO.extras.link).toEqual({
       href: "/filters",
       label: "Open your filters",
+    });
+  });
+});
+
+describe("FR-ONB-6 the co-op cycle filter", () => {
+  test("FR-ONB-6 a saved cycle fills the form, in the form's own wording", () => {
+    expect(formFromRow({ coop_cycle: "Spring 2027" }).coopCycle).toBe(
+      "Spring 2027",
+    );
+    expect(formFromRow({ coop_cycle: "2027 - Fall" }).coopCycle).toBe(
+      "Fall 2027",
+    );
+  });
+
+  test("FR-ONB-6 a saved label the form doesn't know is kept as it is", () => {
+    expect(formFromRow({ coop_cycle: "Summer 2027" }).coopCycle).toBe(
+      "Summer 2027",
+    );
+  });
+
+  test("FR-ONB-6 a picked cycle is saved", () => {
+    const parsed = parseFilters(form({ coopCycle: "Fall 2027" }));
+    expect(parsed.ok && parsed.row.coop_cycle).toBe("Fall 2027");
+  });
+
+  test("FR-ONB-6 no cycle is saved as none", () => {
+    const parsed = parseFilters(form({ coopCycle: " " }));
+    expect(parsed.ok && parsed.row.coop_cycle).toBeNull();
+  });
+
+  test("FR-ONB-6 an unknown label must be changed before saving", () => {
+    expect(errorsOf(form({ coopCycle: "Summer 2027" }))).toEqual({
+      coopCycle: FILTERS_MESSAGES.coopCycle,
     });
   });
 });

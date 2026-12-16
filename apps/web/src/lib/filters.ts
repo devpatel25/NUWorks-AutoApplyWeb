@@ -27,6 +27,8 @@ export const FILTERS_MESSAGES = {
   quietBoth: "Set both quiet-hours times, or leave both empty.",
   quietTime: "Use a time like 22:00.",
   quietSame: "Quiet hours can't start and end at the same time.",
+  coopCycle: "stub-coopCycle",
+  cycleStarted: "stub-cycleStarted",
 } as const;
 
 /** What the form holds: every field as the text the inputs show. */
@@ -37,6 +39,7 @@ export type FiltersForm = {
   checkIntervalMin: string;
   quietStart: string;
   quietEnd: string;
+  coopCycle: string;
 };
 export type FiltersField = keyof FiltersForm;
 
@@ -47,6 +50,7 @@ export type FiltersRow = {
   exclude_companies: string[];
   check_interval_min: number;
   quiet_hours: { start: string; end: string } | null;
+  coop_cycle: string | null;
 };
 
 export type ParsedFilters =
@@ -111,6 +115,7 @@ export function formFromRow(row: unknown): FiltersForm {
     checkIntervalMin: String(r.check_interval_min ?? DEFAULT_INTERVAL),
     quietStart: r.quiet_hours?.start ?? "",
     quietEnd: r.quiet_hours?.end ?? "",
+    coopCycle: "", // red-phase stub
   };
 }
 
@@ -160,6 +165,7 @@ export function parseFilters(form: FiltersForm): ParsedFilters {
       exclude_companies: companies,
       check_interval_min: interval,
       quiet_hours: quiet,
+      coop_cycle: null, // red-phase stub
     },
   };
 }
