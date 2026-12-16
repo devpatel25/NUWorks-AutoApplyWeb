@@ -112,6 +112,23 @@ describe("FR-TLR-7 applyEdits", () => {
     expect(RESUME.experience[0]?.bullets).toHaveLength(2);
   });
 
+  test("FR-TLR-7 fields the student didn't touch stay exactly as they were", () => {
+    const content = {
+      summary: "Robotics student. ",
+      skills: [" Python", "", "ROS"],
+    };
+    const untouched = Object.fromEntries(
+      editableFields(content).map((f) => [fieldKey(f.path), f.value]),
+    );
+    expect(applyEdits(content, untouched)).toEqual(content);
+  });
+
+  test("FR-TLR-7 the note limit says what it allows", () => {
+    expect(CHANGE_MESSAGES.noteTooLong).toBe(
+      "Keep the note to 500 characters or fewer.",
+    );
+  });
+
   test("FR-TLR-7 keys that aren't fields are ignored", () => {
     expect(
       applyEdits(RESUME, { [fieldKey(["nope", 3])]: "x", junk: "y" }),

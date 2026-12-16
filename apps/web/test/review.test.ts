@@ -138,6 +138,14 @@ describe("FR-APR-3 buildReview", () => {
     expect(review?.blocker).toBe(REVIEW_MESSAGES.unreadable);
   });
 
+  test("FR-TLR-7 no Redo or Edit after the deadline, since it can't be approved anyway", () => {
+    const review = buildReview(
+      input({ job: reviewJob({ deadline: "2026-12-01T00:00:00Z" }) }),
+      NOW,
+    );
+    expect(review?.documents.map((d) => d.canChange)).toEqual([false, false]);
+  });
+
   test("FR-APR-7 Approve is off after the deadline", () => {
     const review = buildReview(
       input({ job: reviewJob({ deadline: "2026-12-01T00:00:00Z" }) }),
