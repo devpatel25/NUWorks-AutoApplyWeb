@@ -1,6 +1,6 @@
 # Hosted setup runbook (#52)
 
-Puts the app on one Supabase Free project and one Vercel Hobby project, with a 2-hour cap. **Dev does every account, dashboard and key step himself.** This file has names and commands only: no keys, no URLs with passwords, no refs.
+Puts the app on one Supabase Free project and one Vercel Hobby project, with a 2-hour cap. **Dev does every account, dashboard and key step personally.** This file has names and commands only: no keys, no URLs with passwords, no refs.
 
 **Scope (honest line, reusable in the README).** The deployed app runs on a single Supabase project and is used with Dev's own real account and real data. The fictional seeded demo stays on the local stack only. A separate clean prod project and other students signing in are future work (PRD §5). Every Approve on the hosted app is a real NUworks submit.
 
@@ -17,8 +17,9 @@ read -rs SOME_SECRET && export SOME_SECRET   # example pattern
 - Supabase CLI installed (`supabase --version`; 3.x tested locally), logged in: `supabase login` (opens a browser).
 - `pnpm install` done in this repo, on an up-to-date `main`.
 - `cd agent && uv sync` done, for step 11.
+- `claude -p "hi"` works on your account (the agent checks this at startup, FR-AGT-7).
 
-## 1. Create the Supabase project (prod)
+## 1. Create the Supabase project
 
 1. https://supabase.com/dashboard → **New project**. Organization: yours (Free plan). Name: `nuworks-autoapply`. Region: East US. Generate a strong **database password** and keep it in your password manager (you need it in step 2).
 2. Wait until the project is healthy (about 2 minutes).
@@ -32,7 +33,7 @@ This is the riskiest step, so it goes first. `POST /api/agent/v1/session` signs 
 
 1. **Project Settings → JWT Keys**.
 2. Open the **Legacy JWT Secret** tab. Pass: a secret is shown and can be revealed, and it is not marked revoked. If the page offers **Migrate JWT secret**, that is fine: migrating keeps the legacy secret as a trusted key. Do not revoke it.
-3. Fail: there is no legacy secret, or it is revoked and only asymmetric (ECC/RSA) keys are listed. **Stop and report to orch.** The fix is a code change to `agent-jwt.ts`, not a dashboard setting. Without it, the agent's Storage upload (demo runbook C7) and Realtime break.
+3. Fail: there is no legacy secret, or it is revoked and only asymmetric (ECC/RSA) keys are listed. **Stop and report to the maintainer.** The fix is a code change to `agent-jwt.ts`, not a dashboard setting. Without it, the agent's Storage upload (demo runbook C7) and Realtime break.
 
 Copy the secret into Vercel in step 7, not anywhere else.
 
@@ -108,18 +109,18 @@ Check: **Storage** shows `resumes` marked **Private**, and **Storage → Policie
 ## 7. Vercel project
 
 1. https://vercel.com/new → **Import** the GitHub repo (Hobby).
-2. **Root Directory**: `apps/web`. Framework: Next.js (auto). Keep **Include files outside the root directory** on: the app imports `@nuworks/contract` from `packages/contract`. Install and build commands: defaults (pnpm is detected from the root `pnpm-lock.yaml`). No `vercel.json` needed. **Node.js Version** (Settings → Build and Deployment): 22.x or newer, since the root `package.json` requires `node >=22.12`. A clean-install build passes (checked by ag2).
+2. **Root Directory**: `apps/web`. Framework: Next.js (auto). Keep **Include files outside the root directory** on: the app imports `@nuworks/contract` from `packages/contract`. Install and build commands: defaults (pnpm is detected from the root `pnpm-lock.yaml`). No `vercel.json` needed. **Node.js Version** (Settings → Build and Deployment): 22.x or newer, since the root `package.json` requires `node >=22.12`. A clean-install build passes.
 3. **Environment Variables**, for **Production** only (previews must not point at this project). These names are every `process.env.*` the app reads:
 
 | Name | Value from Supabase | Exposed to browser |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` | yes (public) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | **Project Settings → API Keys**: publishable key (or legacy `anon`) | yes (public) |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | **Project Settings → API Keys**: legacy `anon` key | yes (public) |
 | `SUPABASE_URL` | same `https://<ref>.supabase.co` | no |
-| `SUPABASE_SERVICE_ROLE_KEY` | **API Keys**: secret key (or legacy `service_role`). Mark **Sensitive** | **no, never `NEXT_PUBLIC_`** |
+| `SUPABASE_SERVICE_ROLE_KEY` | **API Keys**: legacy `service_role` key. Mark **Sensitive** | **no, never `NEXT_PUBLIC_`** |
 | `SUPABASE_JWT_SECRET` | **Project Settings → JWT Keys → Legacy JWT Secret** (reveal and copy). Mark **Sensitive** | **no** |
 
-The service role key and JWT secret go to the Vercel server env only. They never go to the agent, the browser or the repo.
+Use the legacy `anon` and `service_role` key values (the **Legacy API Keys** tab), not the new publishable/secret key format, since step 1b relies on the legacy secret. The service role key and JWT secret go to the Vercel server env only. They never go to the agent, the browser or the repo.
 
 4. **Deploy**. Write down the production domain, `https://<project>.vercel.app`.
 
@@ -141,13 +142,14 @@ Sign-in uses the 6-digit code, so it does not depend on redirects. This only sto
 | V1 | Open `https://<project>.vercel.app/sign-in`, enter a gmail address | UI refuses before any code is sent |
 | V2 | Sign in with Dev's real @northeastern.edu address (the Supabase account's team email) | Code arrives as "Your sign-in code", app opens (new user, empty feed). This proves the hook, the template and the sender |
 | V3 | `/pair` → generate code; then pair as in step 11 | Device listed on `/pair`. The agent's `api._origin` accepts `https://` on any host, including `*.vercel.app`; plain `http://` only for localhost |
-| V4 | `export NUWORKS_AGENT_SUPABASE_URL=https://<ref>.supabase.co NUWORKS_AGENT_SUPABASE_ANON_KEY=<publishable key>` then `uv run agent work --once --dry-run` | Polls `/work` with no 401. The `/session` JWT and Storage path are proven at demo runbook C7 (first upload) |
+
+V4 (agent connectivity) runs after step 11, because `agent work` needs the pairing, the NUworks login and `claude -p` first.
 
 **Sign-in on hosted.** Sign in on `https://<project>.vercel.app/sign-in` with your real @northeastern.edu email. The built-in sender delivers it because that address is the Supabase account's team email; the limit is 2 codes per hour, so do not retry in a loop. Do not use the service role key to mint codes.
 
 ## 10. Fill in the hosted account
 
-The hosted account starts empty. Before the first Tailor, finish `/setup`, then `/profile` (your real profile), then `/filters` (and `/projects` if you use GitHub projects). Otherwise `/config` rejects the agent with `profile_incomplete`.
+The hosted account starts empty. Before the first Tailor, finish `/setup`, then `/profile` (your real profile), then `/filters` (and `/projects` if you use GitHub projects). Otherwise the agent would score and tailor from an empty profile.
 
 ## 11. Agent setup (hosted)
 
@@ -164,9 +166,11 @@ uv run agent login
 
 The pairing code comes from `/pair` on the Vercel URL. `agent login` opens a visible browser for NUworks SSO and Duo.
 
-The agent's `work` command also needs the project's public URL and anon key (V4 above): `NUWORKS_AGENT_SUPABASE_URL` and `NUWORKS_AGENT_SUPABASE_ANON_KEY`.
+The agent's `work` command also needs the project's public URL and anon key `NUWORKS_AGENT_SUPABASE_URL` (`https://<ref>.supabase.co`) and `NUWORKS_AGENT_SUPABASE_ANON_KEY` (the legacy `anon` key). Set them in the same shell as `NUWORKS_AGENT_HOME`.
 
-**Rehearse first, with the flag.** `uv run agent work --once --dry-run` goes through the NUworks steps without the final submit (`agent work --help`). `uv run agent nuworks-check <job_id>` is the local check that sends nothing and makes no app calls. Drop `--dry-run` only when you mean to submit: **every Approve on hosted is a real submit** to NUworks with your real account.
+**V4: connectivity and session check.** In the same shell (hosted `NUWORKS_AGENT_HOME`, both Supabase variables set), run `uv run agent work --once --dry-run`. Pass: it polls `/work` with no 401 and opens your NUworks session. It runs the `claude -p` check and opens NUworks first, so do it after `agent login`. The `/session` JWT and Storage path are proven at demo runbook C7 (first upload).
+
+`--dry-run` is not a full Tailor/Approve rehearsal: it skips recovery and tailoring, only reads `/work`, and reports nothing. `uv run agent nuworks-check <job_id>` is the local check that sends nothing and makes no app calls. Drop `--dry-run` only when you mean to submit: **every Approve on hosted is a real submit** to NUworks with your real account.
 
 ## 12. Keep it alive
 
