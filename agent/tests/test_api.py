@@ -283,3 +283,44 @@ def test_fr_agt_5_session_and_register_document_routes() -> None:
         "version": 2,
         "profile_version": 3,
     }
+
+
+# --- #110: 429 is a typed error carrying Retry-After --------------------------------
+
+
+def test_429_is_rate_limited_without_retry_after_from_a_plain_transport() -> None:
+    with pytest.raises(api.RateLimited) as e:
+        client(FakeTransport(status=429, body={"error": "x"})).config()
+    assert e.value.retry_after is None and "429" in str(e.value)
+    assert isinstance(e.value, api.ApiError)
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"), [("7", 7.0), ("0", 0.0), ("soon", None), ("-3", None)]
+)
+def test_urllib_transport_reads_retry_after_seconds(
+    header: str, expected: float | None
+) -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Limited(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(429)
+            self.send_header("Retry-After", header)
+            self.end_headers()
+
+        def log_message(self, *a: object) -> None:
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), Limited)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(api.RateLimited) as e:
+            api.urllib_transport(
+                "GET", f"http://127.0.0.1:{srv.server_port}/x", {}, None
+            )
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert e.value.retry_after == expected

@@ -34,6 +34,23 @@ class Conflict(ApiError):
     """409: the app refuses this move (illegal transition). Retrying cannot help."""
 
 
+class RateLimited(ApiError):
+    """429: over the per-device request limit. `retry_after` is the server's wait, if sent."""
+
+    def __init__(self, retry_after: float | None = None, route: str = "request"):
+        super().__init__(f"{route} failed (429)")
+        self.retry_after = retry_after
+
+
+def _retry_after(value: str | None) -> float | None:
+    # ponytail: seconds form only; an HTTP-date falls back to the caller's default wait.
+    try:
+        secs = float(value or "")
+    except ValueError:
+        return None
+    return secs if secs >= 0 else None
+
+
 @dataclass(frozen=True)
 class DeviceConfig:
     api_url: str
@@ -59,6 +76,8 @@ def urllib_transport(
         with _OPENER.open(req, timeout=TIMEOUT_S) as resp:
             return resp.status, resp.read()
     except urllib.error.HTTPError as e:
+        if e.code == 429:  # the body carries nothing we need; the header does
+            raise RateLimited(_retry_after(e.headers.get("Retry-After"))) from None
         return e.code, e.read()
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise ApiError(f"could not reach the app ({type(e).__name__})") from None
@@ -96,6 +115,8 @@ def _call(
     )
     if status == 401:
         raise Unauthorized(f"{route}: not authorized (401)")
+    if status == 429:
+        raise RateLimited(route=route)
     if status == 409:
         raise Conflict(f"{route} failed (409)")
     if not 200 <= status < 300:
