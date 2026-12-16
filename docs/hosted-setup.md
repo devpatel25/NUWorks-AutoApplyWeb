@@ -170,7 +170,11 @@ The agent's `work` command also needs the project's public URL and anon key `NUW
 
 **V4: connectivity and session check.** In the same shell (hosted `NUWORKS_AGENT_HOME`, both Supabase variables set), run `uv run agent work --once --dry-run`. Pass: it polls `/work` with no 401 and opens your NUworks session. It runs the `claude -p` check and opens NUworks first, so do it after `agent login`. The `/session` JWT and Storage path are proven at demo runbook C7 (first upload).
 
-`--dry-run` is not a full Tailor/Approve rehearsal: it skips recovery and tailoring, only reads `/work`, and reports nothing. `uv run agent nuworks-check <job_id>` is the local check that sends nothing and makes no app calls. Drop `--dry-run` only when you mean to submit: **every Approve on hosted is a real submit** to NUworks with your real account.
+`--dry-run` is not a full Tailor/Approve rehearsal: it skips recovery and tailoring, only reads `/work`, and reports nothing to the app.
+
+**Run `--dry-run` only while no application is `approved`.** Then it is a connectivity, session and `/work` check. If an application is already approved, a dry run still uploads its resume PDF to NUworks (the upload step has no dry-run guard; only the final Apply and deletes do) and then cancels the Apply modal. That document is not tracked by the agent, so it uses one of the 20 document slots and the agent's cap reset will never delete it: delete it by hand afterwards. With an approved application, use `uv run agent nuworks-check <job_id>` instead (without `--pdf` it sends nothing and makes no app calls).
+
+Drop `--dry-run` only when you mean to submit: **every Approve on hosted is a real submit** to NUworks with your real account.
 
 ## 12. Keep it alive
 
