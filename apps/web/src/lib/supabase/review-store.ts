@@ -138,10 +138,12 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
         .required_docs;
       if (Array.isArray(required) && required.includes("transcript")) {
         const { data: auth } = await client.auth.getSession();
+        const userId = auth.session?.user.id;
+        if (!userId) return { kind: "error" };
         const profile = await client
           .from("profiles")
           .select("transcript_added")
-          .eq("user_id", auth.session?.user.id ?? "")
+          .eq("user_id", userId)
           .maybeSingle();
         if (profile.error) return { kind: "error" };
         transcriptAdded =
