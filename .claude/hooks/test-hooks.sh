@@ -9,6 +9,8 @@ j() { printf '{"tool_input":{"file_path":"%s"}}' "$1"; }
 check "block .env.local"        2 block-env.sh "$(j /r/apps/web/.env.local)"
 check "block .env.example"      2 block-env.sh "$(j /r/.env.example)"
 check "block .env"              2 block-env.sh "$(j /r/.env)"
+check "block notebook .env.ipynb path" 2 block-env.sh '{"tool_input":{"notebook_path":"/r/.env.local"}}'
+check "allow notebook a.ipynb"  0 block-env.sh '{"tool_input":{"notebook_path":"/r/a.ipynb"}}'
 check "allow src/x.ts"          0 block-env.sh "$(j /r/src/x.ts)"
 check "allow environment.ts"    0 block-env.sh "$(j /r/src/environment.ts)"
 check "allow empty input"       0 block-env.sh "{}"
