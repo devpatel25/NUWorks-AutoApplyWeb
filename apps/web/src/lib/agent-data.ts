@@ -60,6 +60,12 @@ const rows = async <T>(path: string, init?: RequestInit): Promise<T[]> => {
   return (await res.json()) as T[];
 };
 
+// For return=minimal writes: no JSON body to parse.
+const write = async (path: string, init: RequestInit): Promise<void> => {
+  const res = await send(path, init);
+  if (!res.ok) throw failed(res);
+};
+
 const enc = encodeURIComponent;
 
 /** The application's status, or null when it is not this student's (same answer for unknown). */
@@ -74,12 +80,46 @@ const applicationStatus = async (
   )[0]?.status ?? null;
 
 export const agentData = {
-  /** FR-AGT-5: record uploaded and deleted NUworks document ids (stub). */
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- red stub
+  /**
+   * FR-AGT-5: record uploaded and deleted NUworks document ids. Repeats are no-ops:
+   * unique (user_id, nuworks_document_id) + ignore-duplicates. Ownership of
+   * application_id is checked first, so nothing is written on a foreign id.
+   */
   async recordUploads(
-    _user_id: string,
-    _body: UploadsInput,
+    user_id: string,
+    { uploads, deleted_ids }: UploadsInput,
   ): Promise<"ok" | "not_found"> {
+    const apps = new Set(uploads.flatMap((u) => u.application_id ?? []));
+    for (const id of apps)
+      if ((await applicationStatus(user_id, id)) === null) return "not_found";
+    if (uploads.length > 0) {
+      await write("agent_uploads?on_conflict=user_id,nuworks_document_id", {
+        method: "POST",
+        headers: { prefer: "resolution=ignore-duplicates,return=minimal" },
+        body: JSON.stringify(
+          uploads.map((u) => ({
+            user_id,
+            nuworks_document_id: u.nuworks_document_id,
+            application_id: u.application_id ?? null,
+            is_transcript: u.is_transcript,
+          })),
+        ),
+      });
+    }
+    if (deleted_ids.length > 0) {
+      // Own live rows only; other students' ids match nothing.
+      const list = deleted_ids
+        .map((d) => `"${d.replace(/(["\\])/g, "\\$1")}"`)
+        .join(",");
+      await write(
+        `agent_uploads?user_id=eq.${enc(user_id)}&deleted_at=is.null&nuworks_document_id=in.(${enc(list)})`,
+        {
+          method: "PATCH",
+          headers: { prefer: "return=minimal" },
+          body: JSON.stringify({ deleted_at: new Date().toISOString() }),
+        },
+      );
+    }
     return "ok";
   },
 

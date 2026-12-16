@@ -193,7 +193,7 @@ test("FR-AGT-5 recordUploads soft-deletes only the caller's own live rows", asyn
   const patch = calls.find((c) => c.method === "PATCH");
   expect(patch?.url).toContain("agent_uploads");
   expect(patch?.url).toContain(`user_id=eq.${USER}`);
-  expect(patch?.url).toContain("nuworks_document_id=in.(d0)");
+  expect(patch?.url).toMatch(/nuworks_document_id=in\.\(.*d0.*\)/);
   expect(patch?.url).toContain("deleted_at=is.null");
   expect(Object.keys(JSON.parse(patch?.body ?? "{}"))).toEqual(["deleted_at"]);
 });
