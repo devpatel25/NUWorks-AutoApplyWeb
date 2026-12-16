@@ -58,9 +58,10 @@ function fakeStore(loaded: ReviewLoaded = DATA, result: ReviewResult = "ok") {
     ),
     skip: vi.fn(async (id: string) => (void id, result)),
     requestRedo: vi.fn(
-      async (id: string, docId: string, note: string) => (
+      async (id: string, docId: string, version: number, note: string) => (
         void id,
         void docId,
+        void version,
         void note,
         result
       ),
@@ -69,10 +70,19 @@ function fakeStore(loaded: ReviewLoaded = DATA, result: ReviewResult = "ok") {
       async (
         id: string,
         docId: string,
+        version: number,
         content: Record<string, unknown>,
         original: Record<string, unknown>,
-      ) => (void id, void docId, void content, void original, result),
+      ) => (
+        void id,
+        void docId,
+        void version,
+        void content,
+        void original,
+        result
+      ),
     ),
+    resend: vi.fn(async (id: string) => (void id, result)),
     loadProfile: vi.fn(async (): Promise<unknown> => PROFILE),
   } satisfies ReviewStore;
 }
@@ -133,6 +143,20 @@ describe("FR-APR-3 review screen", () => {
     expect(link?.getAttribute("href")).toBe(PDF_URLS.d1);
     expect(link?.getAttribute("target")).toBe("_blank");
     expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  test("FR-TLR-7 Approve is off while a Redo or Edit form is open, so an unsent edit isn't approved by mistake", async () => {
+    show(fakeStore());
+    await screen.findByText("Robotics Co-op");
+    expect(approve().hasAttribute("disabled")).toBe(false);
+    fireEvent.click(
+      within(
+        screen.getByText(/Resume · version/).closest("li") as HTMLElement,
+      ).getByRole("button", { name: "Edit text" }),
+    );
+    expect(approve().hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(approve().hasAttribute("disabled")).toBe(false);
   });
 
   test("FR-APR-3 Approve approves exactly the versions on screen", async () => {
@@ -343,6 +367,48 @@ describe("FR-TLR-7 Redo and Edit on the review screen", () => {
     ).toBeNull();
   });
 
+  test("FR-TLR-7 a request that never reached the laptop can be sent again", async () => {
+    const store = fakeStore({
+      ...DATA,
+      documents: [doc("d1", "resume", { pending_request: "redo" })],
+    });
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Send to laptop again" }),
+    );
+    await screen.findByText(REVIEW_MESSAGES.resent);
+    expect(store.resend).toHaveBeenCalledWith(APP_ID);
+    expect(store.load).toHaveBeenCalledTimes(2);
+  });
+
+  test("FR-TLR-7 with nothing stuck there is no Send to laptop again", async () => {
+    show(fakeStore());
+    await screen.findByText("Robotics Co-op");
+    expect(
+      screen.queryByRole("button", { name: "Send to laptop again" }),
+    ).toBeNull();
+  });
+
+  test("FR-TLR-7 a failed resend says so", async () => {
+    show(
+      fakeStore(
+        {
+          ...DATA,
+          documents: [doc("d1", "resume", { pending_request: "redo" })],
+        },
+        "error",
+      ),
+    );
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Send to laptop again" }),
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      REVIEW_MESSAGES.actionFailed,
+    );
+  });
+
   test("FR-TLR-7 a document being redone offers neither", async () => {
     show(
       fakeStore({
@@ -367,6 +433,7 @@ describe("FR-TLR-7 Redo and Edit on the review screen", () => {
     expect(store.requestRedo).toHaveBeenCalledWith(
       APP_ID,
       "d1",
+      3,
       "Focus on robotics",
     );
     expect(store.load).toHaveBeenCalledTimes(2);
@@ -414,6 +481,7 @@ describe("FR-TLR-7 Redo and Edit on the review screen", () => {
     expect(store.requestEdit).toHaveBeenCalledWith(
       APP_ID,
       "d1",
+      3,
       { summary: "Robotics and ROS student.", skills: ["Python"] },
       { summary: "Robotics student.", skills: ["Python"] },
     );

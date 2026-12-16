@@ -10,7 +10,7 @@ export const MAX_NOTE = 500;
 
 export const CHANGE_MESSAGES = {
   noteEmpty: "Say what should change.",
-  noteTooLong: `Keep the note under ${MAX_NOTE} characters.`,
+  noteTooLong: `Keep the note to ${MAX_NOTE} characters or fewer.`,
   sentRedo:
     "Sent. Your laptop will redo this document. Approve turns on when it's ready.",
   sentEdit:
@@ -66,7 +66,20 @@ function walk(
     out.push({ path, label, kind: "text", value });
   } else if (Array.isArray(value)) {
     if (value.every((v) => typeof v === "string")) {
-      out.push({ path, label, kind: "lines", value: value.join("\n") });
+      // One item per line, unless an item has its own line break: then each
+      // item is its own field, so saving can't split it.
+      if (value.some((v) => v.includes("\n"))) {
+        value.forEach((v, i) =>
+          out.push({
+            path: [...path, i],
+            label: [...labels, String(i + 1)].join(" · "),
+            kind: "text",
+            value: v,
+          }),
+        );
+      } else {
+        out.push({ path, label, kind: "lines", value: value.join("\n") });
+      }
       return;
     }
     value.forEach((entry, i) => {
@@ -105,7 +118,8 @@ export function applyEdits(
   const copy = structuredClone(content);
   for (const field of editableFields(content)) {
     const raw = values[fieldKey(field.path)];
-    if (raw === undefined) continue;
+    // An untouched field stays exactly as it was, spaces and all.
+    if (raw === undefined || raw === field.value) continue;
     setAt(
       copy,
       field.path,
@@ -159,7 +173,10 @@ export function unsupportedClaims(
   const found: string[] = [];
   for (const text of allText(edited)) {
     for (const { word, sentenceStart } of tokens(text)) {
-      const claim = /\d/.test(word) || (!sentenceStart && /^[A-Z]/.test(word));
+      // One-letter words ("I", "A") are never claims.
+      const claim =
+        /\d/.test(word) ||
+        (!sentenceStart && word.length > 1 && /^[A-Z]/.test(word));
       if (claim && !known.has(word.toLowerCase()) && !found.includes(word))
         found.push(word);
     }

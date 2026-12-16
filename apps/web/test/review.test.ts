@@ -39,6 +39,7 @@ describe("FR-APR-3 buildReview", () => {
       versions: { resume: 3, cover_letter: 1 },
       canApprove: true,
       canSkip: true,
+      canResend: false,
       blocker: null,
     });
     expect(review?.documents).toEqual([
@@ -79,6 +80,37 @@ describe("FR-APR-3 buildReview", () => {
     expect(review?.documents[1]?.regenerating).toBe(true);
   });
 
+  test("FR-TLR-7 a request saved while the application still waits for approval never reached the laptop, so it can be sent again", () => {
+    const review = buildReview(
+      input({
+        documents: [
+          doc("d1", "resume"),
+          doc("d2", "cover_letter", { pending_request: "edit" }),
+        ],
+      }),
+      NOW,
+    );
+    expect(review?.canResend).toBe(true);
+    expect(review?.blocker).toBe(
+      "A change you asked for didn't reach your laptop yet. Tap Send to laptop again.",
+    );
+  });
+
+  test("FR-TLR-7 while the laptop is working on it there is nothing to send again", () => {
+    const review = buildReview(
+      input({
+        application: reviewApp({ status: "tailoring" }),
+        documents: [doc("d1", "resume", { pending_request: "redo" })],
+      }),
+      NOW,
+    );
+    expect(review?.canResend).toBe(false);
+  });
+
+  test("FR-TLR-7 with no request waiting there is nothing to send again", () => {
+    expect(buildReview(input(), NOW)?.canResend).toBe(false);
+  });
+
   test("FR-APR-3 Approve is off while a document the posting requires is missing", () => {
     const job = reviewJob({ required_docs: ["resume", "cover_letter"] });
     const partial = buildReview(
@@ -106,6 +138,14 @@ describe("FR-APR-3 buildReview", () => {
     );
     expect(review?.canApprove).toBe(false);
     expect(review?.blocker).toBe(REVIEW_MESSAGES.unreadable);
+  });
+
+  test("FR-TLR-7 no Redo or Edit after the deadline, since it can't be approved anyway", () => {
+    const review = buildReview(
+      input({ job: reviewJob({ deadline: "2026-12-01T00:00:00Z" }) }),
+      NOW,
+    );
+    expect(review?.documents.map((d) => d.canChange)).toEqual([false, false]);
   });
 
   test("FR-APR-7 Approve is off after the deadline", () => {

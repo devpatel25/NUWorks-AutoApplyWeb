@@ -66,6 +66,11 @@ export type Review = {
   versions: Record<string, number>;
   canApprove: boolean;
   canSkip: boolean;
+  /**
+   * FR-TLR-7 a Redo or Edit was saved but never reached the laptop: the
+   * application still waits for approval. Offer to send it again.
+   */
+  canResend: boolean;
   /** Why Approve is off, in plain words; null when it's on. */
   blocker: string | null;
   /**
@@ -90,13 +95,17 @@ export const REVIEW_MESSAGES = {
   notPending: "There's nothing to approve right now.",
   deadlinePassed: "The deadline has passed, so this can't be approved.",
   noDocuments: "No documents yet.",
-  regenerating: "A document is being redone. Approve turns on when it's ready.",
+  // Only shown while the application still waits for approval: the request
+  // was saved but the application never went back to the laptop.
+  regenerating:
+    "A change you asked for didn't reach your laptop yet. Tap Send to laptop again.",
   missingPdf: "A document has no PDF yet.",
   missingRequired: "This posting asks for a document that isn't ready yet.",
   unreadable: "A document couldn't be read, so this can't be approved yet.",
   transcriptMissing:
     'This posting asks for your transcript. Turn on "My transcript is ready" on your profile page first.',
   noPdf: "PDF not available",
+  resent: "Sent to your laptop again. Approve turns on when it's ready.",
 } as const;
 
 export type ReviewInput = {
@@ -142,6 +151,10 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
   const rows = parsedRows.sort(
     (a, b) => DOC_ORDER.indexOf(a.doc_type) - DOC_ORDER.indexOf(b.doc_type),
   );
+  const due = deadline === null ? null : Date.parse(deadline);
+  // Same rule as the status guard: the deadline itself still counts as in time.
+  const deadlinePassed =
+    due !== null && !Number.isNaN(due) && due < now.getTime();
   const documents: ReviewDocument[] = rows.map((d) => ({
     id: d.id,
     label: DOC_LABELS[d.doc_type],
@@ -149,13 +162,13 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     regenerating: d.pending_request !== "none",
     pdfUrl: d.pdf_path === null ? null : (input.pdfUrls[d.id] ?? null),
     content: isContent(d.content_json) ? d.content_json : null,
-    canChange: status === "pending_approval" && d.pending_request === "none",
+    // Not after the deadline: the result could never be approved.
+    canChange:
+      status === "pending_approval" &&
+      d.pending_request === "none" &&
+      !deadlinePassed,
   }));
 
-  const due = deadline === null ? null : Date.parse(deadline);
-  // Same rule as the status guard: the deadline itself still counts as in time.
-  const deadlinePassed =
-    due !== null && !Number.isNaN(due) && due < now.getTime();
   const ctx = {
     approvedAt: approved_at,
     deadlinePassed,
@@ -201,6 +214,7 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     documents,
     versions: Object.fromEntries(rows.map((d) => [d.doc_type, d.version])),
     canApprove: blocker === null,
+    canResend: pending && documents.some((d) => d.regenerating),
     canSkip: pending && canTransition("web", status, "skipped", ctx),
     blocker,
     transcript,

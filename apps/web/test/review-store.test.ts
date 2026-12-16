@@ -270,7 +270,7 @@ describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
       { data: [{ id: APP_ID }], error: null },
     ]);
     expect(
-      await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
+      await reviewStore(f.client).requestRedo(APP_ID, "d1", 3, "More robotics"),
     ).toBe("ok");
     expect(f.calls).toEqual([
       ["from", "tailored_documents"],
@@ -278,6 +278,7 @@ describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
       ["eq", "id", "d1"],
       ["eq", "application_id", APP_ID],
       ["eq", "pending_request", "none"],
+      ["eq", "version", 3],
       ["select", "id"],
       ["from", "applications"],
       ["update", { status: "tailoring" }],
@@ -293,7 +294,13 @@ describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
       { data: [{ id: APP_ID }], error: null },
     ]);
     expect(
-      await reviewStore(f.client).requestEdit(APP_ID, "d1", CONTENT, ORIGINAL),
+      await reviewStore(f.client).requestEdit(
+        APP_ID,
+        "d1",
+        3,
+        CONTENT,
+        ORIGINAL,
+      ),
     ).toBe("ok");
     expect(f.calls.slice(0, 2)).toEqual([
       ["from", "tailored_documents"],
@@ -304,10 +311,27 @@ describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
     ]);
   });
 
+  test("FR-TLR-7 a stale page can't change a newer version: it only matches the version on screen", async () => {
+    const f = fakeClient([{ data: [], error: null }]);
+    expect(
+      await reviewStore(f.client).requestEdit(
+        APP_ID,
+        "d1",
+        2,
+        CONTENT,
+        ORIGINAL,
+      ),
+    ).toBe("refused");
+    expect(f.calls).toContainEqual(["eq", "version", 2]);
+    expect(f.calls.filter((c) => c[0] === "from")).toEqual([
+      ["from", "tailored_documents"],
+    ]);
+  });
+
   test("FR-TLR-7 a document that already has a request (or moved on) is refused, and the application isn't touched", async () => {
     const f = fakeClient([{ data: [], error: null }]);
     expect(
-      await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
+      await reviewStore(f.client).requestRedo(APP_ID, "d1", 3, "More robotics"),
     ).toBe("refused");
     expect(f.calls.filter((c) => c[0] === "from")).toEqual([
       ["from", "tailored_documents"],
@@ -321,9 +345,15 @@ describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
       { data: [{ id: "d1" }], error: null },
     ]);
     expect(
-      await reviewStore(f.client).requestEdit(APP_ID, "d1", CONTENT, ORIGINAL),
+      await reviewStore(f.client).requestEdit(
+        APP_ID,
+        "d1",
+        3,
+        CONTENT,
+        ORIGINAL,
+      ),
     ).toBe("refused");
-    expect(f.calls.slice(-5)).toEqual([
+    expect(f.calls.slice(-6)).toEqual([
       ["from", "tailored_documents"],
       [
         "update",
@@ -331,6 +361,7 @@ describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
       ],
       ["eq", "id", "d1"],
       ["eq", "pending_request", "edit"],
+      ["eq", "version", 3],
       ["select", "id"],
     ]);
   });
@@ -342,9 +373,9 @@ describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
       { data: [{ id: "d1" }], error: null },
     ]);
     expect(
-      await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
+      await reviewStore(f.client).requestRedo(APP_ID, "d1", 3, "More robotics"),
     ).toBe("error");
-    expect(f.calls.slice(-5, -3)).toEqual([
+    expect(f.calls.slice(-6, -4)).toEqual([
       ["from", "tailored_documents"],
       ["update", { pending_request: "none", redo_note: null }],
     ]);
@@ -353,15 +384,67 @@ describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
   test("FR-TLR-7 a write error on the document is an error", async () => {
     const f = fakeClient([{ data: null, error: { code: "42501" } }]);
     expect(
-      await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
+      await reviewStore(f.client).requestRedo(APP_ID, "d1", 3, "More robotics"),
     ).toBe("error");
   });
 
   test("FR-TLR-7 signed out sends nothing", async () => {
     const f = fakeClient([], { session: false });
     expect(
-      await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
+      await reviewStore(f.client).requestRedo(APP_ID, "d1", 3, "More robotics"),
     ).toBe("error");
+    expect(f.calls).toEqual([]);
+  });
+});
+
+describe("FR-TLR-7 reviewStore.resend", () => {
+  test("FR-TLR-7 sends a stuck application back to tailoring, only from pending_approval", async () => {
+    const f = fakeClient([
+      {
+        data: [{ pending_request: "none" }, { pending_request: "redo" }],
+        error: null,
+      },
+      { data: [{ id: APP_ID }], error: null },
+    ]);
+    expect(await reviewStore(f.client).resend(APP_ID)).toBe("ok");
+    expect(f.calls).toEqual([
+      ["from", "tailored_documents"],
+      ["select", "pending_request"],
+      ["eq", "application_id", APP_ID],
+      ["from", "applications"],
+      ["update", { status: "tailoring" }],
+      ["eq", "id", APP_ID],
+      ["eq", "status", "pending_approval"],
+      ["select", "id"],
+    ]);
+  });
+
+  test("FR-TLR-7 an application that moved on is refused", async () => {
+    const f = fakeClient([
+      { data: [{ pending_request: "edit" }], error: null },
+      { data: [], error: null },
+    ]);
+    expect(await reviewStore(f.client).resend(APP_ID)).toBe("refused");
+  });
+
+  test("FR-TLR-7 with no request still waiting (a stale page) nothing is sent", async () => {
+    const f = fakeClient([
+      { data: [{ pending_request: "none" }], error: null },
+    ]);
+    expect(await reviewStore(f.client).resend(APP_ID)).toBe("refused");
+    expect(f.calls.filter((c) => c[0] === "from")).toEqual([
+      ["from", "tailored_documents"],
+    ]);
+  });
+
+  test("FR-TLR-7 a failed read of the documents is an error", async () => {
+    const f = fakeClient([{ data: null, error: { code: "500" } }]);
+    expect(await reviewStore(f.client).resend(APP_ID)).toBe("error");
+  });
+
+  test("FR-TLR-7 signed out sends nothing", async () => {
+    const f = fakeClient([], { session: false });
+    expect(await reviewStore(f.client).resend(APP_ID)).toBe("error");
     expect(f.calls).toEqual([]);
   });
 });

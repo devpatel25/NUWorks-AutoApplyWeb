@@ -44,10 +44,13 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
   // FR-TLR-7: mark one document, then send the application back to tailoring
   // so the laptop picks it up. The document policy only allows the first step
   // while the application waits for approval, so it goes first; if the second
-  // step fails, the document is put back so Approve isn't stuck.
+  // step fails, the document is put back so Approve isn't stuck. Both steps
+  // match the version on screen, so a stale page can't change a newer one. If
+  // the undo fails too, the review screen offers Send to laptop again.
   async function requestChange(
     applicationId: string,
     documentId: string,
+    version: number,
     patch: Record<string, unknown>,
     undo: Record<string, unknown>,
     request: "redo" | "edit",
@@ -59,6 +62,7 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
       .eq("id", documentId)
       .eq("application_id", applicationId)
       .eq("pending_request", "none")
+      .eq("version", version)
       .select("id");
     if (marked.error || !Array.isArray(marked.data)) return "error";
     if (marked.data.length === 0) return "refused";
@@ -69,6 +73,7 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
         .update(undo)
         .eq("id", documentId)
         .eq("pending_request", request)
+        .eq("version", version)
         .select("id");
     }
     return moved;
@@ -179,24 +184,43 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
       return move(applicationId, "skipped");
     },
 
-    requestRedo(applicationId, documentId, note) {
+    requestRedo(applicationId, documentId, version, note) {
       return requestChange(
         applicationId,
         documentId,
+        version,
         { pending_request: "redo", redo_note: note },
         { pending_request: "none", redo_note: null },
         "redo",
       );
     },
 
-    requestEdit(applicationId, documentId, content, original) {
+    requestEdit(applicationId, documentId, version, content, original) {
       return requestChange(
         applicationId,
         documentId,
+        version,
         { pending_request: "edit", content_json: content, redo_note: null },
         { pending_request: "none", content_json: original, redo_note: null },
         "edit",
       );
+    },
+
+    async resend(applicationId) {
+      if (!(await signedIn())) return "error";
+      // Only while a request is still waiting; a stale page must not send the
+      // whole application back for a fresh tailoring run.
+      const docs = await client
+        .from("tailored_documents")
+        .select("pending_request")
+        .eq("application_id", applicationId);
+      if (docs.error || !Array.isArray(docs.data)) return "error";
+      const waiting = docs.data.some(
+        (d: { pending_request?: unknown }) =>
+          d.pending_request === "redo" || d.pending_request === "edit",
+      );
+      if (!waiting) return "refused";
+      return move(applicationId, "tailoring");
     },
 
     async loadProfile() {
@@ -232,9 +256,11 @@ export function browserReviewStore(): ReviewStore | null {
     load: (id) => get().load(id),
     approve: (id, versions) => get().approve(id, versions),
     skip: (id) => get().skip(id),
-    requestRedo: (id, docId, note) => get().requestRedo(id, docId, note),
-    requestEdit: (id, docId, content, original) =>
-      get().requestEdit(id, docId, content, original),
+    requestRedo: (id, docId, version, note) =>
+      get().requestRedo(id, docId, version, note),
+    requestEdit: (id, docId, version, content, original) =>
+      get().requestEdit(id, docId, version, content, original),
+    resend: (id) => get().resend(id),
     loadProfile: () => get().loadProfile(),
   };
 }
