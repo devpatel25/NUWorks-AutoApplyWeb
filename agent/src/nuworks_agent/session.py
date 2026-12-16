@@ -167,6 +167,7 @@ def login(
         while clock() < deadline:  # never start a probe after the deadline
             if _logged_in(_probe(ctx)):
                 write_private_json(STATE_FILENAME, ctx.storage_state())
+                record_nuworks_state("ok")  # a fresh login ends any stored expiry
                 return
             sleep(min(poll_s, max(0.0, deadline - clock())))
         raise TimeoutError("NUworks login timed out")

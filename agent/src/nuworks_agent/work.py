@@ -5,6 +5,7 @@ are handled one at a time, in the order the app returns them (one NUworks sessio
 """
 
 import random
+import sys
 import time
 from collections.abc import Callable
 from typing import Any, Literal, Protocol
@@ -245,10 +246,10 @@ def work_session(
     FR-AGT-6: a heartbeat before each pass, and another after it only when the pass
     did work (a long `claude -p` or submit pass would otherwise go silent for
     minutes). An idle pass sends exactly one, so beats are never closer than POLL_S
-    and don't flood agent_events. The session
-    state sent is the last one any loop observed (shared file), changed only by this
-    pass touching NUworks: expiry -> "expired", a finished tailor/submit -> "ok". An
-    idle pass never reports "ok" over `agent run`'s "expired". A failed heartbeat
+    and don't flood agent_events. The session state sent is the last one any loop
+    observed (shared file), changed only by this pass touching NUworks: expiry ->
+    "expired", a finished tailor/submit -> "ok". An idle pass never reports "ok"
+    over `agent run`'s "expired". A failed heartbeat or an unwritable state file
     never stops the loop.
     """
     rng = rng or random.Random()
@@ -275,21 +276,25 @@ def work_session(
     while not stop():
         touched = False
         try:
-            beat(nuworks_state())
+            before = nuworks_state()  # read once per pass
+            beat(before)
             res = work_once(
                 client,
                 tailor=mark(tailor),
                 submit=mark(submit),
                 interrupted=carry,
             )
-            state = nuworks_state()
+            state = before
             if res != "ok":
                 state = "expired"
             elif touched:
                 state = "ok"
-            changed = state != nuworks_state()
+            changed = state != before
             if changed:
-                record_nuworks_state(state)
+                try:
+                    record_nuworks_state(state)
+                except OSError as e:  # the beat still carries the state
+                    print(f"state file not saved ({type(e).__name__})", file=sys.stderr)
             if changed or touched:
                 beat(state)
         except api.Unauthorized:

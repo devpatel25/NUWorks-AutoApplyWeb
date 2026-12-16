@@ -644,4 +644,4 @@ def test_fr_agt_6_unwritable_state_file_does_not_end_the_loop(
     assert n["i"] == 2  # polled again
     assert ("a1", "submitted", None) in statuses(c)
     err = capsys.readouterr().err
-    assert "someone" not in err and "Permission" not in err  # no paths or detail
+    assert "someone" not in err and "denied" not in err  # no paths or detail
