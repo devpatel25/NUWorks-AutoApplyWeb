@@ -62,7 +62,7 @@ Still to come: outcome marking and the analytics page (FR-ANL-2, FR-ANL-4), push
 - **Hosted app:** runs Dev's real account and real data, with real email-code sign-in. The laptop agent pairs to it for the real run. The hosted project is never seeded. If you sign in with your own `@northeastern.edu` address, you see your own empty account.
 - **Seeded demo:** the fictional demo student (a posting and application in every status, plus analytics) exists only on the local stack below.
 - Both run the same code from `main`; only the config differs. The agent keeps the two setups apart with `NUWORKS_AGENT_HOME`, one folder per setup ([agent/README.md](agent/README.md)).
-- The hosted setup steps are in [docs/hosted-setup.md](docs/hosted-setup.md) (#52, not finished yet).
+- The hosted setup runbook is PR #124 (open); the hosted deploy itself (#52) is not finished yet.
 
 ## Run the web app on your laptop
 
