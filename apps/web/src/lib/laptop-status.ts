@@ -6,10 +6,12 @@ import { z } from "zod";
 export const LAPTOP_MESSAGES = {
   unpaired: "No laptop is paired yet, so nothing is checking NUworks for you.",
   waiting:
-    "Your laptop is paired but hasn't checked in yet. To start it, run this on your laptop:",
+    "Your laptop is paired but hasn't checked in yet. Its first check can take a while. If it isn't running, run this on your laptop:",
   onlineNoCheck: "Laptop online. It hasn't finished a NUworks check yet.",
   login:
     "Your NUworks login on your laptop ran out, so it can't check for postings. Log in again by running this on your laptop:",
+  loginStopped:
+    "Your NUworks login on your laptop ran out, and the laptop stopped checking. Log in again, then start it, by running these on your laptop:",
   loadFailed: "Couldn't check on your laptop.",
 } as const;
 
@@ -88,16 +90,6 @@ export function laptopStatus(
   }
   const { detail, created_at } = parsed.data;
 
-  // FR-AGT-2: the laptop keeps reporting "expired" until the student logs in again.
-  if (detail.nuworks_session === "expired") {
-    return {
-      kind: "login",
-      tone: "warn",
-      text: LAPTOP_MESSAGES.login,
-      command: "agent login",
-    };
-  }
-
   // The laptop checks in once a pass, every check interval plus up to 25%
   // jitter (runner.py), so allow two intervals plus a little.
   const interval =
@@ -106,7 +98,27 @@ export function laptopStatus(
       ? (input.checkIntervalMin as number)
       : DEFAULT_INTERVAL_MIN;
   const windowMs = (2 * interval + GRACE_MIN) * MINUTE;
-  if (now.getTime() - seen > windowMs) {
+  const stale = now.getTime() - seen > windowMs;
+
+  // FR-AGT-2: the laptop keeps reporting "expired" until the student logs in
+  // again. If it has also stopped, logging in alone won't start it.
+  if (detail.nuworks_session === "expired") {
+    return stale
+      ? {
+          kind: "login",
+          tone: "warn",
+          text: LAPTOP_MESSAGES.loginStopped,
+          command: "agent login\nagent run",
+        }
+      : {
+          kind: "login",
+          tone: "warn",
+          text: LAPTOP_MESSAGES.login,
+          command: "agent login",
+        };
+  }
+
+  if (stale) {
     return {
       kind: "offline",
       tone: "warn",
