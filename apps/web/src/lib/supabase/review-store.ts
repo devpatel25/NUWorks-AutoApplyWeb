@@ -124,6 +124,25 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
       if (!(await signedIn())) return "error";
       return move(applicationId, "skipped");
     },
+
+    async requestRedo(applicationId, documentId, note) {
+      void applicationId;
+      void documentId;
+      void note;
+      return "error";
+    },
+
+    async requestEdit(applicationId, documentId, content, original) {
+      void applicationId;
+      void documentId;
+      void content;
+      void original;
+      return "error";
+    },
+
+    async loadProfile() {
+      return null;
+    },
   };
 }
 
@@ -145,5 +164,9 @@ export function browserReviewStore(): ReviewStore | null {
     load: (id) => get().load(id),
     approve: (id, versions) => get().approve(id, versions),
     skip: (id) => get().skip(id),
+    requestRedo: (id, docId, note) => get().requestRedo(id, docId, note),
+    requestEdit: (id, docId, content, original) =>
+      get().requestEdit(id, docId, content, original),
+    loadProfile: () => get().loadProfile(),
   };
 }

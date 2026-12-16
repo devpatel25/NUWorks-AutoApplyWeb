@@ -28,4 +28,20 @@ export type ReviewStore = {
     versions: Record<string, number>,
   ): Promise<ReviewResult>;
   skip(applicationId: string): Promise<ReviewResult>;
+  /** FR-TLR-7 ask the laptop to regenerate one document with a note. */
+  requestRedo(
+    applicationId: string,
+    documentId: string,
+    note: string,
+  ): Promise<ReviewResult>;
+  /** FR-TLR-7 send the student's edited content for the laptop to re-render. */
+  requestEdit(
+    applicationId: string,
+    documentId: string,
+    content: Record<string, unknown>,
+    /** What the document held before, put back if the request can't finish. */
+    original: Record<string, unknown>,
+  ): Promise<ReviewResult>;
+  /** FR-TLR-5 the student's profile, for the edit warning; null if unreadable. */
+  loadProfile(): Promise<unknown>;
 };

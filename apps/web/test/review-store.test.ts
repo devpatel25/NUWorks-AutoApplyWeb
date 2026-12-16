@@ -102,7 +102,10 @@ describe("FR-APR-3 reviewStore.load", () => {
       ["eq", "id", "j1"],
       ["maybeSingle"],
       ["from", "tailored_documents"],
-      ["select", "id, doc_type, version, pdf_path, pending_request"],
+      [
+        "select",
+        "id, doc_type, version, pdf_path, pending_request, content_json",
+      ],
       ["eq", "application_id", APP_ID],
       ["bucket", "resumes"],
       ["createSignedUrls", [`u1/${APP_ID}/resume.pdf`], 600],
@@ -253,5 +256,141 @@ describe("FR-APR-3 browserReviewStore", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
     expect(browserReviewStore()).toBeNull();
+  });
+});
+
+describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
+  const CONTENT = { summary: "New text." };
+  const ORIGINAL = { summary: "Old text." };
+
+  test("FR-TLR-7 Redo marks the document with the note, then sends the application back to tailoring", async () => {
+    const f = fakeClient([
+      { data: [{ id: "d1" }], error: null },
+      { data: [{ id: APP_ID }], error: null },
+    ]);
+    expect(
+      await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
+    ).toBe("ok");
+    expect(f.calls).toEqual([
+      ["from", "tailored_documents"],
+      ["update", { pending_request: "redo", redo_note: "More robotics" }],
+      ["eq", "id", "d1"],
+      ["eq", "application_id", APP_ID],
+      ["eq", "pending_request", "none"],
+      ["select", "id"],
+      ["from", "applications"],
+      ["update", { status: "tailoring" }],
+      ["eq", "id", APP_ID],
+      ["eq", "status", "pending_approval"],
+      ["select", "id"],
+    ]);
+  });
+
+  test("FR-TLR-7 Edit sends the edited content and clears any old note", async () => {
+    const f = fakeClient([
+      { data: [{ id: "d1" }], error: null },
+      { data: [{ id: APP_ID }], error: null },
+    ]);
+    expect(
+      await reviewStore(f.client).requestEdit(APP_ID, "d1", CONTENT, ORIGINAL),
+    ).toBe("ok");
+    expect(f.calls.slice(0, 2)).toEqual([
+      ["from", "tailored_documents"],
+      [
+        "update",
+        { pending_request: "edit", content_json: CONTENT, redo_note: null },
+      ],
+    ]);
+  });
+
+  test("FR-TLR-7 a document that already has a request (or moved on) is refused, and the application isn't touched", async () => {
+    const f = fakeClient([{ data: [], error: null }]);
+    expect(
+      await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
+    ).toBe("refused");
+    expect(f.calls.filter((c) => c[0] === "from")).toEqual([
+      ["from", "tailored_documents"],
+    ]);
+  });
+
+  test("FR-TLR-7 if the application can't move, the document is put back as it was", async () => {
+    const f = fakeClient([
+      { data: [{ id: "d1" }], error: null },
+      { data: [], error: null },
+      { data: [{ id: "d1" }], error: null },
+    ]);
+    expect(
+      await reviewStore(f.client).requestEdit(APP_ID, "d1", CONTENT, ORIGINAL),
+    ).toBe("refused");
+    expect(f.calls.slice(-5)).toEqual([
+      ["from", "tailored_documents"],
+      [
+        "update",
+        { pending_request: "none", content_json: ORIGINAL, redo_note: null },
+      ],
+      ["eq", "id", "d1"],
+      ["eq", "pending_request", "edit"],
+      ["select", "id"],
+    ]);
+  });
+
+  test("FR-TLR-7 a Redo that can't move the application clears its note again", async () => {
+    const f = fakeClient([
+      { data: [{ id: "d1" }], error: null },
+      { data: null, error: { code: "500" } },
+      { data: [{ id: "d1" }], error: null },
+    ]);
+    expect(
+      await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
+    ).toBe("error");
+    expect(f.calls.slice(-4, -2)).toEqual([
+      ["from", "tailored_documents"],
+      ["update", { pending_request: "none", redo_note: null }],
+    ]);
+  });
+
+  test("FR-TLR-7 a write error on the document is an error", async () => {
+    const f = fakeClient([{ data: null, error: { code: "42501" } }]);
+    expect(
+      await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
+    ).toBe("error");
+  });
+
+  test("FR-TLR-7 signed out sends nothing", async () => {
+    const f = fakeClient([], { session: false });
+    expect(
+      await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
+    ).toBe("error");
+    expect(f.calls).toEqual([]);
+  });
+});
+
+describe("FR-TLR-5 reviewStore.loadProfile", () => {
+  test("FR-TLR-5 reads the student's own profile_json", async () => {
+    const f = fakeClient([
+      { data: { profile_json: { skills: ["Python"] } }, error: null },
+    ]);
+    expect(await reviewStore(f.client).loadProfile()).toEqual({
+      skills: ["Python"],
+    });
+    expect(f.calls).toEqual([
+      ["from", "profiles"],
+      ["select", "profile_json"],
+      ["eq", "user_id", "u1"],
+      ["maybeSingle"],
+    ]);
+  });
+
+  test("FR-TLR-5 an error or no session gives null", async () => {
+    expect(
+      await reviewStore(
+        fakeClient([{ data: null, error: { code: "500" } }]).client,
+      ).loadProfile(),
+    ).toBeNull();
+    expect(
+      await reviewStore(
+        fakeClient([], { session: false }).client,
+      ).loadProfile(),
+    ).toBeNull();
   });
 });

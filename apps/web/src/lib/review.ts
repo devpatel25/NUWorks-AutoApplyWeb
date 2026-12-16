@@ -37,6 +37,7 @@ export const ReviewDocumentRow = z.object({
   version: z.number().int(),
   pdf_path: z.string().nullable(),
   pending_request: z.enum(["none", "redo", "edit"]),
+  content_json: z.unknown().optional(),
 });
 
 export type ReviewDocument = {
@@ -46,6 +47,10 @@ export type ReviewDocument = {
   /** A Redo or Edit is waiting for the laptop. */
   regenerating: boolean;
   pdfUrl: string | null;
+  /** FR-TLR-7 the document's structured content, when it is an object. */
+  content: Record<string, unknown> | null;
+  /** FR-TLR-7 Redo and Edit: only while waiting for approval, one at a time. */
+  canChange: boolean;
 };
 
 export type Review = {
@@ -131,6 +136,8 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     version: d.version,
     regenerating: d.pending_request !== "none",
     pdfUrl: d.pdf_path === null ? null : (input.pdfUrls[d.id] ?? null),
+    content: null,
+    canChange: false,
   }));
 
   const due = deadline === null ? null : Date.parse(deadline);

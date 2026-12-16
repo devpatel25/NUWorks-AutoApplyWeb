@@ -12,6 +12,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ReviewView } from "../src/components/review-view";
+import { CHANGE_MESSAGES } from "../src/lib/document-edit";
 import { REVIEW_MESSAGES } from "../src/lib/review";
 import type {
   ReviewLoaded,
@@ -33,9 +34,16 @@ const DATA: ReviewLoaded = {
   kind: "ok",
   job: reviewJob(),
   application: reviewApp(),
-  documents: [doc("d1", "resume", { version: 3 }), doc("d2", "cover_letter")],
+  documents: [
+    doc("d1", "resume", {
+      version: 3,
+      content_json: { summary: "Robotics student.", skills: ["Python"] },
+    }),
+    doc("d2", "cover_letter"),
+  ],
   pdfUrls: PDF_URLS,
 };
+const PROFILE = { skills: ["Python", "ROS"], summary: "Robotics student." };
 
 function fakeStore(loaded: ReviewLoaded = DATA, result: ReviewResult = "ok") {
   return {
@@ -48,6 +56,23 @@ function fakeStore(loaded: ReviewLoaded = DATA, result: ReviewResult = "ok") {
       ),
     ),
     skip: vi.fn(async (id: string) => (void id, result)),
+    requestRedo: vi.fn(
+      async (id: string, docId: string, note: string) => (
+        void id,
+        void docId,
+        void note,
+        result
+      ),
+    ),
+    requestEdit: vi.fn(
+      async (
+        id: string,
+        docId: string,
+        content: Record<string, unknown>,
+        original: Record<string, unknown>,
+      ) => (void id, void docId, void content, void original, result),
+    ),
+    loadProfile: vi.fn(async (): Promise<unknown> => PROFILE),
   } satisfies ReviewStore;
 }
 function fakeProgress(loaded: Loaded = { kind: "ok", progress: "feed" }) {
@@ -290,5 +315,165 @@ describe("FR-APR-3 review screen", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       REVIEW_MESSAGES.notSetUp,
     );
+  });
+});
+
+describe("FR-TLR-7 Redo and Edit on the review screen", () => {
+  const item = (label: string) =>
+    within(
+      within(screen.getByRole("list", { name: "Documents" }))
+        .getAllByRole("listitem")
+        .find((li) => li.textContent?.startsWith(label)) as HTMLElement,
+    );
+
+  test("FR-TLR-7 each document waiting for approval has Redo and Edit text", async () => {
+    show(fakeStore());
+    await screen.findByText("Robotics Co-op");
+    expect(item("Resume").getByRole("button", { name: "Redo" })).toBeTruthy();
+    expect(
+      item("Resume").getByRole("button", { name: "Edit text" }),
+    ).toBeTruthy();
+    // The cover letter has no structured content, so only Redo.
+    expect(
+      item("Cover letter").getByRole("button", { name: "Redo" }),
+    ).toBeTruthy();
+    expect(
+      item("Cover letter").queryByRole("button", { name: "Edit text" }),
+    ).toBeNull();
+  });
+
+  test("FR-TLR-7 a document being redone offers neither", async () => {
+    show(
+      fakeStore({
+        ...DATA,
+        documents: [doc("d1", "resume", { pending_request: "redo" })],
+      }),
+    );
+    await screen.findByText("Robotics Co-op");
+    expect(item("Resume").queryByRole("button", { name: "Redo" })).toBeNull();
+  });
+
+  test("FR-TLR-7 Redo sends the note, says so, and reloads", async () => {
+    const store = fakeStore();
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(item("Resume").getByRole("button", { name: "Redo" }));
+    fireEvent.change(screen.getByLabelText("What should change?"), {
+      target: { value: " Focus on robotics " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send redo" }));
+    await screen.findByText(CHANGE_MESSAGES.sentRedo);
+    expect(store.requestRedo).toHaveBeenCalledWith(
+      APP_ID,
+      "d1",
+      "Focus on robotics",
+    );
+    expect(store.load).toHaveBeenCalledTimes(2);
+  });
+
+  test("FR-TLR-7 an empty note is refused before sending", async () => {
+    const store = fakeStore();
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(item("Resume").getByRole("button", { name: "Redo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send redo" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      CHANGE_MESSAGES.noteEmpty,
+    );
+    expect(store.requestRedo).not.toHaveBeenCalled();
+  });
+
+  test("FR-TLR-7 Cancel closes the Redo form without sending", async () => {
+    const store = fakeStore();
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(item("Resume").getByRole("button", { name: "Redo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("What should change?")).toBeNull();
+    expect(store.requestRedo).not.toHaveBeenCalled();
+  });
+
+  test("FR-TLR-7 Edit text shows the document's text and sends the edit", async () => {
+    const store = fakeStore();
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(item("Resume").getByRole("button", { name: "Edit text" }));
+    const summary = (await screen.findByLabelText(
+      "Summary",
+    )) as HTMLTextAreaElement;
+    expect(summary.value).toBe("Robotics student.");
+    expect((screen.getByLabelText("Skills") as HTMLTextAreaElement).value).toBe(
+      "Python",
+    );
+    fireEvent.change(summary, {
+      target: { value: "Robotics and ROS student." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send edit" }));
+    await screen.findByText(CHANGE_MESSAGES.sentEdit);
+    expect(store.requestEdit).toHaveBeenCalledWith(
+      APP_ID,
+      "d1",
+      { summary: "Robotics and ROS student.", skills: ["Python"] },
+      { summary: "Robotics student.", skills: ["Python"] },
+    );
+  });
+
+  test("FR-TLR-5 an edit with claims not in the profile warns first, then sends on the second tap", async () => {
+    const store = fakeStore();
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(item("Resume").getByRole("button", { name: "Edit text" }));
+    fireEvent.change(await screen.findByLabelText("Summary"), {
+      target: { value: "Led 40 people at Initech." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send edit" }));
+    expect(
+      await screen.findByText(CHANGE_MESSAGES.warning(["40", "Initech"])),
+    ).toBeTruthy();
+    expect(store.requestEdit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Send edit" }));
+    await screen.findByText(CHANGE_MESSAGES.sentEdit);
+    expect(store.requestEdit).toHaveBeenCalledTimes(1);
+  });
+
+  test("FR-TLR-7 an edit with no changes isn't sent", async () => {
+    const store = fakeStore();
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(item("Resume").getByRole("button", { name: "Edit text" }));
+    await screen.findByLabelText("Summary");
+    fireEvent.click(screen.getByRole("button", { name: "Send edit" }));
+    expect(
+      await screen.findByText(CHANGE_MESSAGES.nothingChanged),
+    ).toBeTruthy();
+    expect(store.requestEdit).not.toHaveBeenCalled();
+  });
+
+  test("FR-TLR-7 a refused request reloads and says the application changed", async () => {
+    const store = fakeStore(DATA, "refused");
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(item("Resume").getByRole("button", { name: "Redo" }));
+    fireEvent.change(screen.getByLabelText("What should change?"), {
+      target: { value: "Shorter" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send redo" }));
+    await screen.findByText(REVIEW_MESSAGES.refused);
+    expect(store.load).toHaveBeenCalledTimes(2);
+  });
+
+  test("FR-TLR-7 a failed request says so and keeps the form open", async () => {
+    const store = fakeStore(DATA, "error");
+    show(store);
+    await screen.findByText("Robotics Co-op");
+    fireEvent.click(item("Resume").getByRole("button", { name: "Redo" }));
+    fireEvent.change(screen.getByLabelText("What should change?"), {
+      target: { value: "Shorter" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send redo" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      REVIEW_MESSAGES.actionFailed,
+    );
+    expect(screen.getByLabelText("What should change?")).toBeTruthy();
   });
 });

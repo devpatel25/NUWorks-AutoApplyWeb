@@ -47,6 +47,8 @@ describe("FR-APR-3 buildReview", () => {
         version: 3,
         regenerating: false,
         pdfUrl: PDF_URLS.d1,
+        content: null,
+        canChange: true,
       },
       {
         id: "d2",
@@ -54,6 +56,8 @@ describe("FR-APR-3 buildReview", () => {
         version: 1,
         regenerating: false,
         pdfUrl: PDF_URLS.d2,
+        content: null,
+        canChange: true,
       },
     ]);
   });
@@ -170,6 +174,55 @@ describe("FR-APR-3 buildReview", () => {
       NOW,
     );
     expect(review?.documents.map((d) => d.id)).toEqual(["d1"]);
+  });
+});
+
+describe("FR-TLR-7 Redo and Edit on buildReview", () => {
+  const CONTENT = { summary: "Robotics student.", skills: ["Python"] };
+
+  test("FR-TLR-7 a document waiting for approval can be changed, with its content", () => {
+    const review = buildReview(
+      input({ documents: [doc("d1", "resume", { content_json: CONTENT })] }),
+      NOW,
+    );
+    expect(review?.documents[0]).toMatchObject({
+      content: CONTENT,
+      canChange: true,
+    });
+  });
+
+  test("FR-TLR-7 a document already being redone can't be changed again", () => {
+    const review = buildReview(
+      input({
+        documents: [doc("d1", "resume", { pending_request: "redo" })],
+      }),
+      NOW,
+    );
+    expect(review?.documents[0]?.canChange).toBe(false);
+  });
+
+  test("FR-TLR-7 nothing can be changed once the application moved on", () => {
+    const review = buildReview(
+      input({ application: reviewApp({ status: "approved" }) }),
+      NOW,
+    );
+    expect(review?.documents.map((d) => d.canChange)).toEqual([false, false]);
+  });
+
+  test("FR-TLR-7 content that isn't an object is left out (Redo still works)", () => {
+    const review = buildReview(
+      input({
+        documents: [
+          doc("d1", "resume", { content_json: "text" }),
+          doc("d2", "cover_letter", { content_json: ["a"] }),
+        ],
+      }),
+      NOW,
+    );
+    expect(review?.documents.map((d) => [d.content, d.canChange])).toEqual([
+      [null, true],
+      [null, true],
+    ]);
   });
 });
 
