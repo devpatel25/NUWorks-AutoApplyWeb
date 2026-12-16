@@ -12,7 +12,21 @@ def test_fr_tlr_8_accepts_valid_usernames(name: str) -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["", "x" * 40, "-ab", "ab-", "a_b", "a b", "a/b", "a.b", "../x", "a?b", "a%2fb", "é", "a\n"],
+    [
+        "",
+        "x" * 40,
+        "-ab",
+        "ab-",
+        "a_b",
+        "a b",
+        "a/b",
+        "a.b",
+        "../x",
+        "a?b",
+        "a%2fb",
+        "é",
+        "a\n",
+    ],
 )
 def test_fr_tlr_8_rejects_invalid_usernames(name: str) -> None:
     with pytest.raises(ValueError):
