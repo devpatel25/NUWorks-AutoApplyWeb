@@ -4,7 +4,7 @@ Source: [GitHub Project board 2](https://github.com/users/devpatel25/projects/2)
 
 ## Planning
 
-**Goal.** A real run end to end on Dev's own account: find a posting, tailor, Approve on the phone, agent submits, applications and analytics update. Then record the video, seed the deployed app and finish the README.
+**Goal.** A real run end to end on Dev's own account: find a posting, tailor, Approve on the phone, agent submits, applications and analytics update. Then record the video, run the hosted app on the real account and finish the README.
 
 **Issues pulled**
 
