@@ -12,6 +12,8 @@ export type ReviewLoaded =
       documents: unknown[];
       /** Short-lived signed links to each document's PDF, by document id. */
       pdfUrls: Record<string, string>;
+      /** FR-TLR-9: profiles.transcript_added (false when not asked for). */
+      transcriptAdded: boolean;
     };
 
 /**

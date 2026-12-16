@@ -138,6 +138,7 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
         job: job.data,
         documents,
         pdfUrls: await signedLinks(documents),
+        transcriptAdded: false, // red-phase stub
       };
     },
 

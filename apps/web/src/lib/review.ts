@@ -68,6 +68,11 @@ export type Review = {
   canSkip: boolean;
   /** Why Approve is off, in plain words; null when it's on. */
   blocker: string | null;
+  /**
+   * FR-TLR-9: the posting asks for a transcript and the student has added
+   * theirs (added) or not (missing); null when it doesn't ask.
+   */
+  transcript: "added" | "missing" | null;
 };
 
 export const REVIEW_MESSAGES = {
@@ -89,6 +94,7 @@ export const REVIEW_MESSAGES = {
   missingPdf: "A document has no PDF yet.",
   missingRequired: "This posting asks for a document that isn't ready yet.",
   unreadable: "A document couldn't be read, so this can't be approved yet.",
+  transcriptMissing: "stub",
   noPdf: "PDF not available",
 } as const;
 
@@ -97,6 +103,8 @@ export type ReviewInput = {
   application: unknown;
   documents: readonly unknown[];
   pdfUrls: Record<string, string>;
+  /** FR-TLR-9: profiles.transcript_added; missing counts as not added. */
+  transcriptAdded?: boolean;
 };
 
 const DOC_ORDER = Object.keys(DOC_LABELS);
@@ -185,6 +193,7 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     canApprove: blocker === null,
     canSkip: pending && canTransition("web", status, "skipped", ctx),
     blocker,
+    transcript: null, // red-phase stub
   };
 }
 
