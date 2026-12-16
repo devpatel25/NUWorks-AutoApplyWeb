@@ -236,17 +236,22 @@ def work_session(
     sleep: Callable[[float], None] = time.sleep,
     stop: Callable[[], bool] = lambda: False,
     rng: random.Random | None = None,
+    last_scrape_at: Callable[[], str | None] = lambda: None,
 ) -> None:
-    """Poll until `stop()`. A blip in the app must not end a long-running agent."""
+    """Poll until `stop()`. A blip in the app must not end a long-running agent.
+
+    FR-AGT-6: one heartbeat per poll (>= POLL_S apart), so the laptop banner stays
+    online while tailoring and submitting. A failed heartbeat never stops the loop.
+    """
     rng = rng or random.Random()
     carry: list[App] = []
     while not stop():
         try:
-            if (
-                work_once(client, tailor=tailor, submit=submit, interrupted=carry)
-                != "ok"
-            ):
-                client.heartbeat(last_scrape_at=None, nuworks_session="expired")
+            res = work_once(client, tailor=tailor, submit=submit, interrupted=carry)
+            client.heartbeat(
+                last_scrape_at=last_scrape_at(),
+                nuworks_session="ok" if res == "ok" else "expired",
+            )
         except api.Unauthorized:
             raise  # revoked token: the student must pair again
         except api.ApiError:
