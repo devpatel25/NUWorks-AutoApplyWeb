@@ -237,21 +237,57 @@ def work_session(
     stop: Callable[[], bool] = lambda: False,
     rng: random.Random | None = None,
     last_scrape_at: Callable[[], str | None] = lambda: None,
+    nuworks_state: Callable[[], str] = lambda: "ok",
+    record_nuworks_state: Callable[[str], object] = lambda _: None,
 ) -> None:
     """Poll until `stop()`. A blip in the app must not end a long-running agent.
 
-    FR-AGT-6: one heartbeat per poll (>= POLL_S apart), so the laptop banner stays
-    online while tailoring and submitting. A failed heartbeat never stops the loop.
+    FR-AGT-6: a heartbeat before and after each pass (a long `claude -p` or submit
+    pass would otherwise go silent for minutes), never closer than POLL_S. The session
+    state sent is the last one any loop observed (shared file), changed only by this
+    pass touching NUworks: expiry -> "expired", a finished tailor/submit -> "ok". An
+    idle pass never reports "ok" over `agent run`'s "expired". A failed heartbeat
+    never stops the loop.
     """
     rng = rng or random.Random()
     carry: list[App] = []
-    while not stop():
+    touched = False
+
+    def mark(fn: Callable[[App], Any]) -> Callable[[App], Any]:
+        def run(a: App) -> Any:
+            nonlocal touched
+            out = fn(a)
+            touched = True  # returned without SessionExpired: NUworks answered
+            return out
+
+        return run
+
+    def beat(state: str) -> None:
         try:
-            res = work_once(client, tailor=tailor, submit=submit, interrupted=carry)
-            client.heartbeat(
-                last_scrape_at=last_scrape_at(),
-                nuworks_session="ok" if res == "ok" else "expired",
+            client.heartbeat(last_scrape_at=last_scrape_at(), nuworks_session=state)
+        except api.Unauthorized:
+            raise
+        except api.ApiError:
+            pass  # a lost heartbeat must not skip the pass
+
+    while not stop():
+        touched = False
+        try:
+            beat(nuworks_state())
+            res = work_once(
+                client,
+                tailor=mark(tailor),
+                submit=mark(submit),
+                interrupted=carry,
             )
+            state = nuworks_state()
+            if res != "ok":
+                state = "expired"
+            elif touched:
+                state = "ok"
+            if state != nuworks_state():
+                record_nuworks_state(state)
+            beat(state)
         except api.Unauthorized:
             raise  # revoked token: the student must pair again
         except api.ApiError:

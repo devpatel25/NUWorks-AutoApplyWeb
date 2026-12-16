@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 
-from nuworks_agent import api, runner
+from nuworks_agent import api, runner, session
 from nuworks_agent.scrape import ScoredPosting, TransientScrapeError
 from nuworks_agent.session import SessionExpired
 

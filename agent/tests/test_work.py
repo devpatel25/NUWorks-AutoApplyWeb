@@ -242,7 +242,7 @@ def test_fr_apr_8_session_loop_waits_and_tells_the_app_the_session_expired() -> 
         sleep=sleeps.append,
         stop=lambda: n["i"] >= 2,
     )
-    assert len(sleeps) == 2 and beats == ["expired", "expired"]
+    assert len(sleeps) == 2 and beats[1::2] == ["expired", "expired"]
 
 
 class FlakyReport(FakeClient):
@@ -514,7 +514,7 @@ def test_fr_agt_6_work_loop_sends_one_heartbeat_per_poll_with_state() -> None:
         stop=lambda: n["i"] >= 2,
         last_scrape_at=lambda: "2026-12-15T10:00:00Z",
     )
-    assert c.beats == [("2026-12-15T10:00:00Z", "ok")] * 2
+    assert c.beats == [("2026-12-15T10:00:00Z", "ok")] * 4  # before + after, x2
     assert all(s >= 30 for s in sleeps)  # at most one heartbeat per 30s
 
 
@@ -536,6 +536,7 @@ def test_fr_agt_6_failed_heartbeat_never_breaks_the_work_loop() -> None:
         stop=lambda: n["i"] >= 2,
     )
     assert ("a1", "submitted", None) in statuses(c)
+    assert n["i"] == 2  # survived the failed heartbeats and polled again
 
 
 def test_fr_agt_6_revoked_token_on_heartbeat_ends_the_loop() -> None:

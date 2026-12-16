@@ -18,7 +18,7 @@ from nuworks_agent.resume import (
     claude_cli,
     generate_resume,
 )
-from nuworks_agent.runner import _load_state, run_session, summary
+from nuworks_agent.runner import last_scrape_at, run_session, summary
 from nuworks_agent.scrape import TransientScrapeError
 from nuworks_agent.session import SessionExpired
 from nuworks_agent.wire import (
@@ -158,7 +158,9 @@ def _work(args: argparse.Namespace) -> int:
                     client,
                     tailor=tailor,
                     submit=submit,
-                    last_scrape_at=lambda: _load_state()[1],
+                    last_scrape_at=last_scrape_at,
+                    nuworks_state=session.nuworks_state,
+                    record_nuworks_state=session.record_nuworks_state,
                 )
     except api.Unauthorized:
         print(f"This device was revoked or is unknown. {_PAIR_AGAIN}", file=sys.stderr)
