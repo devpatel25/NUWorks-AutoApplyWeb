@@ -10,7 +10,8 @@ import { supabaseSettings } from "@/lib/sign-in";
 
 const JOB_COLUMNS =
   "id, title, employer, location, deadline, description, manual_reason, required_docs";
-const DOCUMENT_COLUMNS = "id, doc_type, version, pdf_path, pending_request";
+const DOCUMENT_COLUMNS =
+  "id, doc_type, version, pdf_path, pending_request, content_json";
 const BUCKET = "resumes";
 // Signed PDF links last 10 minutes; reloading the page makes new ones.
 const LINK_SECONDS = 600;
@@ -26,7 +27,7 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
   // Only from pending_approval, so a stale page can't move a row that changed.
   async function move(
     applicationId: string,
-    to: "approved" | "skipped",
+    to: "approved" | "skipped" | "tailoring",
   ): Promise<ReviewResult> {
     const { data, error } = await client
       .from("applications")
@@ -38,6 +39,39 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
       return error.code === ILLEGAL_TRANSITION ? "refused" : "error";
     }
     return Array.isArray(data) && data.length === 1 ? "ok" : "refused";
+  }
+
+  // FR-TLR-7: mark one document, then send the application back to tailoring
+  // so the laptop picks it up. The document policy only allows the first step
+  // while the application waits for approval, so it goes first; if the second
+  // step fails, the document is put back so Approve isn't stuck.
+  async function requestChange(
+    applicationId: string,
+    documentId: string,
+    patch: Record<string, unknown>,
+    undo: Record<string, unknown>,
+    request: "redo" | "edit",
+  ): Promise<ReviewResult> {
+    if (!(await signedIn())) return "error";
+    const marked = await client
+      .from("tailored_documents")
+      .update(patch)
+      .eq("id", documentId)
+      .eq("application_id", applicationId)
+      .eq("pending_request", "none")
+      .select("id");
+    if (marked.error || !Array.isArray(marked.data)) return "error";
+    if (marked.data.length === 0) return "refused";
+    const moved = await move(applicationId, "tailoring");
+    if (moved !== "ok") {
+      await client
+        .from("tailored_documents")
+        .update(undo)
+        .eq("id", documentId)
+        .eq("pending_request", request)
+        .select("id");
+    }
+    return moved;
   }
 
   async function signedLinks(
@@ -125,23 +159,37 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
       return move(applicationId, "skipped");
     },
 
-    async requestRedo(applicationId, documentId, note) {
-      void applicationId;
-      void documentId;
-      void note;
-      return "error";
+    requestRedo(applicationId, documentId, note) {
+      return requestChange(
+        applicationId,
+        documentId,
+        { pending_request: "redo", redo_note: note },
+        { pending_request: "none", redo_note: null },
+        "redo",
+      );
     },
 
-    async requestEdit(applicationId, documentId, content, original) {
-      void applicationId;
-      void documentId;
-      void content;
-      void original;
-      return "error";
+    requestEdit(applicationId, documentId, content, original) {
+      return requestChange(
+        applicationId,
+        documentId,
+        { pending_request: "edit", content_json: content, redo_note: null },
+        { pending_request: "none", content_json: original, redo_note: null },
+        "edit",
+      );
     },
 
     async loadProfile() {
-      return null;
+      const { data: auth } = await client.auth.getSession();
+      const id = auth.session?.user.id;
+      if (!id) return null;
+      const { data, error } = await client
+        .from("profiles")
+        .select("profile_json")
+        .eq("user_id", id)
+        .maybeSingle();
+      if (error || data === null) return null;
+      return (data as { profile_json?: unknown }).profile_json ?? null;
     },
   };
 }

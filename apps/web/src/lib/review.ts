@@ -108,6 +108,9 @@ const VersionRow = ReviewDocumentRow.pick({
   pending_request: true,
 });
 
+const isContent = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
 function parseAll<T>(schema: z.ZodType<T>, rows: readonly unknown[]): T[] {
   return rows.flatMap((row) => {
     const parsed = schema.safeParse(row);
@@ -136,8 +139,8 @@ export function buildReview(input: ReviewInput, now: Date): Review | null {
     version: d.version,
     regenerating: d.pending_request !== "none",
     pdfUrl: d.pdf_path === null ? null : (input.pdfUrls[d.id] ?? null),
-    content: null,
-    canChange: false,
+    content: isContent(d.content_json) ? d.content_json : null,
+    canChange: status === "pending_approval" && d.pending_request === "none",
   }));
 
   const due = deadline === null ? null : Date.parse(deadline);

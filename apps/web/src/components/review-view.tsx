@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
+import { DocumentChange } from "@/components/document-change";
 import { Button } from "@/components/ui/button";
+import { CHANGE_MESSAGES } from "@/lib/document-edit";
 import { REVIEW_MESSAGES, type Review, buildReview } from "@/lib/review";
 import type { ReviewResult, ReviewStore } from "@/lib/review-store";
 import { SETUP_DONE, startPath } from "@/lib/setup";
@@ -24,6 +26,7 @@ type View =
   | { kind: "not-found" }
   | { kind: "ready"; review: Review };
 type Note = { role: "alert" | "status"; text: string };
+type Changing = { docId: string; mode: "redo" | "edit" };
 
 // After Approve or Skip the status note says it all; "nothing to approve" would contradict it.
 const actionDone = (n: Note | null) =>
@@ -32,8 +35,8 @@ const actionDone = (n: Note | null) =>
 
 const isUuid = (id: string) => z.uuid().safeParse(id).success;
 
-// FR-APR-2 / FR-APR-3: the posting next to every generated document, with
-// Approve and Skip. Rules live in lib/review.ts.
+// FR-APR-2 / FR-APR-3 / FR-TLR-7: the posting next to every generated
+// document, with Redo, Edit text, Approve and Skip. Rules live in lib/review.ts.
 export function ReviewView({
   applicationId,
   store,
@@ -47,6 +50,7 @@ export function ReviewView({
   );
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
+  const [changing, setChanging] = useState<Changing | null>(null);
 
   // quiet: refresh in place after an action, so the screen doesn't remount.
   // Returns false when a quiet refresh failed and the old view was kept.
@@ -157,6 +161,33 @@ export function ReviewView({
     });
   }
 
+  // FR-TLR-7: send a Redo or an Edit. Returns false when saving failed, so the
+  // form stays open; otherwise the form closes and the screen reloads.
+  async function change(
+    mode: Changing["mode"],
+    send: (s: ReviewStore) => Promise<ReviewResult>,
+  ): Promise<boolean> {
+    if (!store) return false;
+    setBusy(true);
+    setNote(null);
+    const result = await send(store).catch(() => "error" as const);
+    setBusy(false);
+    if (result === "error") return false;
+    setChanging(null);
+    const refreshed = await load(true);
+    const text =
+      result === "ok"
+        ? mode === "redo"
+          ? CHANGE_MESSAGES.sentRedo
+          : CHANGE_MESSAGES.sentEdit
+        : REVIEW_MESSAGES.refused;
+    setNote({
+      role: "status",
+      text: refreshed ? text : `${text} ${REVIEW_MESSAGES.loadFailed}`,
+    });
+    return true;
+  }
+
   const place = [review.employer, review.location].filter(Boolean).join(" · ");
   return (
     <div className="space-y-6">
@@ -190,32 +221,86 @@ export function ReviewView({
           <h2 className="text-xl font-semibold">Your documents</h2>
           <ul aria-label="Documents" className="space-y-2">
             {review.documents.map((d) => (
-              <li
-                key={d.id}
-                className="flex items-center justify-between gap-2 text-sm"
-              >
-                <span>
-                  {d.label} · version {d.version}
-                  {d.regenerating && (
+              <li key={d.id} className="space-y-2 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span>
+                    {d.label} · version {d.version}
+                    {d.regenerating && (
+                      <span className="text-muted-foreground">
+                        {" "}
+                        (being redone)
+                      </span>
+                    )}
+                  </span>
+                  {d.pdfUrl ? (
+                    <a
+                      href={d.pdfUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline underline-offset-4"
+                    >
+                      Open PDF
+                    </a>
+                  ) : (
                     <span className="text-muted-foreground">
-                      {" "}
-                      (being redone)
+                      {REVIEW_MESSAGES.noPdf}
                     </span>
                   )}
-                </span>
-                {d.pdfUrl ? (
-                  <a
-                    href={d.pdfUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline underline-offset-4"
-                  >
-                    Open PDF
-                  </a>
-                ) : (
-                  <span className="text-muted-foreground">
-                    {REVIEW_MESSAGES.noPdf}
-                  </span>
+                </div>
+                {d.canChange && changing?.docId !== d.id && (
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => {
+                        setNote(null);
+                        setChanging({ docId: d.id, mode: "redo" });
+                      }}
+                    >
+                      Redo
+                    </Button>
+                    {d.content && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          setNote(null);
+                          setChanging({ docId: d.id, mode: "edit" });
+                        }}
+                      >
+                        Edit text
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {d.canChange && changing?.docId === d.id && (
+                  <DocumentChange
+                    key={changing.mode}
+                    mode={changing.mode}
+                    content={d.content}
+                    busy={busy}
+                    loadProfile={() =>
+                      store ? store.loadProfile() : Promise.resolve(null)
+                    }
+                    onRedo={(text) =>
+                      change("redo", (s) =>
+                        s.requestRedo(review.applicationId, d.id, text),
+                      )
+                    }
+                    onEdit={(edited, original) =>
+                      change("edit", (s) =>
+                        s.requestEdit(
+                          review.applicationId,
+                          d.id,
+                          edited,
+                          original,
+                        ),
+                      )
+                    }
+                    onCancel={() => setChanging(null)}
+                  />
                 )}
               </li>
             ))}

@@ -343,7 +343,7 @@ describe("FR-TLR-7 reviewStore.requestRedo and requestEdit", () => {
     expect(
       await reviewStore(f.client).requestRedo(APP_ID, "d1", "More robotics"),
     ).toBe("error");
-    expect(f.calls.slice(-4, -2)).toEqual([
+    expect(f.calls.slice(-5, -3)).toEqual([
       ["from", "tailored_documents"],
       ["update", { pending_request: "none", redo_note: null }],
     ]);
