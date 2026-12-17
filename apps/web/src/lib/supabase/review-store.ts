@@ -10,7 +10,8 @@ import { supabaseSettings } from "@/lib/sign-in";
 
 const JOB_COLUMNS =
   "id, title, employer, location, deadline, description, manual_reason, required_docs";
-const DOCUMENT_COLUMNS = "id, doc_type, version, pdf_path, pending_request";
+const DOCUMENT_COLUMNS =
+  "id, doc_type, version, pdf_path, pending_request, content_json";
 const BUCKET = "resumes";
 // Signed PDF links last 10 minutes; reloading the page makes new ones.
 const LINK_SECONDS = 600;
@@ -26,7 +27,7 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
   // Only from pending_approval, so a stale page can't move a row that changed.
   async function move(
     applicationId: string,
-    to: "approved" | "skipped",
+    to: "approved" | "skipped" | "tailoring",
   ): Promise<ReviewResult> {
     const { data, error } = await client
       .from("applications")
@@ -38,6 +39,44 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
       return error.code === ILLEGAL_TRANSITION ? "refused" : "error";
     }
     return Array.isArray(data) && data.length === 1 ? "ok" : "refused";
+  }
+
+  // FR-TLR-7: mark one document, then send the application back to tailoring
+  // so the laptop picks it up. The document policy only allows the first step
+  // while the application waits for approval, so it goes first; if the second
+  // step fails, the document is put back so Approve isn't stuck. Both steps
+  // match the version on screen, so a stale page can't change a newer one. If
+  // the undo fails too, the review screen offers Send to laptop again.
+  async function requestChange(
+    applicationId: string,
+    documentId: string,
+    version: number,
+    patch: Record<string, unknown>,
+    undo: Record<string, unknown>,
+    request: "redo" | "edit",
+  ): Promise<ReviewResult> {
+    if (!(await signedIn())) return "error";
+    const marked = await client
+      .from("tailored_documents")
+      .update(patch)
+      .eq("id", documentId)
+      .eq("application_id", applicationId)
+      .eq("pending_request", "none")
+      .eq("version", version)
+      .select("id");
+    if (marked.error || !Array.isArray(marked.data)) return "error";
+    if (marked.data.length === 0) return "refused";
+    const moved = await move(applicationId, "tailoring");
+    if (moved !== "ok") {
+      await client
+        .from("tailored_documents")
+        .update(undo)
+        .eq("id", documentId)
+        .eq("pending_request", request)
+        .eq("version", version)
+        .select("id");
+    }
+    return moved;
   }
 
   async function signedLinks(
@@ -124,6 +163,58 @@ export function reviewStore(client: SupabaseClient): ReviewStore {
       if (!(await signedIn())) return "error";
       return move(applicationId, "skipped");
     },
+
+    requestRedo(applicationId, documentId, version, note) {
+      return requestChange(
+        applicationId,
+        documentId,
+        version,
+        { pending_request: "redo", redo_note: note },
+        { pending_request: "none", redo_note: null },
+        "redo",
+      );
+    },
+
+    requestEdit(applicationId, documentId, version, content, original) {
+      return requestChange(
+        applicationId,
+        documentId,
+        version,
+        { pending_request: "edit", content_json: content, redo_note: null },
+        { pending_request: "none", content_json: original, redo_note: null },
+        "edit",
+      );
+    },
+
+    async resend(applicationId) {
+      if (!(await signedIn())) return "error";
+      // Only while a request is still waiting; a stale page must not send the
+      // whole application back for a fresh tailoring run.
+      const docs = await client
+        .from("tailored_documents")
+        .select("pending_request")
+        .eq("application_id", applicationId);
+      if (docs.error || !Array.isArray(docs.data)) return "error";
+      const waiting = docs.data.some(
+        (d: { pending_request?: unknown }) =>
+          d.pending_request === "redo" || d.pending_request === "edit",
+      );
+      if (!waiting) return "refused";
+      return move(applicationId, "tailoring");
+    },
+
+    async loadProfile() {
+      const { data: auth } = await client.auth.getSession();
+      const id = auth.session?.user.id;
+      if (!id) return null;
+      const { data, error } = await client
+        .from("profiles")
+        .select("profile_json")
+        .eq("user_id", id)
+        .maybeSingle();
+      if (error || data === null) return null;
+      return (data as { profile_json?: unknown }).profile_json ?? null;
+    },
   };
 }
 
@@ -145,5 +236,11 @@ export function browserReviewStore(): ReviewStore | null {
     load: (id) => get().load(id),
     approve: (id, versions) => get().approve(id, versions),
     skip: (id) => get().skip(id),
+    requestRedo: (id, docId, version, note) =>
+      get().requestRedo(id, docId, version, note),
+    requestEdit: (id, docId, version, content, original) =>
+      get().requestEdit(id, docId, version, content, original),
+    resend: (id) => get().resend(id),
+    loadProfile: () => get().loadProfile(),
   };
 }

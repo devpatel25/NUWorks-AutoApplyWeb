@@ -38,6 +38,7 @@ describe("FR-APR-3 buildReview", () => {
       versions: { resume: 3, cover_letter: 1 },
       canApprove: true,
       canSkip: true,
+      canResend: false,
       blocker: null,
     });
     expect(review?.documents).toEqual([
@@ -47,6 +48,8 @@ describe("FR-APR-3 buildReview", () => {
         version: 3,
         regenerating: false,
         pdfUrl: PDF_URLS.d1,
+        content: null,
+        canChange: true,
       },
       {
         id: "d2",
@@ -54,6 +57,8 @@ describe("FR-APR-3 buildReview", () => {
         version: 1,
         regenerating: false,
         pdfUrl: PDF_URLS.d2,
+        content: null,
+        canChange: true,
       },
     ]);
   });
@@ -72,6 +77,37 @@ describe("FR-APR-3 buildReview", () => {
     expect(review?.canSkip).toBe(true);
     expect(review?.blocker).toBe(REVIEW_MESSAGES.regenerating);
     expect(review?.documents[1]?.regenerating).toBe(true);
+  });
+
+  test("FR-TLR-7 a request saved while the application still waits for approval never reached the laptop, so it can be sent again", () => {
+    const review = buildReview(
+      input({
+        documents: [
+          doc("d1", "resume"),
+          doc("d2", "cover_letter", { pending_request: "edit" }),
+        ],
+      }),
+      NOW,
+    );
+    expect(review?.canResend).toBe(true);
+    expect(review?.blocker).toBe(
+      "A change you asked for didn't reach your laptop yet. Tap Send to laptop again.",
+    );
+  });
+
+  test("FR-TLR-7 while the laptop is working on it there is nothing to send again", () => {
+    const review = buildReview(
+      input({
+        application: reviewApp({ status: "tailoring" }),
+        documents: [doc("d1", "resume", { pending_request: "redo" })],
+      }),
+      NOW,
+    );
+    expect(review?.canResend).toBe(false);
+  });
+
+  test("FR-TLR-7 with no request waiting there is nothing to send again", () => {
+    expect(buildReview(input(), NOW)?.canResend).toBe(false);
   });
 
   test("FR-APR-3 Approve is off while a document the posting requires is missing", () => {
@@ -100,6 +136,14 @@ describe("FR-APR-3 buildReview", () => {
     );
     expect(review?.canApprove).toBe(false);
     expect(review?.blocker).toBe(REVIEW_MESSAGES.unreadable);
+  });
+
+  test("FR-TLR-7 no Redo or Edit after the deadline, since it can't be approved anyway", () => {
+    const review = buildReview(
+      input({ job: reviewJob({ deadline: "2026-12-01T00:00:00Z" }) }),
+      NOW,
+    );
+    expect(review?.documents.map((d) => d.canChange)).toEqual([false, false]);
   });
 
   test("FR-APR-7 Approve is off after the deadline", () => {
@@ -170,6 +214,55 @@ describe("FR-APR-3 buildReview", () => {
       NOW,
     );
     expect(review?.documents.map((d) => d.id)).toEqual(["d1"]);
+  });
+});
+
+describe("FR-TLR-7 Redo and Edit on buildReview", () => {
+  const CONTENT = { summary: "Robotics student.", skills: ["Python"] };
+
+  test("FR-TLR-7 a document waiting for approval can be changed, with its content", () => {
+    const review = buildReview(
+      input({ documents: [doc("d1", "resume", { content_json: CONTENT })] }),
+      NOW,
+    );
+    expect(review?.documents[0]).toMatchObject({
+      content: CONTENT,
+      canChange: true,
+    });
+  });
+
+  test("FR-TLR-7 a document already being redone can't be changed again", () => {
+    const review = buildReview(
+      input({
+        documents: [doc("d1", "resume", { pending_request: "redo" })],
+      }),
+      NOW,
+    );
+    expect(review?.documents[0]?.canChange).toBe(false);
+  });
+
+  test("FR-TLR-7 nothing can be changed once the application moved on", () => {
+    const review = buildReview(
+      input({ application: reviewApp({ status: "approved" }) }),
+      NOW,
+    );
+    expect(review?.documents.map((d) => d.canChange)).toEqual([false, false]);
+  });
+
+  test("FR-TLR-7 content that isn't an object is left out (Redo still works)", () => {
+    const review = buildReview(
+      input({
+        documents: [
+          doc("d1", "resume", { content_json: "text" }),
+          doc("d2", "cover_letter", { content_json: ["a"] }),
+        ],
+      }),
+      NOW,
+    );
+    expect(review?.documents.map((d) => [d.content, d.canChange])).toEqual([
+      [null, true],
+      [null, true],
+    ]);
   });
 });
 
