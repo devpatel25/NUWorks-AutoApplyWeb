@@ -407,3 +407,55 @@ def test_fr_onb_3_old_device_json_without_settings_still_loads(home: Path) -> No
 def test_fr_onb_3_positional_device_config_still_works() -> None:
     d = api.DeviceConfig(BASE, "tok", DEVICE_ID)
     assert d.supabase_url is None and d.supabase_anon_key is None
+
+
+# Review fix: a malformed URL must not be saved, or `agent work` crashes later.
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://[",
+        "https:///",
+        "ftp://abc.supabase.co",
+        "http://abc.supabase.co",
+        "https://abc.supabase.co/path",
+        "https://abc.supabase.co:99999",
+        "https://user@abc.supabase.co",
+    ],
+)
+def test_fr_onb_3_pair_rejects_malformed_supabase_url(home: Path, url: str) -> None:
+    body = _pair_body(supabase_url=url)
+    with pytest.raises(api.ApiError, match="no supabase settings"):
+        api.pair(BASE, "ABCD2345", "L", transport=FakeTransport(body=body))
+    assert api.load_device() is None
+
+
+@pytest.mark.parametrize(
+    "url", ["https://abc.supabase.co/", "http://127.0.0.1:54321", "http://localhost"]
+)
+def test_fr_onb_3_pair_accepts_https_origin_and_local_dev_stack(
+    home: Path, url: str
+) -> None:
+    body = _pair_body(supabase_url=url)
+    cfg = api.pair(BASE, "ABCD2345", "L", transport=FakeTransport(body=body))
+    assert cfg.supabase_url == url
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("supabase_url", 17),
+        ("supabase_url", "https://["),
+        ("supabase_anon_key", 17),
+        ("supabase_anon_key", ""),
+    ],
+)
+def test_fr_onb_3_unusable_saved_settings_load_as_absent(
+    home: Path, key: str, value: object
+) -> None:
+    home.mkdir(parents=True, exist_ok=True)
+    saved = {"api_url": BASE, "token": "tok", "device_id": DEVICE_ID}
+    saved |= {"supabase_url": SB_URL, "supabase_anon_key": SB_ANON, key: value}
+    (home / "device.json").write_text(json.dumps(saved))
+    d = api.load_device()
+    assert d is not None and d.token == "tok"
+    assert getattr(d, key) is None

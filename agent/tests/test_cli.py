@@ -1,5 +1,6 @@
 """FR-AGT-1: `agent pair <code>` and `agent run`."""
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -309,6 +310,28 @@ def test_fr_onb_3_neither_env_nor_device_json_is_the_set_env_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     api.save_device(DEVICE)
+    monkeypatch.delenv("NUWORKS_AGENT_SUPABASE_URL", raising=False)
+    monkeypatch.delenv("NUWORKS_AGENT_SUPABASE_ANON_KEY", raising=False)
+    assert cli.main(["work", "--once"]) == 1
+    assert "NUWORKS_AGENT_SUPABASE_URL" in capsys.readouterr().err
+
+
+def test_fr_onb_3_non_string_saved_url_is_the_set_env_error_not_a_crash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "device.json").write_text(
+        json.dumps(
+            {
+                "api_url": "https://app.example.com",
+                "token": "secret-token",
+                "device_id": "d",
+                "supabase_url": 17,
+                "supabase_anon_key": "saved-anon",
+            }
+        )
+    )
     monkeypatch.delenv("NUWORKS_AGENT_SUPABASE_URL", raising=False)
     monkeypatch.delenv("NUWORKS_AGENT_SUPABASE_ANON_KEY", raising=False)
     assert cli.main(["work", "--once"]) == 1

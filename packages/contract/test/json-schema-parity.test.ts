@@ -47,7 +47,18 @@ const fixtureCases = Object.entries({
   ...responseFixtures,
 }).map(([name, body]) => [name as Name, "valid fixture", body, true] as const);
 
+const pairUrl = (supabase_url: string) => ({
+  ...responseFixtures.PairResponse,
+  supabase_url,
+});
+
 const edgeCases: (readonly [Name, string, unknown, boolean])[] = [
+  ["PairResponse", "supabase url bracket host", pairUrl("https://["), false],
+  ["PairResponse", "supabase url empty host", pairUrl("https:///"), false],
+  ["PairResponse", "supabase url http", pairUrl("http://a.supabase.co"), false],
+  ["PairResponse", "supabase url path", pairUrl("https://a.co/rest"), false],
+  ["PairResponse", "supabase url newline", pairUrl("https://a.co\n"), false],
+  ["PairResponse", "supabase url slash", pairUrl("https://a.co/"), true],
   [
     "JobsUploadRequest",
     "url port 99999",

@@ -1,5 +1,6 @@
 // FR-ONB-3 POST /api/agent/v1/pair and POST /session handlers (no network).
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { PairResponse, SessionResponse } from "@nuworks/contract";
 import { makePairRoute } from "../src/lib/pair-route";
@@ -199,4 +200,39 @@ test("FR-ONB-3 response never carries a service role key or JWT secret", async (
   const text = await (await post(route, ok)).text();
   expect(text).not.toContain("service-role-secret-value");
   expect(text).not.toContain("jwt-secret-value");
+});
+
+test.each([
+  "https://[",
+  "https:///",
+  "ftp://abc.supabase.co",
+  "http://abc.supabase.co",
+  "https://abc.supabase.co/rest",
+])(
+  "FR-ONB-3 malformed NEXT_PUBLIC_SUPABASE_URL %s -> 500, code not burned",
+  async (url) => {
+    const { store, route } = setup();
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", url);
+    const res = await post(route, ok);
+    expect(res.status).toBe(500);
+    expect(store.claimCode).not.toHaveBeenCalled();
+  },
+);
+
+test("FR-ONB-3 a local dev stack on http loopback still pairs", async () => {
+  const { route } = setup();
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+  const res = await post(route, ok);
+  expect(res.status).toBe(200);
+  expect((await res.json()).supabase_url).toBe("http://127.0.0.1:54321");
+});
+
+// Next.js bakes static `process.env.NEXT_PUBLIC_*` reads into server chunks at build time;
+// the route must read them at runtime so a changed or removed value is seen.
+test("FR-ONB-3 pair route has no build-time-inlined NEXT_PUBLIC_ read", () => {
+  const src = readFileSync(
+    new URL("../src/lib/pair-route.ts", import.meta.url),
+    "utf8",
+  );
+  expect(src).not.toMatch(/\.NEXT_PUBLIC_/);
 });

@@ -674,12 +674,22 @@ describe("FR-ONB-3 PairResponse carries the Supabase public settings", () => {
       supabase_url: "https://abc.supabase.co",
       supabase_anon_key: "anon-public-key",
     }));
+  test("accepts a trailing slash", () =>
+    expect(parse({ supabase_url: "https://abc.supabase.co/" }).success).toBe(
+      true,
+    ));
   test("ignores unknown keys (stays loose)", () =>
     expect(parse({ extra: 1 }).success).toBe(true));
   test.each([
     ["http url", { supabase_url: "http://abc.supabase.co" }],
     ["not a url", { supabase_url: "abc" }],
     ["empty url", { supabase_url: "" }],
+    ["bracket host", { supabase_url: "https://[" }],
+    ["empty host", { supabase_url: "https:///" }],
+    ["a path", { supabase_url: "https://abc.supabase.co/rest" }],
+    ["a port", { supabase_url: "https://abc.supabase.co:99999" }],
+    ["userinfo", { supabase_url: "https://u@abc.supabase.co" }],
+    ["trailing newline", { supabase_url: "https://abc.supabase.co\n" }],
     ["empty anon key", { supabase_anon_key: "" }],
     ["non-string anon key", { supabase_anon_key: 1 }],
   ])("rejects %s", (_n, o) => expect(parse(o).success).toBe(false));
