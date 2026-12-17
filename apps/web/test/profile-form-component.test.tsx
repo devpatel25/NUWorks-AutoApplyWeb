@@ -271,3 +271,47 @@ describe("FR-TLR-1 saved to the student's account", () => {
     expect(screen.getByRole("button", { name: "Save profile" })).toBeTruthy();
   });
 });
+
+describe("FR-TLR-1 Save gives clear feedback (#132)", () => {
+  test("FR-TLR-1 after saving to the account the button says Saved, and an edit turns it back", async () => {
+    vi.stubGlobal("fetch", reply(200, { ok: true, persisted: true }));
+    render(<ProfileForm />);
+    fillContact();
+    save();
+    expect(await screen.findByRole("button", { name: "Saved" })).toBeTruthy();
+    type("Full name", "Jordan Demo Two");
+    expect(screen.getByRole("button", { name: "Save profile" })).toBeTruthy();
+  });
+
+  test("FR-TLR-1 the save message sits right under the Save button, above Clear draft", async () => {
+    vi.stubGlobal("fetch", reply(200, { ok: true, persisted: true }));
+    render(<ProfileForm />);
+    fillContact();
+    save();
+    const button = await screen.findByRole("button", { name: "Saved" });
+    const status = screen.getByRole("status");
+    const clear = screen.getByRole("button", { name: "Clear draft" });
+    expect(status.textContent).toBe("Saved to your account.");
+    expect(button.nextElementSibling).toBe(status);
+    expect(
+      status.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  test("FR-TLR-1 a failed save is an alert, not quiet grey text", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("offline");
+      }),
+    );
+    render(<ProfileForm />);
+    fillContact();
+    save();
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Couldn't check your profile. Check your connection and try again.",
+      ),
+    );
+  });
+});
