@@ -460,6 +460,7 @@ def test_fr_onb_3_unusable_saved_settings_load_as_absent(
     assert d is not None and d.token == "tok"
     assert getattr(d, key) is None
 
+
 @pytest.mark.parametrize(
     ("body", "want"),
     [
