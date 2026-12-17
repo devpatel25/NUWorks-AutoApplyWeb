@@ -18,6 +18,8 @@ from nuworks_agent import api
 SCHEMAS = Path(__file__).parents[2] / "packages/contract/generated/agent-v1"
 DEVICE_ID = "11111111-1111-4111-8111-111111111111"
 BASE = "https://app.example.com"
+SB_URL = "https://abc.supabase.co"
+SB_ANON = "anon-public-key"
 APP_ID = "22222222-2222-4222-8222-222222222222"
 
 
@@ -47,7 +49,13 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_pair_sends_valid_request_and_stores_token_only_on_laptop(home: Path) -> None:
     t = FakeTransport(
-        body={"device_id": DEVICE_ID, "token": "secret-token", "extra": 1}
+        body={
+            "device_id": DEVICE_ID,
+            "token": "secret-token",
+            "supabase_url": SB_URL,
+            "supabase_anon_key": SB_ANON,
+            "extra": 1,
+        }
     )
     cfg = api.pair(BASE, "ABCD2345", "My laptop", transport=t)
     method, url, headers, body = t.calls[0]
@@ -84,13 +92,26 @@ def test_pair_refuses_non_https_url(url: str) -> None:
 
 
 def test_pair_allows_http_localhost_for_dev() -> None:
-    t = FakeTransport(body={"device_id": DEVICE_ID, "token": "tok"})
+    t = FakeTransport(
+        body={
+            "device_id": DEVICE_ID,
+            "token": "tok",
+            "supabase_url": SB_URL,
+            "supabase_anon_key": SB_ANON,
+        }
+    )
     api.pair("http://localhost:3000", "ABCD2345", "My laptop", transport=t)
     assert t.calls[0][1] == "http://localhost:3000/api/agent/v1/pair"
 
 
 def test_pair_rejects_response_without_token(home: Path) -> None:
-    t = FakeTransport(body={"device_id": DEVICE_ID})
+    t = FakeTransport(
+        body={
+            "device_id": DEVICE_ID,
+            "supabase_url": SB_URL,
+            "supabase_anon_key": SB_ANON,
+        }
+    )
     with pytest.raises(api.ApiError):
         api.pair(BASE, "ABCD2345", "My laptop", transport=t)
     assert api.load_device() is None
@@ -324,6 +345,120 @@ def test_urllib_transport_reads_retry_after_seconds(
         srv.shutdown()
         srv.server_close()
     assert e.value.retry_after == expected
+
+
+def _pair_body(**over: Any) -> dict[str, Any]:
+    return {
+        "device_id": DEVICE_ID,
+        "token": "secret-token",
+        "supabase_url": SB_URL,
+        "supabase_anon_key": SB_ANON,
+        **over,
+    }
+
+
+def test_fr_onb_3_pair_saves_supabase_settings_in_0600_device_json(home: Path) -> None:
+    cfg = api.pair(BASE, "ABCD2345", "L", transport=FakeTransport(body=_pair_body()))
+    assert (cfg.supabase_url, cfg.supabase_anon_key) == (SB_URL, SB_ANON)
+    f = home / "device.json"
+    raw = json.loads(f.read_text())
+    assert raw["supabase_url"] == SB_URL and raw["supabase_anon_key"] == SB_ANON
+    assert stat.S_IMODE(os.stat(f).st_mode) == 0o600
+    assert api.load_device() == cfg
+
+
+def test_fr_onb_3_anon_key_is_not_in_repr() -> None:
+    cfg = api.DeviceConfig(BASE, "tok", DEVICE_ID, SB_URL, "secret-anon-key")
+    assert "secret-anon-key" not in repr(cfg)
+
+
+# Choice: pair() requires the settings; a server that omits them is an ApiError
+# and nothing is saved (the issue says pairing hands over everything).
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"supabase_url": None},
+        {"supabase_anon_key": None},
+        {"supabase_url": 5},
+        {"supabase_anon_key": ""},
+        {"supabase_url": ""},
+    ],
+)
+def test_fr_onb_3_pair_without_supabase_settings_is_api_error(
+    over: dict[str, Any],
+) -> None:
+    body = _pair_body(**over)
+    body = {k: v for k, v in body.items() if v is not None}
+    with pytest.raises(api.ApiError, match="no supabase settings"):
+        api.pair(BASE, "ABCD2345", "L", transport=FakeTransport(body=body))
+    assert api.load_device() is None
+
+
+def test_fr_onb_3_old_device_json_without_settings_still_loads(home: Path) -> None:
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "device.json").write_text(
+        json.dumps({"api_url": BASE, "token": "tok", "device_id": DEVICE_ID})
+    )
+    d = api.load_device()
+    assert d is not None and d.token == "tok"
+    assert d.supabase_url is None and d.supabase_anon_key is None
+
+
+def test_fr_onb_3_positional_device_config_still_works() -> None:
+    d = api.DeviceConfig(BASE, "tok", DEVICE_ID)
+    assert d.supabase_url is None and d.supabase_anon_key is None
+
+
+# Review fix: a malformed URL must not be saved, or `agent work` crashes later.
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://[",
+        "https:///",
+        "ftp://abc.supabase.co",
+        "http://abc.supabase.co",
+        "https://abc.supabase.co/path",
+        "https://abc.supabase.co:99999",
+        "https://user@abc.supabase.co",
+    ],
+)
+def test_fr_onb_3_pair_rejects_malformed_supabase_url(home: Path, url: str) -> None:
+    body = _pair_body(supabase_url=url)
+    with pytest.raises(api.ApiError, match="no supabase settings"):
+        api.pair(BASE, "ABCD2345", "L", transport=FakeTransport(body=body))
+    assert api.load_device() is None
+
+
+@pytest.mark.parametrize(
+    "url", ["https://abc.supabase.co/", "http://127.0.0.1:54321", "http://localhost"]
+)
+def test_fr_onb_3_pair_accepts_https_origin_and_local_dev_stack(
+    home: Path, url: str
+) -> None:
+    body = _pair_body(supabase_url=url)
+    cfg = api.pair(BASE, "ABCD2345", "L", transport=FakeTransport(body=body))
+    assert cfg.supabase_url == url
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("supabase_url", 17),
+        ("supabase_url", "https://["),
+        ("supabase_anon_key", 17),
+        ("supabase_anon_key", ""),
+    ],
+)
+def test_fr_onb_3_unusable_saved_settings_load_as_absent(
+    home: Path, key: str, value: object
+) -> None:
+    home.mkdir(parents=True, exist_ok=True)
+    saved = {"api_url": BASE, "token": "tok", "device_id": DEVICE_ID}
+    saved |= {"supabase_url": SB_URL, "supabase_anon_key": SB_ANON, key: value}
+    (home / "device.json").write_text(json.dumps(saved))
+    d = api.load_device()
+    assert d is not None and d.token == "tok"
+    assert getattr(d, key) is None
 
 
 @pytest.mark.parametrize(

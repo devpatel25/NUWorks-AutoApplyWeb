@@ -9,11 +9,22 @@
     },
     "token": {
       "type": "string"
+    },
+    "supabase_url": {
+      "type": "string",
+      "pattern": "^https:\\/\\/[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\/?$(?!\\n)",
+      "format": "uri"
+    },
+    "supabase_anon_key": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "required": [
     "device_id",
-    "token"
+    "token",
+    "supabase_url",
+    "supabase_anon_key"
   ],
   "additionalProperties": {}
 }

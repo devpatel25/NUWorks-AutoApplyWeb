@@ -31,7 +31,10 @@ set local role anon;
 select throws_ok($$select * from public.insert_new_jobs('11111111-1111-1111-1111-111111111111',
   jsonb_build_array(pg_temp.job(1)))$$, '42501', null, 'FR-AGT-3 anon cannot execute insert_new_jobs');
 reset role;
-select is((select count(*) from public.jobs), 0::bigint, 'FR-AGT-3 denied calls inserted nothing');
+-- Scoped to the test students so rows already in a shared local stack do not count.
+select is((select count(*) from public.jobs
+            where user_id in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222')),
+  0::bigint, 'FR-AGT-3 denied calls inserted nothing');
 
 -- ---------------------------------------------------------------- service role
 set local role service_role;

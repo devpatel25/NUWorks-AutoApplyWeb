@@ -259,6 +259,10 @@ select is(pg_temp.st(25), 'pending_approval', 'FR-APR-3 application 25 unchanged
 -- 17 failed expire; 18 approved stays. 24 (skipped, overdue) is not expirable.
 update public.jobs set deadline = null
  where id in ('aaaaaaaa-0000-0000-0000-000000000025', 'aaaaaaaa-0000-0000-0000-000000000027');
+-- expire_overdue sweeps every student: clear other students' deadlines (rolled back at the end) so
+-- rows already in a shared local stack do not change the count.
+update public.jobs set deadline = null
+ where user_id not in ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222');
 update public.jobs set deadline = now() - interval '1 hour'
  where id in (select ('aaaaaaaa-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid from generate_series(14, 18) n);
 
