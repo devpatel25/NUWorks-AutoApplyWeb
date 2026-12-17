@@ -274,3 +274,21 @@ def test_fr_agt_8_relogin_clears_expired_state_once_work_succeeds() -> None:
 
     run(work=work, scrape=lambda: "ok", cycles=3, record=states.append)
     assert states == ["expired", "ok"]  # "ok" once, not every healthy cycle
+
+
+def test_fr_agt_2_start_login_request_runs_once_per_request() -> None:
+    from nuworks_agent.start import make_on_login_request
+
+    log: list[str] = []
+    handled: list[str] = []
+    cb = make_on_login_request(
+        handler=lambda: (log.append("login"), "ok")[1],
+        beat=lambda s: log.append(f"beat:{s}"),
+        handled_at=lambda: handled[-1] if handled else None,
+        record_handled=handled.append,
+    )
+    t1, t2 = "2026-12-16T10:00:00+00:00", "2026-12-16T11:00:00+00:00"
+    assert cb(t1) == "ok"
+    assert log == ["beat:expired", "login"]  # the web shows "log in" while expired
+    assert cb(t1) is None  # same request: not answered twice
+    assert cb(t2) == "ok" and log.count("login") == 2
