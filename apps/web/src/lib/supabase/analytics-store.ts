@@ -6,8 +6,10 @@ import { parseMinutes } from "@/lib/analytics";
 import type { AnalyticsStore, MinutesStore } from "@/lib/analytics-store";
 import { supabaseSettings } from "@/lib/sign-in";
 
-// Only what the metrics need; the job comes embedded (composite FK).
-const ANALYTICS_COLUMNS = "status, submitted_at, outcome, jobs(first_seen_at)";
+// Only what the metrics (FR-ANL-4) and the breakdown (FR-ANL-5) need; the job
+// comes embedded (composite FK).
+const ANALYTICS_COLUMNS =
+  "status, submitted_at, outcome, jobs(first_seen_at, employer, title)";
 const MINUTES_KEY = "nuworks.analytics.minutes";
 
 export function analyticsStore(client: SupabaseClient): AnalyticsStore {

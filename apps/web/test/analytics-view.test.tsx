@@ -13,6 +13,7 @@ import {
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { AnalyticsView } from "../src/components/analytics-view";
 import { ANALYTICS_MESSAGES } from "../src/lib/analytics";
+import { BREAKDOWN_MESSAGES } from "../src/lib/analytics-breakdown";
 import type {
   AnalyticsLoaded,
   AnalyticsStore,
@@ -172,5 +173,81 @@ describe("FR-ANL-4 analytics page", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       ANALYTICS_MESSAGES.notSetUp,
     );
+  });
+});
+
+// FR-ANL-5 rows with the job's employer and title, fictional names.
+const job = (
+  submitted_at: string,
+  outcome: string | null,
+  employer: string,
+  title: string,
+) => ({
+  status: "submitted",
+  submitted_at,
+  outcome,
+  jobs: { first_seen_at: SEEN, employer, title },
+});
+const BREAKDOWN_DATA: AnalyticsLoaded = {
+  kind: "ok",
+  rows: [
+    job("2026-12-01T15:00:00Z", "interview", "Acme Robotics", "Software Co-op"),
+    job("2026-12-02T15:00:00Z", null, "Acme Robotics", "Data Analyst"),
+    job("2026-12-09T15:00:00Z", "interview", "Birch Health", "Data Co-op"),
+  ],
+};
+const breakdownRegion = () =>
+  within(screen.getByRole("region", { name: "Breakdown" }));
+const tableRows = () =>
+  breakdownRegion()
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => [...r.querySelectorAll("td, th")].map((c) => c.textContent));
+
+describe("FR-ANL-5 breakdown on the analytics page", () => {
+  test("FR-ANL-5 shows submitted and interviews by employer first", async () => {
+    show({ store: fakeStore(BREAKDOWN_DATA) });
+    await screen.findByRole("region", { name: "Breakdown" });
+    expect(
+      breakdownRegion()
+        .getByRole("button", { name: "Employer" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(tableRows()).toEqual([
+      ["Acme Robotics", "2", "1"],
+      ["Birch Health", "1", "1"],
+    ]);
+  });
+
+  test("FR-ANL-5 role type and week switch the groups", async () => {
+    show({ store: fakeStore(BREAKDOWN_DATA) });
+    await screen.findByRole("region", { name: "Breakdown" });
+    fireEvent.click(
+      breakdownRegion().getByRole("button", { name: "Role type" }),
+    );
+    expect(
+      breakdownRegion()
+        .getByRole("button", { name: "Role type" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(tableRows()).toEqual([
+      ["Data", "2", "1"],
+      ["Software", "1", "1"],
+    ]);
+    expect(
+      breakdownRegion().getByText(BREAKDOWN_MESSAGES.roleRule),
+    ).toBeTruthy();
+    fireEvent.click(breakdownRegion().getByRole("button", { name: "Week" }));
+    expect(tableRows()).toEqual([
+      ["Week of Dec 7", "1", "1"],
+      ["Week of Nov 30", "2", "1"],
+    ]);
+  });
+
+  test("FR-ANL-5 with nothing to group it says so", async () => {
+    show({ store: fakeStore({ kind: "ok", rows: [] }) });
+    await screen.findByRole("region", { name: "Breakdown" });
+    expect(breakdownRegion().getByText(BREAKDOWN_MESSAGES.none)).toBeTruthy();
+    expect(breakdownRegion().queryByRole("table")).toBeNull();
   });
 });

@@ -44,13 +44,16 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
 }
 
 describe("FR-ANL-4 analyticsStore.load", () => {
-  test("FR-ANL-4 reads only submitted applications with the job's first-seen time", async () => {
+  test("FR-ANL-4 reads only submitted applications with the job's first-seen time, employer and title (FR-ANL-5)", async () => {
     const rows = [{ status: "submitted" }];
     const f = fakeClient({ data: rows, error: null });
     expect(await analyticsStore(f.client).load()).toEqual({ kind: "ok", rows });
     expect(f.calls).toEqual([
       ["from", "applications"],
-      ["select", "status, submitted_at, outcome, jobs(first_seen_at)"],
+      [
+        "select",
+        "status, submitted_at, outcome, jobs(first_seen_at, employer, title)",
+      ],
       ["eq", "status", "submitted"],
     ]);
   });
