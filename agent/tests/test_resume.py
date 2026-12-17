@@ -10,9 +10,9 @@ from nuworks_agent.resume import (
     FabricationBlocked,
     InvalidOutput,
     build_prompt,
+    cap_bullets,
     check_claude,
     claude_cli,
-    cap_bullets,
     fit_one_page,
     generate_resume,
     normalize_profile,
@@ -324,15 +324,32 @@ def test_fr_tlr_5_generate_drops_summary_that_has_no_source() -> None:
 # --- FR-TLR-4/6: layout + caps + one page ---
 
 SAMPLE: dict = {
-    "contact": {"name": "Ada Student", "city": "Boston, MA", "email": "ada@northeastern.edu"},
+    "contact": {
+        "name": "Ada Student",
+        "city": "Boston, MA",
+        "email": "ada@northeastern.edu",
+    },
     "education": [
-        {"school": "Northeastern University", "degree": "BS", "field": "Computer Science",
-         "start": "2022-09", "end": "2027-05", "gpa": "3.9"}
+        {
+            "school": "Northeastern University",
+            "degree": "BS",
+            "field": "Computer Science",
+            "start": "2022-09",
+            "end": "2027-05",
+            "gpa": "3.9",
+        }
     ],
     "experience": [
-        {"employer": "Acme Robotics", "title": "Software Engineer Intern", "start": "2024-07", "bullets": ["a1", "a2", "a3"]}
+        {
+            "employer": "Acme Robotics",
+            "title": "Software Engineer Intern",
+            "start": "2024-07",
+            "bullets": ["a1", "a2", "a3"],
+        }
     ],
-    "projects": [{"title": "Tracker", "tech": ["Python", "Go"], "bullets": ["p1", "p2"]}],
+    "projects": [
+        {"title": "Tracker", "tech": ["Python", "Go"], "bullets": ["p1", "p2"]}
+    ],
     "skills": ["Python", "Go"],
 }
 
@@ -346,8 +363,10 @@ def test_fr_tlr_4_html_has_inline_style_and_no_external_loads() -> None:
 
 
 def test_fr_tlr_4_headline_is_the_target_job_title_and_omitted_when_empty() -> None:
-    assert '<p class="headline">Backend Intern</p>' in render_html(SAMPLE, "Backend Intern")
-    assert "headline" not in render_html(SAMPLE).replace(".headline{", "")
+    assert '<p class="headline">Backend Intern</p>' in render_html(
+        SAMPLE, "Backend Intern"
+    )
+    assert 'class="headline"' not in render_html(SAMPLE)
     assert "<script>" not in render_html(SAMPLE, "<script>x</script>")
 
 
@@ -362,7 +381,10 @@ def test_fr_tlr_4_education_two_lines_with_gpa() -> None:
         "<span>September 2022 – May 2027</span></div>"
         '<div class="row"><span>BS in Computer Science</span><i>GPA: 3.9</i></div>'
     ) in html
-    no_gpa = {**SAMPLE, "education": [{"school": "NEU", "degree": "BS", "start": "2022-09"}]}
+    no_gpa = {
+        **SAMPLE,
+        "education": [{"school": "NEU", "degree": "BS", "start": "2022-09"}],
+    }
     assert "GPA" not in render_html(no_gpa)
 
 
@@ -381,25 +403,47 @@ def test_fr_tlr_4_skills_paragraph_has_bold_label() -> None:
 
 def test_fr_tlr_4_project_header_bold_title_italic_tech() -> None:
     assert "<div><b>Tracker</b> – <i>Python, Go</i></div>" in render_html(SAMPLE)
-    only_summary = {**SAMPLE, "projects": [{"title": "T", "summary": "A thing", "bullets": ["x"]}]}
+    only_summary = {
+        **SAMPLE,
+        "projects": [{"title": "T", "summary": "A thing", "bullets": ["x"]}],
+    }
     assert "<div><b>T</b> – <i>A thing</i></div>" in render_html(only_summary)
 
 
 def test_fr_tlr_4_section_order() -> None:
     html = render_html(SAMPLE)
-    heads = [html.index(f">{h}<") for h in ("Education", "Skills", "Work Experience", "Projects")]
+    heads = [
+        html.index(f">{h}<")
+        for h in ("Education", "Skills", "Work Experience", "Projects")
+    ]
     assert heads == sorted(heads)
 
 
 def test_fr_tlr_4_dates_use_month_names_and_leave_odd_strings() -> None:
-    odd = {**SAMPLE, "experience": [{"employer": "E", "title": "T", "start": "Fall 2025", "end": "2025-13"}]}
+    odd = {
+        **SAMPLE,
+        "experience": [
+            {"employer": "E", "title": "T", "start": "Fall 2025", "end": "2025-13"}
+        ],
+    }
     html = render_html(odd)
     assert "Fall 2025 – 2025-13" in html
-    assert "December 2025" in render_html({**SAMPLE, "projects": [{"title": "P", "start": "2025-12", "end": "2026-01"}]})
+    ok = {
+        **SAMPLE,
+        "experience": [
+            {"employer": "E", "title": "T", "start": "2025-12", "end": "2026-01"}
+        ],
+    }
+    assert "December 2025 – January 2026" in render_html(ok)
 
 
 def test_fr_tlr_4_escapes_entry_fields() -> None:
-    bad = {**SAMPLE, "experience": [{"employer": "<script>x</script>", "title": "<i>", "bullets": ["<b>"]}]}
+    bad = {
+        **SAMPLE,
+        "experience": [
+            {"employer": "<script>x</script>", "title": "<i>", "bullets": ["<b>"]}
+        ],
+    }
     html = render_html(bad)
     assert "<script>" not in html and "&lt;script&gt;" in html
     assert "&lt;b&gt;" in html and "&lt;i&gt;" in html
@@ -411,12 +455,19 @@ def test_fr_tlr_4_pdf_pages_counts_page_objects_not_pages_node() -> None:
 
 
 def _bullets(c: dict) -> list[str]:
-    return [b for k in ("experience", "projects") for r in c.get(k, []) for b in r.get("bullets", [])]
+    return [
+        b
+        for k in ("experience", "projects")
+        for r in c.get(k, [])
+        for b in r.get("bullets", [])
+    ]
 
 
 BIG: dict = {
     **SAMPLE,
-    "experience": [{"employer": "E", "title": "T", "bullets": ["e1", "e2", "e3", "e4"]}],
+    "experience": [
+        {"employer": "E", "title": "T", "bullets": ["e1", "e2", "e3", "e4"]}
+    ],
     "projects": [
         {"title": "P0", "bullets": ["x1", "x2", "x3"]},
         {"title": "P1", "bullets": ["y1", "y2", "y3"]},
@@ -441,8 +492,21 @@ def test_fr_tlr_4_prompt_asks_for_three_to_four_bullets_per_role() -> None:
 
 
 def test_fr_tlr_4_generate_caps_bullets() -> None:
-    profile = {**PROFILE, "experience": [{**PROFILE["experience"][0], "bullets": list("abcde")}]}
-    out = generate_resume(profile, [], JOB, fake_claude({**GOOD, "experience": [{**GOOD["experience"][0], "bullets": list("abcde")}]}))
+    profile = {
+        **PROFILE,
+        "experience": [{**PROFILE["experience"][0], "bullets": list("abcde")}],
+    }
+    out = generate_resume(
+        profile,
+        [],
+        JOB,
+        fake_claude(
+            {
+                **GOOD,
+                "experience": [{**GOOD["experience"][0], "bullets": list("abcde")}],
+            }
+        ),
+    )
     assert out["experience"][0]["bullets"] == list("abcd")
 
 

@@ -176,7 +176,11 @@ def test_fr_tlr_7_redo_passes_the_note_and_bumps_the_version() -> None:
         return {"contact": {"name": "A"}}
 
     t = make_tailor(
-        client=a, nw=FakeNw(), generate=gen, render=lambda c, t="": b"x", uploader=Uploader()
+        client=a,
+        nw=FakeNw(),
+        generate=gen,
+        render=lambda c, t="": b"x",
+        uploader=Uploader(),
     )
     t(tailor_app(documents=[doc]))
     assert notes == ["shorter"]
@@ -423,7 +427,9 @@ def test_fr_agt_5_make_submit_applies_partial_ids_for_any_exception() -> None:
         e.deleted_ids = ("old",)  # type: ignore[attr-defined]
         raise e
 
-    s = make_submit(nw=FakeNw(), state=state, render=lambda c, t="": b"x", submit_fn=boom)
+    s = make_submit(
+        nw=FakeNw(), state=state, render=lambda c, t="": b"x", submit_fn=boom
+    )
     with pytest.raises(TimeoutError):
         s(approved_app())
     assert LocalState().tracked() == []
@@ -437,7 +443,10 @@ def test_a02_pdf_is_private_while_it_exists() -> None:
         return SubmitResult("submitted")
 
     s = make_submit(
-        nw=FakeNw(), state=LocalState(), render=lambda c, t="": b"x", submit_fn=fake_submit
+        nw=FakeNw(),
+        state=LocalState(),
+        render=lambda c, t="": b"x",
+        submit_fn=fake_submit,
     )
     s(approved_app())
     assert modes == [0o600]
@@ -621,7 +630,11 @@ def test_fr_tlr_4_tailor_passes_the_generator_an_agent_named_profile() -> None:
         return {"contact": {"name": "A"}}
 
     make_tailor(
-        client=a, nw=FakeNw(), generate=gen, render=lambda c, t="": b"x", uploader=Uploader()
+        client=a,
+        nw=FakeNw(),
+        generate=gen,
+        render=lambda c, t="": b"x",
+        uploader=Uploader(),
     )(tailor_app())
     assert seen == [{"contact": {"name": "Ada"}}]
 
@@ -636,15 +649,21 @@ def test_fr_tlr_4_render_gets_the_job_title_on_tailor_edit_and_submit() -> None:
     def gen(*_: Any) -> dict[str, Any]:
         return {"contact": {"name": "A"}}
 
-    doc = {"doc_type": "resume", "version": 1, "pending_request": "edit",
-           "content_json": {"contact": {"name": "E"}}}
-    mk = lambda: make_tailor(  # noqa: E731
+    doc = {
+        "doc_type": "resume",
+        "version": 1,
+        "pending_request": "edit",
+        "content_json": {"contact": {"name": "E"}},
+    }
+    mk = lambda: make_tailor(
         client=FakeApi(), nw=FakeNw(), generate=gen, render=render, uploader=Uploader()
     )
     mk()(tailor_app())
     mk()(tailor_app(documents=[doc]))
     make_submit(
-        nw=FakeNw(), state=LocalState(), render=render,
+        nw=FakeNw(),
+        state=LocalState(),
+        render=render,
         submit_fn=lambda nw, inp: SubmitResult("submitted", None, False, (), ()),
     )(approved_app())
     assert titles == ["Dev", "Dev", "Dev"]
@@ -658,7 +677,8 @@ def test_fr_tlr_4_title_lookup_failure_renders_without_headline() -> None:
             raise RuntimeError("nuworks down")
 
     s = make_submit(
-        nw=Nw(), state=LocalState(),
+        nw=Nw(),
+        state=LocalState(),
         render=lambda c, t="": titles.append(t) or b"x",
         submit_fn=lambda nw, inp: SubmitResult("submitted", None, False, (), ()),
     )

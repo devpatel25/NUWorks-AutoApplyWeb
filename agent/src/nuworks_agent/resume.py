@@ -4,6 +4,7 @@ claude -p -> schema check -> FR-TLR-5 check -> HTML -> PDF (via a Playwright pag
 Never log content, prompts or claims: they hold resume text.
 """
 
+import calendar
 import copy
 import html
 import json
@@ -125,7 +126,7 @@ def build_prompt(
         "- Copy each bullet from a profile bullet of the SAME role or project, verbatim or by deleting words only. "
         "Keep word order, add no words, never merge two bullets, never paraphrase.\n"
         "- Copy every number, percentage, date and name exactly as written.\n"
-        "- Select only the most relevant roles and bullets, ordered by relevance.\n"
+        "- Select only the most relevant roles and bullets, ordered by relevance: 3-4 bullets per role, at most 3 per project.\n"
         "- skills: only items from PROFILE skills, copied exactly.\n"
         f"Allowed top-level keys: {sorted(_TOP_KEYS)}. Entry keys: {json.dumps({k: sorted(v) for k, v in _ENTRY_KEYS.items()})}. "
         "contact is an object of strings; skills is a list of strings; bullets is a list of strings.\n"
@@ -204,6 +205,7 @@ def generate_resume(
     claims = check_no_fabrication(content, profile=profile, projects=projects)
     if claims:
         raise FabricationBlocked(claims)
+    content = cap_bullets(content)
     text = " ".join(str(v) for v in job.values()).lower()
     content["skills"] = sorted(  # stable: matched first, no skill added
         content.get("skills", []),
@@ -214,64 +216,99 @@ def generate_resume(
 
 _CSS = (
     "@page{size:Letter}"
-    "body{font:10pt/1.25 Helvetica,Arial,sans-serif;margin:0;hyphens:none;-webkit-hyphens:none}"
-    "h1{font-size:16pt;text-align:center;margin:0 0 2pt}"
-    ".contact{text-align:center;font-size:9pt;margin:0 0 2pt}"
-    "h2{font-size:12pt;margin:6pt 0 3pt;border-bottom:1px solid #000;padding-bottom:1pt}"
+    "body{font:10pt/1.15 Helvetica,Arial,sans-serif;margin:0;hyphens:none;-webkit-hyphens:none}"
+    "h1{font-size:18pt;text-align:center;margin:0}"
+    ".headline,.contact{text-align:center;margin:1pt 0}"
+    ".headline{font-weight:bold}"
+    "h2{font-size:13pt;margin:6pt 0 2pt;border-bottom:0.5pt solid #000;padding-bottom:1pt}"
     ".row{display:flex;justify-content:space-between;gap:12pt}"
     ".row span{white-space:nowrap}"
     "p{margin:1pt 0}"
-    "ul{margin:1pt 0 3pt;padding-left:14pt}li{margin:0}"
+    "ul{margin:1pt 0 6pt;padding-left:14pt;list-style:disc}li{margin:0;padding-left:2pt}"
 )
+_MONTH = re.compile(r"(\d{4})-(0[1-9]|1[0-2])(?![0-9])")
+
+
+def _month(d: str) -> str:
+    m = _MONTH.fullmatch(d)
+    return f"{calendar.month_name[int(m[2])]} {m[1]}" if m else d
 
 
 def _dates(r: Entry, current_ok: bool) -> str:
     start, end = r.get("start", ""), r.get("end", "")
     if current_ok and start and not end:
         end = "Present"
-    return " – ".join(x for x in (start, end) if x)
+    return " – ".join(_month(x) for x in (start, end) if x)
 
 
-def render_html(content: Entry) -> str:
+def cap_bullets(content: Entry) -> dict[str, Any]:
+    """First 4 bullets per role, first 3 per project (Claude's order). Input not mutated."""
+    c: dict[str, Any] = copy.deepcopy(dict(content))
+    for key, n in (("experience", 4), ("projects", 3)):
+        for r in c.get(key) or []:
+            if "bullets" in r:
+                r["bullets"] = r["bullets"][:n]
+    return c
+
+
+def render_html(content: Entry, title: str = "") -> str:
+    """`title` is the target job title: template text, not part of the content."""
     e = html.escape
     contact = content.get("contact", {})
     out = [f"<h1>{e(str(contact.get('name', '')))}</h1>"]
+    if title.strip():
+        out.append(f'<p class="headline">{e(title.strip())}</p>')
     out.append(
         '<p class="contact">'
-        + e(" • ".join(str(v) for k, v in contact.items() if k != "name" and v))
+        + e(" | ".join(str(v) for k, v in contact.items() if k != "name" and v))
         + "</p>"
     )
 
-    def entry(head: str, dates: str, r: Entry) -> None:
-        out.append(f'<div class="row"><b>{e(head)}</b><span>{e(dates)}</span></div>')
-        if r.get("summary"):
-            out.append(f"<p>{e(r['summary'])}</p>")
+    def row(left: str, right: str) -> None:
+        out.append(f'<div class="row">{left}{right}</div>')
+
+    def bullets(r: Entry) -> None:
         if r.get("bullets"):
             out.append(
                 "<ul>" + "".join(f"<li>{e(b)}</li>" for b in r["bullets"]) + "</ul>"
             )
 
-    def sec(head: str, key: str) -> None:
-        if not content.get(key):
-            return
-        out.append(f"<h2>{head}</h2>")
-        for r in content[key]:
-            if key == "education":
-                deg = ", ".join(x for x in (r.get("degree"), r.get("field")) if x)
-                h = " — ".join(x for x in (r.get("school"), deg) if x)
-            elif key == "experience":
-                h = " — ".join(x for x in (r.get("employer"), r.get("title")) if x)
-            else:
-                h = " — ".join(
-                    x for x in (r.get("title"), ", ".join(r.get("tech", []))) if x
-                )
-            entry(h, _dates(r, key == "experience"), r)
-
-    sec("Education", "education")
+    if content.get("education"):
+        out.append("<h2>Education</h2>")
+        for r in content["education"]:
+            row(
+                f"<b>{e(r.get('school', ''))}</b>",
+                f"<span>{e(_dates(r, False))}</span>",
+            )
+            deg = " in ".join(x for x in (r.get("degree"), r.get("field")) if x)
+            row(
+                f"<span>{e(deg)}</span>",
+                f"<i>GPA: {e(r['gpa'])}</i>" if r.get("gpa") else "",
+            )
     if content.get("skills"):
-        out.append(f"<h2>Skills</h2><p>{e(', '.join(content['skills']))}</p>")
-    sec("Experience", "experience")
-    sec("Projects", "projects")
+        out.append(
+            f"<h2>Skills</h2><p><b>Skills:</b> {e(', '.join(content['skills']))}</p>"
+        )
+    if content.get("experience"):
+        out.append("<h2>Work Experience</h2>")
+        for r in content["experience"]:
+            row(
+                f"<b>{e(r.get('employer', ''))}</b>",
+                f"<span>{e(_dates(r, True))}</span>",
+            )
+            if r.get("title"):
+                out.append(f"<div><i>{e(r['title'])}</i></div>")
+            bullets(r)
+    if content.get("projects"):
+        out.append("<h2>Projects</h2>")
+        for r in content["projects"]:
+            tech = ", ".join(r.get("tech", []))
+            sub = tech or r.get("summary", "")
+            tail = f" – <i>{e(sub)}</i>" if sub else ""
+            out.append(f"<div><b>{e(r.get('title', ''))}</b>{tail}</div>")
+            if tech and r.get("summary"):
+                out.append(f"<p>{e(r['summary'])}</p>")
+            bullets(r)
     return f"<!doctype html><meta charset=utf-8><style>{_CSS}</style>" + "".join(out)
 
 
@@ -281,21 +318,21 @@ def pdf_pages(pdf: bytes) -> int:
 
 
 def _drop_one(c: dict[str, Any]) -> bool:
-    """Remove the lowest-priority item (content order = priority). False if nothing left."""
+    """Remove the lowest-priority item (content order = priority). False if nothing left.
+
+    Project bullets down to 2, role bullets down to 3, then whole projects."""
     projects = c.get("projects") or []
-    for i in range(len(projects) - 1, -1, -1):
-        if projects[i].get("bullets"):
-            projects[i]["bullets"].pop()
-            if not projects[i]["bullets"] and not projects[i].get("summary"):
-                del projects[i]  # a bare heading is worse than nothing
+    for r in reversed(projects):
+        if len(r.get("bullets", [])) > 2:
+            r["bullets"].pop()
+            return True
+    for r in reversed(c.get("experience") or []):
+        if len(r.get("bullets", [])) > 3:
+            r["bullets"].pop()
             return True
     if projects:
         projects.pop()
         return True
-    for r in reversed(c.get("experience") or []):
-        if len(r.get("bullets", [])) > 2:
-            r["bullets"].pop()
-            return True
     return False
 
 
@@ -303,7 +340,7 @@ def fit_one_page(
     content: Entry, count_pages: Callable[[dict[str, Any]], int]
 ) -> dict[str, Any]:
     """Only ever removes content, so FR-TLR-5 still holds. Input is not mutated."""
-    c: dict[str, Any] = copy.deepcopy(dict(content))
+    c = cap_bullets(content)
     while count_pages(c) > 1 and _drop_one(c):
         pass
     return c
@@ -314,12 +351,12 @@ class Page(Protocol):
     def pdf(self, **kw: Any) -> bytes: ...
 
 
-def render_pdf(page: Page, content: Entry) -> bytes:
+def render_pdf(page: Page, content: Entry, title: str = "") -> bytes:
     pdf = b""
 
     def render(c: dict[str, Any]) -> int:
         nonlocal pdf
-        page.set_content(render_html(c))
+        page.set_content(render_html(c, title))
         pdf = page.pdf(
             format="Letter",
             margin={
