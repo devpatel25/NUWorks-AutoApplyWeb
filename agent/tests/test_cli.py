@@ -405,3 +405,11 @@ def test_fr_agt_1_status_on_non_macos_never_calls_launchctl(
     out = capsys.readouterr().out
     assert "macOS" in out and "paired: yes" in out
     assert "secret-token" not in out
+
+
+def test_fr_agt_1_login_failure_tells_student_to_run_agent_login(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    Spy(monkeypatch, login_rc=1)
+    assert cli.main(PAIR) == 0
+    assert "agent login" in capsys.readouterr().err
