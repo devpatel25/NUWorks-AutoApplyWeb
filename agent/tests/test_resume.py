@@ -289,3 +289,30 @@ def test_fr_tlr_4_5_contract_profile_generates_a_passing_resume() -> None:
         "skills": ["Python"],
     }
     assert generate_resume(p, [], JOB, fake_claude(out)) == out
+
+
+def test_fr_tlr_5_prompt_demands_verbatim_or_delete_only_bullets() -> None:
+    p = build_prompt(PROFILE, [], JOB)
+    for phrase in (
+        "no summary",
+        "verbatim or by deleting words",
+        "never merge",
+        "never paraphrase",
+        "exactly as written",
+    ):
+        assert phrase in p
+
+
+def test_fr_tlr_5_generate_drops_summary_that_has_no_source() -> None:
+    p = normalize_profile(CONTRACT_PROFILE)
+    out = {
+        "contact": p["contact"],
+        "summary": "Motivated engineer who loves robotics.",
+        "experience": [
+            {k: v for k, v in p["experience"][0].items() if k != "location"}
+        ],
+        "skills": ["Python"],
+    }
+    got = generate_resume(p, [], JOB, fake_claude(out))
+    assert "summary" not in got
+    assert got["experience"] == out["experience"]
