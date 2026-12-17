@@ -121,11 +121,13 @@ test("FR-AGT-6 recordHeartbeat appends a heartbeat agent_event for the device", 
   });
 });
 
-test("FR-AGT-2 loginRequested is true iff nuworks_login_requested_at is set, scoped to the user", async () => {
+test("FR-AGT-2 loginRequestedAt returns the stored timestamp or null, scoped to the user", async () => {
   fetchMock.mockResolvedValueOnce(
-    Response.json([{ nuworks_login_requested_at: "2026-12-16T10:00:00Z" }]),
+    Response.json([{ nuworks_login_requested_at: "2026-12-16T10:00:00+00:00" }]),
   );
-  expect(await agentStore.loginRequested("user-1")).toBe(true);
+  expect(await agentStore.loginRequestedAt("user-1")).toBe(
+    "2026-12-16T10:00:00+00:00",
+  );
   const c = at(0);
   expect(c.url).toContain("/profiles");
   expect(c.url).toContain("nuworks_login_requested_at");
@@ -133,9 +135,19 @@ test("FR-AGT-2 loginRequested is true iff nuworks_login_requested_at is set, sco
   fetchMock.mockResolvedValueOnce(
     Response.json([{ nuworks_login_requested_at: null }]),
   );
-  expect(await agentStore.loginRequested("user-1")).toBe(false);
+  expect(await agentStore.loginRequestedAt("user-1")).toBeNull();
   fetchMock.mockResolvedValueOnce(Response.json([]));
-  expect(await agentStore.loginRequested("user-1")).toBe(false);
+  expect(await agentStore.loginRequestedAt("user-1")).toBeNull();
+});
+
+test("FR-AGT-2 loginRequestedAt fails soft: null on a query error, logged once without detail", async () => {
+  const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  fetchMock.mockResolvedValue(new Response("secret a@b.edu", { status: 500 }));
+  expect(await agentStore.loginRequestedAt("user-1")).toBeNull();
+  expect(await agentStore.loginRequestedAt("user-1")).toBeNull();
+  expect(err).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(err.mock.calls)).not.toContain("secret");
+  err.mockRestore();
 });
 
 test("FR-AGT-2 heartbeat ok clears nuworks_login_requested_at for the token user only", async () => {

@@ -1,4 +1,4 @@
-// FR-AGT-2: WorkResponse gains a required top-level boolean `login_requested` (additive /v1).
+// FR-AGT-2: WorkResponse gains a required top-level `login_requested_at` (datetime or null, additive /v1).
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import * as contract from "../src/index";
@@ -9,24 +9,21 @@ const schema = () =>
       new URL("../generated/agent-v1/WorkResponse.json", import.meta.url),
       "utf8",
     ),
-  ) as { properties: Record<string, { type?: string }>; required: string[] };
+  ) as { properties: Record<string, unknown>; required: string[] };
 
-describe("FR-AGT-2 WorkResponse.login_requested", () => {
-  test.each([true, false])("parses login_requested=%s", (v) =>
-    expect(
-      contract.WorkResponse.safeParse({ applications: [], login_requested: v })
-        .success,
-    ).toBe(true),
-  );
-  test.each([["yes"], [1], [null], [undefined]])(
-    "rejects non-boolean %s",
-    (v) =>
-      expect(
-        contract.WorkResponse.safeParse({
-          applications: [],
-          login_requested: v,
-        }).success,
-      ).toBe(false),
+const parse = (login_requested_at: unknown) =>
+  contract.WorkResponse.safeParse({ applications: [], login_requested_at })
+    .success;
+
+describe("FR-AGT-2 WorkResponse.login_requested_at", () => {
+  test.each([
+    ["Z", "2026-12-16T10:00:00Z"],
+    ["offset", "2026-12-16T10:00:00+00:00"],
+    ["null", null],
+  ])("accepts %s", (_n, v) => expect(parse(v)).toBe(true));
+  test.each([["yes"], [1], [true], [undefined], ["2026-12-16"]])(
+    "rejects %s",
+    (v) => expect(parse(v)).toBe(false),
   );
   test("is required", () =>
     expect(contract.WorkResponse.safeParse({ applications: [] }).success).toBe(
@@ -36,13 +33,14 @@ describe("FR-AGT-2 WorkResponse.login_requested", () => {
     expect(
       contract.WorkResponse.safeParse({
         applications: [],
-        login_requested: false,
+        login_requested_at: null,
         extra: 1,
       }).success,
     ).toBe(true));
-  test("generated JSON Schema lists it as a required boolean", () => {
+  test("generated JSON Schema lists it as required and drops the old boolean", () => {
     const s = schema();
-    expect(s.properties.login_requested?.type).toBe("boolean");
-    expect(s.required).toContain("login_requested");
+    expect(s.properties.login_requested_at).toBeDefined();
+    expect(s.properties.login_requested).toBeUndefined();
+    expect(s.required).toContain("login_requested_at");
   });
 });

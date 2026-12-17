@@ -217,7 +217,7 @@ def test_api_url_with_credentials_is_refused() -> None:
 def test_work_status_and_uploads_calls_match_contract() -> None:
     t = FakeTransport(body={"applications": []})
     c = client(t)
-    assert c.work() == {"applications": [], "login_requested": False}
+    assert c.work() == {"applications": [], "login_requested_at": None}
     c.report_status(APP_ID, "submitting")
     c.report_status(APP_ID, "failed", "documents changed after approval")
     c.record_uploads(APP_ID, ("d1",), ("d0",))
@@ -329,24 +329,28 @@ def test_urllib_transport_reads_retry_after_seconds(
 @pytest.mark.parametrize(
     ("body", "want"),
     [
-        ({"applications": [], "login_requested": True}, True),
-        ({"applications": [], "login_requested": False}, False),
-        ({"applications": []}, False),
-        ({"applications": [], "login_requested": "yes"}, False),
-        ({"applications": [], "login_requested": 1}, False),
-        ({"applications": [], "login_requested": None}, False),
+        (
+            {"applications": [], "login_requested_at": "2026-12-16T10:00:00+00:00"},
+            "2026-12-16T10:00:00+00:00",
+        ),
+        ({"applications": [], "login_requested_at": None}, None),
+        ({"applications": []}, None),
+        ({"applications": [], "login_requested_at": True}, None),
+        ({"applications": [], "login_requested_at": 1}, None),
+        ({"applications": [], "login_requested_at": ""}, None),
     ],
 )
-def test_fr_agt_2_work_login_requested_is_a_strict_bool(
-    body: dict[str, Any], want: bool
+def test_fr_agt_2_work_login_requested_at_is_a_string_or_none(
+    body: dict[str, Any], want: str | None
 ) -> None:
     out = client(FakeTransport(body=body)).work()
-    assert out["login_requested"] is want
+    assert out["login_requested_at"] == want
     assert out["applications"] == []
 
 
 def test_fr_agt_2_work_ignores_unknown_keys_and_response_matches_schema() -> None:
-    body = {"applications": [], "login_requested": True, "future_key": 1}
+    ts = "2026-12-16T10:00:00Z"
+    body = {"applications": [], "login_requested_at": ts, "future_key": 1}
     out = client(FakeTransport(body=body)).work()
-    assert out["login_requested"] is True
-    validate("WorkResponse", {"applications": [], "login_requested": True})
+    assert out["login_requested_at"] == ts
+    validate("WorkResponse", {"applications": [], "login_requested_at": ts})

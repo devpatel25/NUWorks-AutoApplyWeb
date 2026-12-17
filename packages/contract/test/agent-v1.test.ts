@@ -310,7 +310,7 @@ describe("review: optional fields accept null (Python None, Postgres NULL)", () 
     const [doc] = app.documents;
     expect(
       contract.WorkResponse.safeParse({
-        login_requested: false,
+        login_requested_at: null,
         applications: [
           {
             ...app,
@@ -432,7 +432,7 @@ describe("D3: requests are strict, responses are forward-compatible", () => {
     const [app] = responseFixtures.WorkResponse.applications;
     expect(
       contract.WorkResponse.safeParse({
-        login_requested: false,
+        login_requested_at: null,
         applications: [
           { ...app, extra: 1, documents: [{ ...app.documents[0], extra: 1 }] },
         ],
@@ -464,7 +464,7 @@ describe("review: field rules", () => {
     const [app] = responseFixtures.WorkResponse.applications;
     expect(
       contract.WorkResponse.safeParse({
-        login_requested: false,
+        login_requested_at: null,
         applications: [
           {
             ...app,
@@ -635,7 +635,7 @@ describe("FR-APR-3 WorkResponse approved_versions", () => {
   const [app] = responseFixtures.WorkResponse.applications;
   const parse = (patch: Record<string, unknown>) =>
     contract.WorkResponse.safeParse({
-      login_requested: false,
+      login_requested_at: null,
       applications: [{ ...app, ...patch }],
     }).success;
 
@@ -653,7 +653,7 @@ describe("FR-APR-3 WorkResponse approved_versions", () => {
     delete rest.approved_versions;
     expect(
       contract.WorkResponse.safeParse({
-        login_requested: false,
+        login_requested_at: null,
         applications: [rest],
       }).success,
     ).toBe(false);

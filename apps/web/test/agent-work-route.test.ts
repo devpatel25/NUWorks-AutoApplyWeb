@@ -15,9 +15,9 @@ const listWork = vi.fn();
 vi.mock("../src/lib/agent-data", () => ({
   agentData: { listWork: (...a: unknown[]) => listWork(...a) },
 }));
-const loginRequested = vi.fn();
+const loginRequestedAt = vi.fn();
 vi.mock("../src/lib/agent-store", () => ({
-  agentStore: { loginRequested: (...a: unknown[]) => loginRequested(...a) },
+  agentStore: { loginRequestedAt: (...a: unknown[]) => loginRequestedAt(...a) },
 }));
 
 import { GET } from "../src/app/api/agent/v1/work/route";
@@ -53,8 +53,8 @@ const get = (qs = "", token: string | null = "token-a") =>
 
 beforeEach(() => {
   listWork.mockReset();
-  loginRequested.mockReset();
-  loginRequested.mockResolvedValue(false);
+  loginRequestedAt.mockReset();
+  loginRequestedAt.mockResolvedValue(null);
   listWork.mockImplementation(async (uid: string) =>
     uid === USER_A ? [row(APP_A)] : [row(APP_B)],
   );
@@ -155,7 +155,7 @@ test("FR-APR-4 an empty queue returns an empty list", async () => {
   listWork.mockResolvedValue([]);
   expect(await (await get()).json()).toEqual({
     applications: [],
-    login_requested: false,
+    login_requested_at: null,
   });
 });
 
@@ -169,30 +169,29 @@ test("FR-APR-4 logs never carry resume content or ids", async () => {
   vi.restoreAllMocks();
 });
 
-test("FR-AGT-2 login_requested mirrors the token owner's request flag", async () => {
-  loginRequested.mockImplementation(async (uid: string) => uid === USER_A);
+const T = "2026-12-16T10:00:00+00:00";
+
+test("FR-AGT-2 login_requested_at mirrors the token owner's request timestamp", async () => {
+  loginRequestedAt.mockImplementation(async (uid: string) =>
+    uid === USER_A ? T : null,
+  );
   const a = await (await get()).json();
-  expect(a.login_requested).toBe(true);
-  expect(loginRequested).toHaveBeenLastCalledWith(USER_A);
+  expect(a.login_requested_at).toBe(T);
+  expect(loginRequestedAt).toHaveBeenLastCalledWith(USER_A);
   const b = await (await get("", "token-b")).json();
-  expect(b.login_requested).toBe(false);
-  expect(loginRequested).toHaveBeenLastCalledWith(USER_B);
+  expect(b.login_requested_at).toBeNull();
+  expect(loginRequestedAt).toHaveBeenLastCalledWith(USER_B);
 });
 
-test("FR-AGT-2 login_requested is false when no request is stored, and still parses as WorkResponse", async () => {
+test("FR-AGT-2 login_requested_at is null when no request is stored, and still parses as WorkResponse", async () => {
   const body = await (await get()).json();
-  expect(body.login_requested).toBe(false);
+  expect(body.login_requested_at).toBeNull();
   expect(WorkResponse.safeParse(body).success).toBe(true);
+  loginRequestedAt.mockResolvedValue(T);
+  expect(WorkResponse.safeParse(await (await get()).json()).success).toBe(true);
 });
 
-test("FR-AGT-2 a user_id query param cannot read another student's request flag", async () => {
+test("FR-AGT-2 a user_id query param cannot read another student's request", async () => {
   await get(`?user_id=${USER_B}`);
-  expect(loginRequested).toHaveBeenLastCalledWith(USER_A);
-});
-
-test("FR-AGT-2 a store failure is a generic 500 with no detail (A09)", async () => {
-  loginRequested.mockRejectedValue(new Error("secret student@x.edu detail"));
-  const res = await get();
-  expect(res.status).toBe(500);
-  expect(JSON.stringify(await res.json())).not.toContain("secret");
+  expect(loginRequestedAt).toHaveBeenLastCalledWith(USER_A);
 });
