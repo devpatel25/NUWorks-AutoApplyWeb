@@ -173,3 +173,20 @@ def test_fr_agt_1_install_raises_when_bootstrap_and_load_both_fail(
             uid=UID,
             run=FakeRun({"bootstrap": 1, "load": 1}),
         )
+
+
+def test_fr_agt_1_claude_dir_comes_first_so_an_older_claude_cannot_shadow_it(
+    agent_home: Path, tmp_path: Path
+) -> None:
+    # Live 12-17: uv in /opt/homebrew/bin, which also holds an old npm `claude`;
+    # the working one is in ~/.local/bin. launchd must find the one `pair` found.
+    d = service.build_plist(
+        agent_home,
+        tmp_path / "agent",
+        service.program_args("/opt/homebrew/bin/uv"),
+        "/Users/x/.local/bin/claude",
+    )
+    env = d["EnvironmentVariables"]
+    assert isinstance(env, dict)
+    dirs = env["PATH"].split(":")
+    assert dirs.index("/Users/x/.local/bin") < dirs.index("/opt/homebrew/bin")
