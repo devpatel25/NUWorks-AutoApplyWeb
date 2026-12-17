@@ -606,3 +606,21 @@ def test_fr_apr_8_replay_keeps_everything_and_re_raises_on_a_401() -> None:
     with pytest.raises(api.Unauthorized):
         replay_unsent(ReportingClient(a, state), state)
     assert len(LocalState().unsent()) == 2
+
+
+def test_fr_tlr_4_tailor_passes_the_generator_an_agent_named_profile() -> None:
+    a, seen = FakeApi(), []
+    a.config = lambda: {  # type: ignore[method-assign]
+        "profile": {"contact": {"full_name": "Ada"}},
+        "projects": [],
+        "profile_version": 1,
+    }
+
+    def gen(profile: Any, projects: Any, job: Any, note: str | None) -> dict[str, Any]:
+        seen.append(profile)
+        return {"contact": {"name": "A"}}
+
+    make_tailor(
+        client=a, nw=FakeNw(), generate=gen, render=lambda c: b"x", uploader=Uploader()
+    )(tailor_app())
+    assert seen == [{"contact": {"name": "Ada"}}]

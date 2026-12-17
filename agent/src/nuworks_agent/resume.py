@@ -28,6 +28,35 @@ _TOP_KEYS = {"contact", "skills", "summary", *_ENTRY_KEYS}
 class InvalidOutput(ValueError): ...
 
 
+_RENAMES = {
+    "contact": {"full_name": "name"},
+    "experience": {"company": "employer", "start_date": "start", "end_date": "end"},
+    "education": {"field_of_study": "field", "start_date": "start", "end_date": "end"},
+}
+
+
+def normalize_profile(profile: Mapping[str, Any]) -> dict[str, Any]:
+    """Contract profile names -> agent names; None/empty values dropped, links dropped.
+
+    Keys already agent-named pass through, so seed profiles keep working.
+    """
+
+    def row(r: Any, ren: Mapping[str, str]) -> Any:
+        if not isinstance(r, Mapping):
+            return r
+        out = {ren.get(k, k): v for k, v in r.items()}
+        return {k: v for k, v in out.items() if v is not None and v != []}
+
+    out = {k: v for k, v in profile.items() if k != "links"}
+    c = profile.get("contact")
+    if isinstance(c, Mapping):
+        out["contact"] = row(c, _RENAMES["contact"])
+    for key in ("experience", "education"):
+        if isinstance(profile.get(key), list):
+            out[key] = [row(r, _RENAMES[key]) for r in profile[key]]
+    return out
+
+
 class ClaudeUnavailable(RuntimeError): ...
 
 
