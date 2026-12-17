@@ -15,7 +15,7 @@ from typing import Any, Protocol
 
 from nuworks_agent import api, session
 from nuworks_agent.doc_cap import TrackedUpload
-from nuworks_agent.resume import render_pdf
+from nuworks_agent.resume import normalize_profile, render_pdf
 from nuworks_agent.runner import _plain
 from nuworks_agent.submit import (
     DocState,
@@ -316,7 +316,9 @@ def make_tailor(
                 "description": _plain(d.get("job_desc"), 50000),
             }
             note = cur.get("redo_note") if cur and pending == "redo" else None
-            content = generate(cfg["profile"], cfg.get("projects", []), job, note)
+            content = generate(
+                normalize_profile(cfg["profile"]), cfg.get("projects", []), job, note
+            )
         path = uploader.upload_pdf(app["id"], render(content))
         version = int(cur["version"]) + 1 if cur else 1
         client.register_document(
