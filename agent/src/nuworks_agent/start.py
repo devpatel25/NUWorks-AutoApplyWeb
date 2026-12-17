@@ -1,0 +1,72 @@
+"""FR-AGT-8, FR-AGT-1: `agent start`, one process that works and scrapes in turn.
+
+Pure orchestration: the passes, clock, sleep and stop flag are injected, so tests use
+fakes. One loop means one NUworks session. Work (tailor, submit) runs every cycle and
+goes first; a scrape runs only once the configured check interval has passed.
+"""
+
+import random
+import sys
+from collections.abc import Callable
+from typing import Any, Protocol
+
+from nuworks_agent import api
+from nuworks_agent.runner import next_delay_s
+from nuworks_agent.scrape import TransientScrapeError
+from nuworks_agent.session import SessionExpired
+from nuworks_agent.work import _JITTER, POLL_S
+
+FALLBACK_INTERVAL_S = 300.0  # the app is down too: try a scrape again in five minutes
+
+
+class StartClient(Protocol):
+    def config(self) -> dict[str, Any]: ...
+
+
+def _attempt(name: str, fn: Callable[[], object]) -> bool:
+    """Run one pass. True = NUworks session expired. A blip never ends the loop."""
+    try:
+        return fn() == "session_expired"
+    except SessionExpired:
+        return True
+    except api.Unauthorized:
+        raise  # revoked token: the student must pair again
+    except (api.ApiError, TransientScrapeError):
+        print(f"{name} pass failed; retrying.", file=sys.stderr)  # A09: no exc text
+    except Exception:  # noqa: BLE001 - A09: never echo the text
+        print(f"{name} pass hit an unexpected error; retrying.", file=sys.stderr)
+    return False
+
+
+def _next_scrape_at(client: StartClient, now: float, rng: random.Random) -> float:
+    try:
+        return now + next_delay_s(client.config(), rng)
+    except api.Unauthorized:
+        raise
+    except api.ApiError:
+        return now + FALLBACK_INTERVAL_S
+
+
+def start_session(
+    client: StartClient,
+    *,
+    work_pass: Callable[[], object],
+    scrape_pass: Callable[[], object],
+    sleep: Callable[[float], None],
+    stop: Callable[[], bool],
+    rng: random.Random,
+    clock: Callable[[], float],
+    record_nuworks_state: Callable[[str], object],
+) -> None:
+    next_scrape: float | None = None  # None: no scrape yet, so one is due
+    while not stop():
+        expired = _attempt("work", work_pass)
+        if not expired and (next_scrape is None or clock() >= next_scrape):
+            expired = _attempt("scrape", scrape_pass)
+            next_scrape = _next_scrape_at(client, clock(), rng)  # also after a failure
+        if expired:
+            try:
+                record_nuworks_state("expired")
+            except OSError as e:  # the next heartbeat still carries the state
+                print(f"state file not saved ({type(e).__name__})", file=sys.stderr)
+        sleep(POLL_S * rng.uniform(1, 1 + _JITTER))

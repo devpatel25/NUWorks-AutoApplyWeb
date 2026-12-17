@@ -3,10 +3,16 @@
 import argparse
 import importlib
 import os
+import random
 import re
 import secrets
+import signal
 import sys
+import threading
+import time
+from collections.abc import Callable
 from contextlib import AbstractContextManager
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,9 +24,10 @@ from nuworks_agent.resume import (
     claude_cli,
     generate_resume,
 )
-from nuworks_agent.runner import last_scrape_at, run_session, summary
-from nuworks_agent.scrape import TransientScrapeError
+from nuworks_agent.runner import last_scrape_at, run_once, run_session, summary
+from nuworks_agent.scrape import TransientScrapeError, playwright_fetch_page
 from nuworks_agent.session import SessionExpired
+from nuworks_agent.start import start_session
 from nuworks_agent.wire import (
     ENV_ANON,
     ENV_URL,
@@ -35,7 +42,7 @@ from nuworks_agent.wire import (
     recover_stuck,
     replay_unsent,
 )
-from nuworks_agent.work import work_once, work_session
+from nuworks_agent.work import App, work_once, work_session
 
 _PAIR_AGAIN = "Run `agent pair <code>` with a new code from the web app."
 
@@ -98,23 +105,46 @@ def open_nuworks(
     return mod.open_nuworks(dry_run=dry_run)  # type: ignore[no-any-return]
 
 
-def _work(args: argparse.Namespace) -> int:
+def _preflight() -> tuple[api.DeviceConfig, str, str] | None:
+    """Paired device, the project's public URL and anon key, and a working `claude -p`.
+    Prints why and returns None when any is missing."""
     device = api.load_device()
     if device is None:
         print(f"Not paired. {_PAIR_AGAIN}", file=sys.stderr)
-        return 1
+        return None
     url, anon = os.environ.get(ENV_URL), os.environ.get(ENV_ANON)
     if not url or not anon:
         print(
             f"Set {ENV_URL} and {ENV_ANON} (the project's public URL and anon key).",
             file=sys.stderr,
         )
-        return 1
+        return None
     try:
         check_claude()  # FR-AGT-7
     except ClaudeUnavailable as e:
         print(f"Claude Code is not ready: {e}", file=sys.stderr)
+        return None
+    return device, url, anon
+
+
+def _real_tailor(
+    app_client: Any, nw: Any, render: Any, uploader: Any
+) -> Callable[[App], None]:
+    def generate(
+        profile: Any, projects: Any, job: Any, note: str | None
+    ) -> dict[str, Any]:
+        return generate_resume(profile, projects, job, claude_cli, note)
+
+    return make_tailor(
+        client=app_client, nw=nw, generate=generate, render=render, uploader=uploader
+    )
+
+
+def _work(args: argparse.Namespace) -> int:
+    pre = _preflight()
+    if pre is None:
         return 1
+    device, url, anon = pre
     dry = args.dry_run
     state = DryRunState() if dry else LocalState()
     app_client = api.ApiClient(device)
@@ -136,19 +166,7 @@ def _work(args: argparse.Namespace) -> int:
             else:
                 replay_unsent(client, state)
                 recover_stuck(client, nw, state)
-
-                def generate(
-                    profile: Any, projects: Any, job: Any, note: str | None
-                ) -> dict[str, Any]:
-                    return generate_resume(profile, projects, job, claude_cli, note)
-
-                tailor = make_tailor(
-                    client=app_client,
-                    nw=nw,
-                    generate=generate,
-                    render=render,
-                    uploader=uploader,
-                )
+                tailor = _real_tailor(app_client, nw, render, uploader)
             submit = make_submit(nw=nw, state=state, render=render)
             if args.once:
                 if work_once(client, tailor=tailor, submit=submit) == "session_expired":
@@ -179,6 +197,87 @@ def _work(args: argparse.Namespace) -> int:
         return 1
     except KeyboardInterrupt:
         print("Stopped.")
+    return 0
+
+
+def _start(args: argparse.Namespace) -> int:
+    """FR-AGT-8: work and scrape in one process, one NUworks browser."""
+    pre = _preflight()
+    if pre is None:
+        return 1
+    device, url, anon = pre
+    dry = args.dry_run
+    state = DryRunState() if dry else LocalState()
+    app_client = api.ApiClient(device)
+    client: Any = (
+        DryRunClient(app_client) if dry else ReportingClient(app_client, state)
+    )
+    stop = threading.Event()
+    prev = {
+        sig: signal.signal(sig, lambda *_: stop.set())
+        for sig in (signal.SIGTERM, signal.SIGINT)
+    }
+    rng = random.Random()
+    carry: list[App] = []
+
+    def interruptible_sleep(seconds: float) -> None:
+        stop.wait(seconds)  # a stop signal wakes it at once
+
+    try:
+        uploader = StorageUploader(app_client, url, anon)
+        with (
+            open_nuworks(dry_run=dry) as nw,
+            pdf_renderer(nw.new_page, nw.bring_to_front) as render,
+        ):
+            if dry:
+                print("[dry run] skipping recovery, tailoring and scraping.")
+                tailor: Any = lambda app: print(
+                    f"[dry run] would tailor {app['id'][:8]}"
+                )
+            else:
+                replay_unsent(client, state)
+                recover_stuck(client, nw, state)
+                tailor = _real_tailor(app_client, nw, render, uploader)
+            submit = make_submit(nw=nw, state=state, render=render)
+
+            def scrape_pass() -> str:
+                if dry:
+                    return "ok"  # a scrape uploads jobs: never in a dry run
+                page = nw.new_page()  # a tab in the same browser, not a second one
+                try:
+                    res = run_once(
+                        app_client,
+                        fetch_page=playwright_fetch_page(page),
+                        check_session=lambda: "ok",  # the open browser is the session
+                        now=datetime.now().astimezone(),
+                        sleep=time.sleep,
+                        rng=rng,
+                    )
+                finally:
+                    page.close()
+                return str(getattr(res, "status", "ok"))
+
+            start_session(
+                app_client,
+                work_pass=lambda: work_once(
+                    client, tailor=tailor, submit=submit, interrupted=carry
+                ),
+                scrape_pass=scrape_pass,
+                sleep=interruptible_sleep,
+                stop=stop.is_set,
+                rng=rng,
+                clock=time.monotonic,
+                record_nuworks_state=session.record_nuworks_state,
+            )
+    except api.Unauthorized:
+        print(f"This device was revoked or is unknown. {_PAIR_AGAIN}", file=sys.stderr)
+        return 1
+    except AdapterMissing as e:
+        print(f"Cannot start: {e}.", file=sys.stderr)
+        return 1
+    finally:
+        for sig, old in prev.items():
+            signal.signal(sig, old)
     return 0
 
 
@@ -222,6 +321,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="go through the NUworks steps without the final submit",
     )
+    st = sub.add_parser("start", help="work and scrape in one process (one browser)")
+    st.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="go through the NUworks steps without the final submit; no scraping",
+    )
     c = sub.add_parser(
         "nuworks-check",
         help="local dry-run smoke of one posting on NUworks (no app calls, nothing sent)",
@@ -239,5 +344,6 @@ def main(argv: list[str] | None = None) -> int:
         "pair": _pair,
         "run": _run,
         "work": _work,
+        "start": _start,
         "nuworks-check": _check,
     }[args.command](args)

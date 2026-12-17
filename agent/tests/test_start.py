@@ -6,11 +6,11 @@ from itertools import pairwise
 from typing import Any
 
 import pytest
-from nuworks_agent.start import start_session
 
 from nuworks_agent import api
 from nuworks_agent.scrape import TransientScrapeError
 from nuworks_agent.session import SessionExpired
+from nuworks_agent.start import start_session
 from nuworks_agent.work import POLL_S
 
 
