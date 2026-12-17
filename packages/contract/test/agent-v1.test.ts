@@ -664,3 +664,27 @@ describe("FR-APR-3 WorkResponse approved_versions", () => {
   test("still accepts unknown extra keys on the application entry", () =>
     expect(parse({ approved_versions: null, extra: 1 })).toBe(true));
 });
+
+describe("FR-ONB-3 PairResponse carries the Supabase public settings", () => {
+  const ok = responseFixtures.PairResponse;
+  const parse = (o: Record<string, unknown>) =>
+    contract.PairResponse.safeParse({ ...ok, ...o });
+  test("parses device_id, token, supabase_url, supabase_anon_key", () =>
+    expect(contract.PairResponse.parse(ok)).toMatchObject({
+      supabase_url: "https://abc.supabase.co",
+      supabase_anon_key: "anon-public-key",
+    }));
+  test("ignores unknown keys (stays loose)", () =>
+    expect(parse({ extra: 1 }).success).toBe(true));
+  test.each([
+    ["http url", { supabase_url: "http://abc.supabase.co" }],
+    ["not a url", { supabase_url: "abc" }],
+    ["empty url", { supabase_url: "" }],
+    ["empty anon key", { supabase_anon_key: "" }],
+    ["non-string anon key", { supabase_anon_key: 1 }],
+  ])("rejects %s", (_n, o) => expect(parse(o).success).toBe(false));
+  test.each(["supabase_url", "supabase_anon_key"])("requires %s", (k) => {
+    const { [k]: _drop, ...rest } = ok as Record<string, unknown>;
+    expect(contract.PairResponse.safeParse(rest).success).toBe(false);
+  });
+});

@@ -60,7 +60,12 @@ export const requestFixtures = {
 } as const;
 
 export const responseFixtures = {
-  PairResponse: { device_id: ID, token: "t".repeat(43) },
+  PairResponse: {
+    device_id: ID,
+    token: "t".repeat(43),
+    supabase_url: "https://abc.supabase.co",
+    supabase_anon_key: "anon-public-key",
+  },
   SessionResponse: { access_token: "jwt-placeholder", expires_at: AT },
   ConfigResponse: {
     search_config: {
