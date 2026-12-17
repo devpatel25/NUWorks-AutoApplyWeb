@@ -313,5 +313,7 @@ describe("FR-TLR-1 Save gives clear feedback (#132)", () => {
         "Couldn't check your profile. Check your connection and try again.",
       ),
     );
+    // The status region stays in the page, so a later "Saved" is read out.
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 });
