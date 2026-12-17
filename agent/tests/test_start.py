@@ -208,3 +208,56 @@ def test_fr_agt_8_stop_before_start_runs_nothing() -> None:
         record_nuworks_state=lambda _: None,
     )
     assert log == []
+
+
+def test_fr_agt_6_start_heartbeats_every_cycle_before_work() -> None:
+    log: list[str] = []
+    clock = Clock()
+    n = 0
+
+    def stop() -> bool:
+        nonlocal n
+        n += 1
+        return n > 2
+
+    start_session(
+        Client(60),
+        work_pass=ok(log, "work"),
+        scrape_pass=ok(log, "scrape"),
+        sleep=clock.sleep,
+        stop=stop,
+        rng=random.Random(1),
+        clock=clock,
+        record_nuworks_state=lambda _: None,
+        heartbeat=lambda: log.append("beat"),
+    )
+    # idle cycles between scrapes still beat, so the app shows the agent online
+    assert log == ["beat", "work", "scrape", "beat", "work"]
+
+
+def test_fr_agt_6_start_failed_heartbeat_does_not_skip_the_passes() -> None:
+    log: list[str] = []
+
+    def beat() -> None:
+        raise api.ApiError("down")
+
+    clock = Clock()
+    n = 0
+
+    def stop() -> bool:
+        nonlocal n
+        n += 1
+        return n > 1
+
+    start_session(
+        Client(),
+        work_pass=ok(log, "work"),
+        scrape_pass=ok(log, "scrape"),
+        sleep=clock.sleep,
+        stop=stop,
+        rng=random.Random(1),
+        clock=clock,
+        record_nuworks_state=lambda _: None,
+        heartbeat=beat,
+    )
+    assert log == ["work", "scrape"]

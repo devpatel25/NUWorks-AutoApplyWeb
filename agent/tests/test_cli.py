@@ -408,3 +408,24 @@ def test_fr_agt_8_start_without_browser_adapter_exits_one(
 
     monkeypatch.setattr(cli, "open_nuworks", missing)
     assert cli.main(["start"]) == 1
+
+
+def test_fr_agt_6_start_heartbeat_sends_the_shared_session_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _start_wiring(monkeypatch)
+    sent: list[dict[str, Any]] = []
+    monkeypatch.setattr(cli.session, "nuworks_state", lambda: "expired")
+    monkeypatch.setattr(cli, "last_scrape_at", lambda: "2026-12-16T00:00:00Z")
+    monkeypatch.setattr(
+        cli.ReportingClient, "heartbeat", lambda self, **kw: sent.append(kw)
+    )
+
+    def fake_start(client: Any, **kw: Any) -> None:
+        kw["heartbeat"]()
+
+    monkeypatch.setattr(cli, "start_session", fake_start)
+    assert cli.main(["start"]) == 0
+    assert sent == [
+        {"last_scrape_at": "2026-12-16T00:00:00Z", "nuworks_session": "expired"}
+    ]
