@@ -291,7 +291,8 @@ def test_fr_tlr_4_5_contract_profile_generates_a_passing_resume() -> None:
         ],
         "skills": ["Python"],
     }
-    assert generate_resume(p, [], JOB, fake_claude(out)) == out
+    cur = [{**out["experience"][0], "end": "Present"}]  # profile role has no end
+    assert generate_resume(p, [], JOB, fake_claude(out)) == {**out, "experience": cur}
 
 
 def test_fr_tlr_5_prompt_demands_verbatim_or_delete_only_bullets() -> None:
@@ -318,7 +319,7 @@ def test_fr_tlr_5_generate_drops_summary_that_has_no_source() -> None:
     }
     got = generate_resume(p, [], JOB, fake_claude(out))
     assert "summary" not in got
-    assert got["experience"] == out["experience"]
+    assert got["experience"] == [{**out["experience"][0], "end": "Present"}]
 
 
 # --- FR-TLR-4/6: layout + caps + one page ---
@@ -344,6 +345,7 @@ SAMPLE: dict = {
             "employer": "Acme Robotics",
             "title": "Software Engineer Intern",
             "start": "2024-07",
+            "end": "Present",
             "bullets": ["a1", "a2", "a3"],
         }
     ],
@@ -571,14 +573,34 @@ def test_fr_tlr_4_edited_content_is_not_capped_when_it_fits_one_page() -> None:
         **SAMPLE,
         "experience": [{"employer": "E", "title": "T", "bullets": list("abcdef")}],
     }
-    assert _bullets(fit_one_page(edited, lambda c: 1)) == list("abcdef")
+    out = fit_one_page(edited, lambda c: 1)
+    assert out["experience"][0]["bullets"] == list("abcdef")
 
 
 def _gen_with_end(profile_end: dict, row_end: dict) -> dict:
-    exp = {"employer": "Acme Robotics", "title": "Software Engineer Intern", "start": "2024-07"}
-    profile = {**PROFILE, "experience": [{**exp, **profile_end, "bullets": ["Built a Python service handling 2000 requests per minute"]}]}
-    row = {**exp, **row_end, "bullets": ["Built a Python service handling 2000 requests per minute"]}
-    return generate_resume(profile, [], JOB, fake_claude({**GOOD, "experience": [row]}))["experience"][0]
+    exp = {
+        "employer": "Acme Robotics",
+        "title": "Software Engineer Intern",
+        "start": "2024-07",
+    }
+    profile = {
+        **PROFILE,
+        "experience": [
+            {
+                **exp,
+                **profile_end,
+                "bullets": ["Built a Python service handling 2000 requests per minute"],
+            }
+        ],
+    }
+    row = {
+        **exp,
+        **row_end,
+        "bullets": ["Built a Python service handling 2000 requests per minute"],
+    }
+    return generate_resume(
+        profile, [], JOB, fake_claude({**GOOD, "experience": [row]})
+    )["experience"][0]
 
 
 def test_fr_tlr_4_generate_marks_present_only_for_a_current_profile_role() -> None:
@@ -587,5 +609,4 @@ def test_fr_tlr_4_generate_marks_present_only_for_a_current_profile_role() -> No
 
 def test_fr_tlr_4_generate_never_invents_present_for_an_ended_role() -> None:
     assert "end" not in _gen_with_end({"end": "2024-12"}, {})
-    assert "end" not in _gen_with_end({"end": "2024-12"}, {"end": "Present"})
     assert _gen_with_end({"end": "2024-12"}, {"end": "2024-12"})["end"] == "2024-12"

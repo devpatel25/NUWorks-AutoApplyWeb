@@ -206,6 +206,16 @@ def generate_resume(
     if claims:
         raise FabricationBlocked(claims)
     content = cap_bullets(content)
+    current = {
+        (r.get("employer"), r.get("title"))
+        for r in profile.get("experience", [])
+        if isinstance(r, Mapping) and not r.get("end")
+    }
+    for r in content.get("experience", []):
+        if (r.get("employer"), r.get("title")) in current:
+            r.setdefault("end", "Present")
+        elif r.get("end") == "Present":
+            del r["end"]  # Present only for a role the profile says is current
     text = " ".join(str(v) for v in job.values()).lower()
     content["skills"] = sorted(  # stable: matched first, no skill added
         content.get("skills", []),
@@ -234,11 +244,9 @@ def _month(d: str) -> str:
     return f"{calendar.month_name[int(m[2])]} {m[1]}" if m else d
 
 
-def _dates(r: Entry, current_ok: bool) -> str:
-    start, end = r.get("start", ""), r.get("end", "")
-    if current_ok and start and not end:
-        end = "Present"
-    return " – ".join(_month(x) for x in (start, end) if x)
+def _dates(r: Entry) -> str:
+    """Never invents "Present": that only appears if generate_resume put it there."""
+    return " – ".join(_month(x) for x in (r.get("start", ""), r.get("end", "")) if x)
 
 
 def cap_bullets(content: Entry) -> dict[str, Any]:
@@ -278,7 +286,7 @@ def render_html(content: Entry, title: str = "") -> str:
         for r in content["education"]:
             row(
                 f"<b>{e(r.get('school', ''))}</b>",
-                f"<span>{e(_dates(r, False))}</span>",
+                f"<span>{e(_dates(r))}</span>",
             )
             deg = " in ".join(x for x in (r.get("degree"), r.get("field")) if x)
             row(
@@ -292,7 +300,7 @@ def render_html(content: Entry, title: str = "") -> str:
         for r in content["experience"]:
             row(
                 f"<b>{e(r.get('employer', ''))}</b>",
-                f"<span>{e(_dates(r, True))}</span>",
+                f"<span>{e(_dates(r))}</span>",
             )
             if r.get("title"):
                 out.append(f"<div><i>{e(r['title'])}</i></div>")
@@ -312,7 +320,10 @@ def render_html(content: Entry, title: str = "") -> str:
 
 def pdf_pages(pdf: bytes) -> int:
     """Page count from the bytes: /Type /Page objects (not the /Pages tree node)."""
-    return len(re.findall(rb"/Type\s*/Page(?![A-Za-z])", pdf))
+    n = len(re.findall(rb"/Type\s*/Page(?![A-Za-z])", pdf))
+    if n < 1:
+        raise ValueError("no pages found in PDF")  # would silently skip trimming
+    return n
 
 
 def _drop_one(c: dict[str, Any]) -> bool:
@@ -338,7 +349,7 @@ def fit_one_page(
     content: Entry, count_pages: Callable[[dict[str, Any]], int]
 ) -> dict[str, Any]:
     """Only ever removes content, so FR-TLR-5 still holds. Input is not mutated."""
-    c = cap_bullets(content)
+    c: dict[str, Any] = copy.deepcopy(dict(content))
     while count_pages(c) > 1 and _drop_one(c):
         pass
     return c
@@ -349,7 +360,10 @@ class Page(Protocol):
     def pdf(self, **kw: Any) -> bytes: ...
 
 
-def render_pdf(page: Page, content: Entry, title: str = "") -> bytes:
+def render_pdf(
+    page: Page, content: Entry, title: str = ""
+) -> tuple[bytes, dict[str, Any]]:
+    """PDF plus the content it was rendered from (trimmed): store that, not the input."""
     pdf = b""
 
     def render(c: dict[str, Any]) -> int:
@@ -366,5 +380,5 @@ def render_pdf(page: Page, content: Entry, title: str = "") -> bytes:
         )
         return pdf_pages(pdf)
 
-    fit_one_page(content, render)
-    return pdf
+    trimmed = fit_one_page(content, render)  # last render == trimmed content
+    return pdf, trimmed

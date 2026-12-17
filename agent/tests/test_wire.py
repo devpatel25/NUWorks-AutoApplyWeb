@@ -145,7 +145,11 @@ def test_fr_tlr_6_tailor_generates_renders_uploads_and_registers_v1() -> None:
         return {"contact": {"name": "A"}}
 
     t = make_tailor(
-        client=a, nw=FakeNw(), generate=gen, render=lambda c, t="": (b"%PDF", c), uploader=up
+        client=a,
+        nw=FakeNw(),
+        generate=gen,
+        render=lambda c, t="": (b"%PDF", c),
+        uploader=up,
     )
     t(tailor_app())
     assert prompts[0][0]["title"] == "Dev" and "<" not in prompts[0][0]["description"]
@@ -240,7 +244,10 @@ def test_fr_agt_5_submit_builds_input_tracks_uploads_and_marks_inflight() -> Non
 
     state.add_uploaded(AID + "x", ("old",))
     s = make_submit(
-        nw=FakeNw(), state=state, render=lambda c, t="": (b"%PDF", c), submit_fn=fake_submit
+        nw=FakeNw(),
+        state=state,
+        render=lambda c, t="": (b"%PDF", c),
+        submit_fn=fake_submit,
     )
     res = s(approved_app())
     inp = got[0]
@@ -266,7 +273,10 @@ def test_fr_agt_5_session_expiry_keeps_partial_deletes_in_local_state() -> None:
         raise e
 
     s = make_submit(
-        nw=FakeNw(), state=state, render=lambda c, t="": (b"x", c), submit_fn=fake_submit
+        nw=FakeNw(),
+        state=state,
+        render=lambda c, t="": (b"x", c),
+        submit_fn=fake_submit,
     )
     with pytest.raises(SessionExpired):
         s(approved_app())
@@ -686,7 +696,9 @@ def test_fr_tlr_4_title_lookup_failure_renders_without_headline() -> None:
     assert titles == [""]
 
 
-def test_fr_tlr_6_registers_the_trimmed_content_that_the_pdf_was_rendered_from() -> None:
+def test_fr_tlr_6_registers_the_trimmed_content_that_the_pdf_was_rendered_from() -> (
+    None
+):
     a = FakeApi()
     full = {"contact": {"name": "A"}, "experience": [{"bullets": ["1", "2", "3", "4"]}]}
     trimmed = {"contact": {"name": "A"}, "experience": [{"bullets": ["1", "2", "3"]}]}
