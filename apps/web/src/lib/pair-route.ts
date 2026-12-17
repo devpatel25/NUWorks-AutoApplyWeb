@@ -11,12 +11,8 @@ import { pairingStore, type PairingStore } from "./pairing-store";
 // Dynamic lookup on purpose: Next.js bakes static dot reads of NEXT_PUBLIC_ variables into
 // server chunks at build time, so a changed or removed value would go unseen.
 const runtimeEnv = (name: string) => process.env[name];
-// The contract wants an https origin; http only for a loopback dev stack (`supabase start`),
-// the same exception the agent makes for its api url.
-const LOCAL_DEV_URL = /^http:\/\/(localhost|127\.0\.0\.1)(:[0-9]{1,5})?\/?$/;
 const usableSupabaseUrl = (url: string) =>
-  PairResponse.shape.supabase_url.safeParse(url).success ||
-  (LOCAL_DEV_URL.test(url) && URL.canParse(url));
+  PairResponse.shape.supabase_url.safeParse(url).success;
 
 export const makePairRoute =
   ({
