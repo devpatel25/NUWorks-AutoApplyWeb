@@ -4,6 +4,7 @@ claude -p -> schema check -> FR-TLR-5 check -> HTML -> PDF (via a Playwright pag
 Never log content, prompts or claims: they hold resume text.
 """
 
+import copy
 import html
 import json
 import re
@@ -203,45 +204,109 @@ def generate_resume(
     claims = check_no_fabrication(content, profile=profile, projects=projects)
     if claims:
         raise FabricationBlocked(claims)
+    text = " ".join(str(v) for v in job.values()).lower()
+    content["skills"] = sorted(  # stable: matched first, no skill added
+        content.get("skills", []),
+        key=lambda t: not re.search(rf"(?<!\w){re.escape(t.lower())}(?!\w)", text),
+    )
     return content
+
+
+_CSS = (
+    "@page{size:Letter}"
+    "body{font:10pt/1.25 Helvetica,Arial,sans-serif;margin:0;hyphens:none;-webkit-hyphens:none}"
+    "h1{font-size:16pt;text-align:center;margin:0 0 2pt}"
+    ".contact{text-align:center;font-size:9pt;margin:0 0 2pt}"
+    "h2{font-size:12pt;margin:6pt 0 3pt;border-bottom:1px solid #000;padding-bottom:1pt}"
+    ".row{display:flex;justify-content:space-between;gap:12pt}"
+    ".row span{white-space:nowrap}"
+    "p{margin:1pt 0}"
+    "ul{margin:1pt 0 3pt;padding-left:14pt}li{margin:0}"
+)
+
+
+def _dates(r: Entry, current_ok: bool) -> str:
+    start, end = r.get("start", ""), r.get("end", "")
+    if current_ok and start and not end:
+        end = "Present"
+    return " – ".join(x for x in (start, end) if x)
 
 
 def render_html(content: Entry) -> str:
     e = html.escape
-    out = [f"<h1>{e(str(content.get('contact', {}).get('name', '')))}</h1>"]
+    contact = content.get("contact", {})
+    out = [f"<h1>{e(str(contact.get('name', '')))}</h1>"]
     out.append(
-        "<p>"
-        + e(" | ".join(v for k, v in content.get("contact", {}).items() if k != "name"))
+        '<p class="contact">'
+        + e(" • ".join(str(v) for k, v in contact.items() if k != "name" and v))
         + "</p>"
     )
-    if content.get("summary"):
-        out.append(f"<p>{e(content['summary'])}</p>")
-    for key, head in (
-        ("experience", "Experience"),
-        ("projects", "Projects"),
-        ("education", "Education"),
-    ):
-        if content.get(key):
-            out.append(f"<h2>{head}</h2>")
-        for r in content.get(key, []):
-            title = ", ".join(
-                e(r[k])
-                for k in ("title", "employer", "school", "degree", "field")
-                if k in r
-            )
-            dates = e(" - ".join(r[k] for k in ("start", "end") if k in r))
-            out.append(f"<h3>{title} <small>{dates}</small></h3>")
-            if "summary" in r:
-                out.append(f"<p>{e(r['summary'])}</p>")
+
+    def entry(head: str, dates: str, r: Entry) -> None:
+        out.append(f'<div class="row"><b>{e(head)}</b><span>{e(dates)}</span></div>')
+        if r.get("summary"):
+            out.append(f"<p>{e(r['summary'])}</p>")
+        if r.get("bullets"):
             out.append(
-                "<ul>"
-                + "".join(f"<li>{e(b)}</li>" for b in r.get("bullets", []))
-                + "</ul>"
+                "<ul>" + "".join(f"<li>{e(b)}</li>" for b in r["bullets"]) + "</ul>"
             )
+
+    def sec(head: str, key: str) -> None:
+        if not content.get(key):
+            return
+        out.append(f"<h2>{head}</h2>")
+        for r in content[key]:
+            if key == "education":
+                deg = ", ".join(x for x in (r.get("degree"), r.get("field")) if x)
+                h = " — ".join(x for x in (r.get("school"), deg) if x)
+            elif key == "experience":
+                h = " — ".join(x for x in (r.get("employer"), r.get("title")) if x)
+            else:
+                h = " — ".join(
+                    x for x in (r.get("title"), ", ".join(r.get("tech", []))) if x
+                )
+            entry(h, _dates(r, key == "experience"), r)
+
+    sec("Education", "education")
     if content.get("skills"):
-        out.append("<h2>Skills</h2><p>" + e(", ".join(content["skills"])) + "</p>")
-    css = "body{font:11pt Helvetica,Arial,sans-serif;margin:0}h1{margin:0}h2{border-bottom:1px solid #000;font-size:12pt}ul{margin:0}"
-    return f"<!doctype html><meta charset=utf-8><style>{css}</style>" + "".join(out)
+        out.append(f"<h2>Skills</h2><p>{e(', '.join(content['skills']))}</p>")
+    sec("Experience", "experience")
+    sec("Projects", "projects")
+    return f"<!doctype html><meta charset=utf-8><style>{_CSS}</style>" + "".join(out)
+
+
+def pdf_pages(pdf: bytes) -> int:
+    """Page count from the bytes: /Type /Page objects (not the /Pages tree node)."""
+    return len(re.findall(rb"/Type\s*/Page(?![A-Za-z])", pdf))
+
+
+def _drop_one(c: dict[str, Any]) -> bool:
+    """Remove the lowest-priority item (content order = priority). False if nothing left."""
+    projects = c.get("projects") or []
+    for i in range(len(projects) - 1, -1, -1):
+        if projects[i].get("bullets"):
+            projects[i]["bullets"].pop()
+            if not projects[i]["bullets"] and not projects[i].get("summary"):
+                del projects[i]  # a bare heading is worse than nothing
+            return True
+    if projects:
+        projects.pop()
+        return True
+    for r in reversed(c.get("experience") or []):
+        if len(r.get("bullets", [])) > 2:
+            r["bullets"].pop()
+            return True
+    return False
+
+
+def fit_one_page(
+    content: Entry, count_pages: Callable[[dict[str, Any]], int]
+) -> dict[str, Any]:
+    """Only ever removes content, so FR-TLR-5 still holds. Input is not mutated."""
+    c: dict[str, Any] = copy.deepcopy(dict(content))
+    while count_pages(c) > 1 and _drop_one(c):
+        pass
+    return c
 
 
 class Page(Protocol):
@@ -250,8 +315,21 @@ class Page(Protocol):
 
 
 def render_pdf(page: Page, content: Entry) -> bytes:
-    page.set_content(render_html(content))
-    return page.pdf(
-        format="Letter",
-        margin={"top": "0.5in", "bottom": "0.5in", "left": "0.6in", "right": "0.6in"},
-    )
+    pdf = b""
+
+    def render(c: dict[str, Any]) -> int:
+        nonlocal pdf
+        page.set_content(render_html(c))
+        pdf = page.pdf(
+            format="Letter",
+            margin={
+                "top": "0.5in",
+                "bottom": "0.5in",
+                "left": "0.5in",
+                "right": "0.5in",
+            },
+        )
+        return pdf_pages(pdf)
+
+    fit_one_page(content, render)
+    return pdf

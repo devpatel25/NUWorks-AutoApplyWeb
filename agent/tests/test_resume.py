@@ -12,8 +12,8 @@ from nuworks_agent.resume import (
     build_prompt,
     check_claude,
     claude_cli,
-    generate_resume,
     fit_one_page,
+    generate_resume,
     normalize_profile,
     pdf_pages,
     render_html,
@@ -323,12 +323,27 @@ def test_fr_tlr_5_generate_drops_summary_that_has_no_source() -> None:
 # --- FR-TLR-4/6: layout + one page ---
 
 SAMPLE: dict = {
-    "contact": {"name": "Ada Student", "city": "Boston, MA", "email": "ada@northeastern.edu"},
+    "contact": {
+        "name": "Ada Student",
+        "city": "Boston, MA",
+        "email": "ada@northeastern.edu",
+    },
     "education": [
-        {"school": "Northeastern University", "degree": "BS", "field": "Computer Science", "start": "2022-09", "end": "2027-05"}
+        {
+            "school": "Northeastern University",
+            "degree": "BS",
+            "field": "Computer Science",
+            "start": "2022-09",
+            "end": "2027-05",
+        }
     ],
     "experience": [
-        {"employer": "Acme Robotics", "title": "Software Engineer Intern", "start": "2024-07", "bullets": ["a1", "a2", "a3"]}
+        {
+            "employer": "Acme Robotics",
+            "title": "Software Engineer Intern",
+            "start": "2024-07",
+            "bullets": ["a1", "a2", "a3"],
+        }
     ],
     "projects": [{"title": "Tracker", "tech": ["Python"], "bullets": ["p1", "p2"]}],
     "skills": ["Python", "Go"],
@@ -357,13 +372,20 @@ def test_fr_tlr_4_entry_header_is_one_flex_row_with_employer_title_dates() -> No
 
 def test_fr_tlr_4_section_order_and_contact_line() -> None:
     html = render_html(SAMPLE)
-    heads = [html.index(f">{h}<") for h in ("Education", "Skills", "Experience", "Projects")]
+    heads = [
+        html.index(f">{h}<") for h in ("Education", "Skills", "Experience", "Projects")
+    ]
     assert heads == sorted(heads)
     assert "Boston, MA • ada@northeastern.edu" in html
 
 
 def test_fr_tlr_4_escapes_entry_fields() -> None:
-    bad = {**SAMPLE, "experience": [{"employer": "<script>x</script>", "title": "T", "bullets": ["<b>"]}]}
+    bad = {
+        **SAMPLE,
+        "experience": [
+            {"employer": "<script>x</script>", "title": "T", "bullets": ["<b>"]}
+        ],
+    }
     html = render_html(bad)
     assert "<script>" not in html and "&lt;script&gt;" in html and "&lt;b&gt;" in html
 
@@ -374,7 +396,12 @@ def test_fr_tlr_4_pdf_pages_counts_page_objects_not_pages_node() -> None:
 
 
 def _bullets(c: dict) -> list[str]:
-    return [b for k in ("experience", "projects") for r in c.get(k, []) for b in r.get("bullets", [])]
+    return [
+        b
+        for k in ("experience", "projects")
+        for r in c.get(k, [])
+        for b in r.get("bullets", [])
+    ]
 
 
 def test_fr_tlr_4_fit_one_page_drops_bottom_first_until_one_page() -> None:
