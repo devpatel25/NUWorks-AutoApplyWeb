@@ -403,8 +403,36 @@ export function ProfileForm({
             className="w-full"
             disabled={status === "saving"}
           >
-            {status === "saving" ? "Saving..." : "Save profile"}
+            {status === "saving"
+              ? "Saving..."
+              : status === "persisted"
+                ? "Saved"
+                : "Save profile"}
           </Button>
+          {/* Right under Save, so the result is where the student is looking
+              (#132). Always mounted, so a screen reader reads out changes. */}
+          <p
+            role="status"
+            className={
+              status === "persisted"
+                ? "text-sm font-medium"
+                : status === "draft"
+                  ? "text-sm font-medium text-amber-700 dark:text-amber-400"
+                  : "text-sm text-muted-foreground"
+            }
+          >
+            {status === "draft" &&
+              "Checked. Kept as a draft on this device only, not in your account. Sign in to save it to your account."}
+            {status === "persisted" && "Saved to your account."}
+            {status === "checked" &&
+              "Checked, but this browser blocks keeping a draft on this device."}
+          </p>
+          {status === "failed" && (
+            <p role="alert" className="text-sm text-destructive">
+              Couldn&apos;t check your profile. Check your connection and try
+              again.
+            </p>
+          )}
           <Button
             type="button"
             variant="ghost"
@@ -413,15 +441,6 @@ export function ProfileForm({
           >
             Clear draft
           </Button>
-          <p role="status" className="text-sm text-muted-foreground">
-            {status === "draft" &&
-              "Checked. Kept as a draft on this device only, not in your account. Sign in to save it to your account."}
-            {status === "persisted" && "Saved to your account."}
-            {status === "checked" &&
-              "Checked, but this browser blocks keeping a draft on this device."}
-            {status === "failed" &&
-              "Couldn't check your profile. Check your connection and try again."}
-          </p>
         </div>
       </fieldset>
     </form>
