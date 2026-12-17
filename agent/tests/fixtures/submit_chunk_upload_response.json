@@ -1,5 +1,11 @@
 {
   "_synthetic": true,
-  "_note": "POST /api/v3/files/chunk-file-upload, 200. Only file_id is relied on; the request is a multipart upload (body not captured).",
-  "file_id": "0000000000000000000000000000b001"
+  "_note": "POST /api/v3/files/chunk-file-upload, 200. Shape observed live 2026-12-16: one key per uploaded file name, value holds file_id. Values are synthetic.",
+  "resume.pdf": {
+    "file_id": "0000000000000000000000000000b001",
+    "size": "12345",
+    "filetype": "application/pdf",
+    "user_file_name": "resume.pdf",
+    "url": "/api/files/0000000000000000000000000000b001"
+  }
 }
