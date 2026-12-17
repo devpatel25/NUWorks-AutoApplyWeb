@@ -2,11 +2,21 @@
 // No device token yet, so the limiter is per client IP (code guessing, A07).
 // Nothing is logged: no code, token or error text (A09).
 import { randomBytes } from "node:crypto";
-import { PairRequest } from "@nuworks/contract";
+import { PairRequest, PairResponse } from "@nuworks/contract";
 import { hashDeviceToken, unauthorized } from "./agent-auth";
 import { fieldErrors } from "./profile-form";
 import { createRateLimiter } from "./rate-limit";
 import { pairingStore, type PairingStore } from "./pairing-store";
+
+// Dynamic lookup on purpose: Next.js bakes static dot reads of NEXT_PUBLIC_ variables into
+// server chunks at build time, so a changed or removed value would go unseen.
+const runtimeEnv = (name: string) => process.env[name];
+// The contract wants an https origin; http only for a loopback dev stack (`supabase start`),
+// the same exception the agent makes for its api url.
+const LOCAL_DEV_URL = /^http:\/\/(localhost|127\.0\.0\.1)(:[0-9]{1,5})?\/?$/;
+const usableSupabaseUrl = (url: string) =>
+  PairResponse.shape.supabase_url.safeParse(url).success ||
+  (LOCAL_DEV_URL.test(url) && URL.canParse(url));
 
 export const makePairRoute =
   ({
@@ -46,9 +56,13 @@ export const makePairRoute =
           { status: 400 },
         );
       // Check settings before claiming: a misconfig must not burn the one-time code.
-      const supabase_url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-      const supabase_anon_key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-      if (!supabase_url || !supabase_anon_key)
+      const supabase_url = runtimeEnv("NEXT_PUBLIC_SUPABASE_URL");
+      const supabase_anon_key = runtimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+      if (
+        !supabase_url ||
+        !usableSupabaseUrl(supabase_url) ||
+        !supabase_anon_key
+      )
         return Response.json(
           { error: "server_misconfigured" },
           { status: 500 },

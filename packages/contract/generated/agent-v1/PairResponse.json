@@ -12,7 +12,7 @@
     },
     "supabase_url": {
       "type": "string",
-      "pattern": "^https:\\/\\/[!-~]+$(?!\\n)",
+      "pattern": "^https:\\/\\/[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\/?$(?!\\n)",
       "format": "uri"
     },
     "supabase_anon_key": {

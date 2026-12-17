@@ -230,9 +230,10 @@ export const PairResponse = z.looseObject({
   device_id: id,
   token: z.string(),
   // Public NEXT_PUBLIC_* values the agent needs for Realtime/Storage (FR-ONB-3).
+  // An https origin, what createClient takes: host labels only, no port, userinfo or path.
   supabase_url: z
     .string()
-    .regex(/^https:\/\/[!-~]+$/)
+    .regex(/^https:\/\/[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\/?$/)
     .meta({ format: "uri" }),
   supabase_anon_key: z.string().min(1),
 });
