@@ -111,6 +111,14 @@ def open_nuworks(
     return mod.open_nuworks(dry_run=dry_run)  # type: ignore[no-any-return]
 
 
+def _supabase_settings(device: api.DeviceConfig) -> tuple[str | None, str | None]:
+    # Env wins when non-empty; else the values pair saved in device.json.
+    return (
+        os.environ.get(ENV_URL) or device.supabase_url,
+        os.environ.get(ENV_ANON) or device.supabase_anon_key,
+    )
+
+
 def _preflight() -> tuple[api.DeviceConfig, str, str] | None:
     """Paired device, the project's public URL and anon key, and a working `claude -p`.
     Prints why and returns None when any is missing."""
@@ -118,7 +126,7 @@ def _preflight() -> tuple[api.DeviceConfig, str, str] | None:
     if device is None:
         print(f"Not paired. {_PAIR_AGAIN}", file=sys.stderr)
         return None
-    url, anon = os.environ.get(ENV_URL), os.environ.get(ENV_ANON)
+    url, anon = _supabase_settings(device)
     if not url or not anon:
         print(
             f"Set {ENV_URL} and {ENV_ANON} (the project's public URL and anon key).",

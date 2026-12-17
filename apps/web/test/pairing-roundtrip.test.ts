@@ -1,7 +1,7 @@
 // FR-ONB-3 the code the screen shows is the code /pair accepts: the issuing
 // route's stored hash is what /pair's claimCode looks up. No network.
 import { PairRequest } from "@nuworks/contract";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { makePairRoute } from "../src/lib/pair-route";
 import { makePairingCodeRoute } from "../src/lib/pairing-code-route";
 import type { CodeRow } from "../src/lib/pairing-code-route";
@@ -10,6 +10,7 @@ import { PairingCodeResponse } from "../src/lib/pairing";
 import { randomBytes } from "node:crypto";
 
 describe("FR-ONB-3 pairing code round trip", () => {
+  afterEach(() => vi.unstubAllEnvs());
   test("FR-ONB-3 a displayed code passes PairRequest and /pair claims its stored hash", async () => {
     let saved: CodeRow | undefined;
     const issue = makePairingCodeRoute({
@@ -33,6 +34,8 @@ describe("FR-ONB-3 pairing code round trip", () => {
       true,
     );
 
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://abc.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon-public-key");
     const claimCode = vi.fn(async (hash: string) =>
       hash === saved?.code_hash ? "u-1" : null,
     );

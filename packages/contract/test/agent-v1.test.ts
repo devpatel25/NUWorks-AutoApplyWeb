@@ -672,3 +672,38 @@ describe("FR-APR-3 WorkResponse approved_versions", () => {
   test("still accepts unknown extra keys on the application entry", () =>
     expect(parse({ approved_versions: null, extra: 1 })).toBe(true));
 });
+
+describe("FR-ONB-3 PairResponse carries the Supabase public settings", () => {
+  const ok = responseFixtures.PairResponse;
+  const parse = (o: Record<string, unknown>) =>
+    contract.PairResponse.safeParse({ ...ok, ...o });
+  test("parses device_id, token, supabase_url, supabase_anon_key", () =>
+    expect(contract.PairResponse.parse(ok)).toMatchObject({
+      supabase_url: "https://abc.supabase.co",
+      supabase_anon_key: "anon-public-key",
+    }));
+  test("accepts a trailing slash", () =>
+    expect(parse({ supabase_url: "https://abc.supabase.co/" }).success).toBe(
+      true,
+    ));
+  test("ignores unknown keys (stays loose)", () =>
+    expect(parse({ extra: 1 }).success).toBe(true));
+  test.each([
+    ["http url", { supabase_url: "http://abc.supabase.co" }],
+    ["not a url", { supabase_url: "abc" }],
+    ["empty url", { supabase_url: "" }],
+    ["bracket host", { supabase_url: "https://[" }],
+    ["empty host", { supabase_url: "https:///" }],
+    ["a path", { supabase_url: "https://abc.supabase.co/rest" }],
+    ["a port", { supabase_url: "https://abc.supabase.co:99999" }],
+    ["userinfo", { supabase_url: "https://u@abc.supabase.co" }],
+    ["trailing newline", { supabase_url: "https://abc.supabase.co\n" }],
+    ["empty anon key", { supabase_anon_key: "" }],
+    ["non-string anon key", { supabase_anon_key: 1 }],
+  ])("rejects %s", (_n, o) => expect(parse(o).success).toBe(false));
+  test.each(["supabase_url", "supabase_anon_key"])("requires %s", (k) => {
+    const rest: Record<string, unknown> = { ...ok };
+    delete rest[k];
+    expect(contract.PairResponse.safeParse(rest).success).toBe(false);
+  });
+});
