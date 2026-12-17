@@ -35,6 +35,8 @@ export function SessionStatus({ store }: { store: AgentSessionStore | null }) {
         .catch(() => ({ kind: "error", latest: null }) as const)
         .then((loaded) => {
           if (!live) return;
+          // A failed read keeps what we last knew (no banner flicker).
+          if (loaded.kind === "error") return;
           setLatest(loaded.latest);
           if (sessionExpired(loaded.latest) && !dialogShown.current) {
             dialogShown.current = true;
