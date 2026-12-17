@@ -272,7 +272,12 @@ class PlaywrightNuworks:
                 self._save_button().click()
             chunk = info.value
             try:
-                file_id = chunk.json().get("file_id") if chunk.status == 200 else None
+                # Live shape: {"<user file name>": {"file_id": ...}}; one file per upload.
+                body = chunk.json() if chunk.status == 200 else {}
+                file_id = next(
+                    (v.get("file_id") for v in body.values() if isinstance(v, dict)),
+                    None,
+                )
             except (ValueError, AttributeError):
                 file_id = None
             if not isinstance(file_id, str) or not file_id:

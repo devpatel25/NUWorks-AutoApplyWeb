@@ -73,7 +73,7 @@ Dev did one real submit and one real upload on his own account with Playwright M
    - 200 response keys: `resume_id`, `position{job_id,job_title,_id,_label}`, `student{...}` (PII, never log), `resume{file_id,user_file_name,size,title,_id,_label}`, `cover_letter`, `transcript`, `writing_sample`, `eportfolio`, `student_employment` (all `{_id:null,_label:null}` when absent), `notes`, `additional_documents[]`, `external`. The response `resume.file_id` differs from the request value (the server re-ids its stored copy).
 4. **Confirmation signals:** `GET /api/v3/jobs/{id}/my/application` returns 200 (keys `applicationId, documents, external, notes, submissionDate, show_promote_me`); `GET /api/v3/jobs/{id}` then has `applied: true`; UI shows an APPLIED badge, "View Application", and a dialog "Your application has been submitted ... Changing or removing these documents will not affect your application."
 5. **Upload pipeline:**
-   1. `POST /api/v3/files/chunk-file-upload` (200) returns `file_id`.
+   1. `POST /api/v3/files/chunk-file-upload` (200) returns `{"<user_file_name>": {file_id, size, filetype, user_file_name, url}}` (keyed by the file name, observed live 2026-12-16; not a top-level `file_id`).
    2. `POST /api/v3/student/documents?document_processed=true`, body `{document_label, document_type:"resume", uploaded_file:{file_id, size (string), filetype:"application/pdf", user_file_name, url:"/api/files/{file_id}"}}` (200).
    3. `GET /api/v3/student/documents/{student_document_id}/conversion-status` returns body `complete`.
    - UI "Add New Resume": file (drop or browse, max 64 MB), Label (required), Save (disabled until both set), then a "Processing your upload..." spinner that lags behind the server being ready.
