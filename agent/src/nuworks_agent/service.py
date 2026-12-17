@@ -74,7 +74,8 @@ def install(
     path.chmod(0o644)
     run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"])  # fails when not loaded: fine
     if run(["launchctl", "bootstrap", f"gui/{uid}", str(path)]) != 0:
-        run(["launchctl", "load", "-w", str(path)])
+        if run(["launchctl", "load", "-w", str(path)]) != 0:
+            raise RuntimeError("launchctl could not load the background job")
     return path
 
 
