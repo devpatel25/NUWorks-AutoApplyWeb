@@ -91,7 +91,7 @@ describe("FR-ONB-3 countdown", () => {
 describe("FR-ONB-3 pairCommand", () => {
   test("FR-ONB-3 the agent's pair command with this site's address", () => {
     expect(pairCommand("ABCD2345", "https://nuworks.example.app")).toBe(
-      "agent pair ABCD2345 --api-url https://nuworks.example.app",
+      "uv run agent pair --api-url https://nuworks.example.app ABCD2345",
     );
   });
 });

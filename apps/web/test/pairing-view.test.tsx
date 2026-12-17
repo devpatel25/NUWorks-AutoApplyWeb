@@ -12,6 +12,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { PairingView } from "../src/components/pairing-view";
+import { PAIR_EXPLAINER, pairInstallSteps } from "../src/lib/agent-session";
 import { PAIRING_MESSAGES } from "../src/lib/pairing";
 import type {
   DevicesLoaded,
@@ -21,6 +22,7 @@ import type {
 
 const NOW = Date.parse("2026-12-13T15:00:00.000Z");
 const ORIGIN = "https://nuworks.example.app";
+const COMMAND = `uv run agent pair --api-url ${ORIGIN} ABCD2345`;
 const CODE: NewCode = {
   kind: "ok",
   code: "ABCD2345",
@@ -83,9 +85,7 @@ describe("FR-ONB-3 pairing code", () => {
       await screen.findByRole("button", { name: "Get a pairing code" }),
     );
     expect(await screen.findByText("ABCD2345")).toBeTruthy();
-    expect(
-      screen.getByText(`agent pair ABCD2345 --api-url ${ORIGIN}`),
-    ).toBeTruthy();
+    expect(screen.getByText(COMMAND)).toBeTruthy();
     expect(screen.getByText("Expires in 10:00")).toBeTruthy();
 
     // Flush the pending passive effect so the 1s interval exists before time
@@ -140,6 +140,47 @@ describe("FR-ONB-3 pairing code", () => {
       await screen.findByRole("button", { name: "Get a pairing code" }),
     );
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/sign-in"));
+  });
+});
+
+describe("FR-AGT-2 FR-ONB-3 copy-paste command", () => {
+  async function withCode() {
+    show(fakeStore());
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Get a pairing code" }),
+    );
+    await screen.findByText("ABCD2345");
+  }
+  const clipboard = (writeText: () => Promise<void>) =>
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+  test("FR-ONB-3 live code shows the 3 install steps and the explainer", async () => {
+    await withCode();
+    for (const step of pairInstallSteps)
+      expect(screen.getByText(step)).toBeTruthy();
+    expect(screen.getByText(PAIR_EXPLAINER)).toBeTruthy();
+  });
+
+  test("FR-ONB-3 Copy writes the exact command and says Copied", async () => {
+    const writeText = vi.fn(async () => {});
+    clipboard(writeText);
+    await withCode();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await act(async () => {});
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(COMMAND);
+    expect(screen.getByText("Copied")).toBeTruthy();
+  });
+
+  test("FR-ONB-3 a failed copy says to select the command by hand", async () => {
+    clipboard(vi.fn(async () => Promise.reject(new Error("denied"))));
+    await withCode();
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await act(async () => {});
+    expect(screen.queryByText("Copied")).toBeNull();
+    expect(screen.getByText(/copy it by hand|select/i)).toBeTruthy();
   });
 });
 
