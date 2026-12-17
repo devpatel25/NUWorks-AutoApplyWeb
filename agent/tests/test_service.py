@@ -158,3 +158,18 @@ def test_fr_agt_1_status_reports_loaded_paired_and_last_log_time(
     os.utime(agent_home / "logs" / "agent.log", (1_700_000_000, 1_700_000_000))
     st = service.status(launch_agents=la, home=agent_home, uid=UID, run=FakeRun())
     assert st.paired is True and st.last_log_time == 1_700_000_000
+
+
+def test_fr_agt_1_install_raises_when_bootstrap_and_load_both_fail(
+    agent_home: Path, tmp_path: Path
+) -> None:
+    with pytest.raises(RuntimeError):
+        service.install(
+            launch_agents=tmp_path / "LaunchAgents",
+            home=agent_home,
+            agent_dir=tmp_path / "agent",
+            program_args=["/opt/bin/uv", "run", "agent", "start"],
+            claude_path=None,
+            uid=UID,
+            run=FakeRun({"bootstrap": 1, "load": 1}),
+        )
