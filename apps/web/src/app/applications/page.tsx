@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { AppNav } from "@/components/app-nav";
 import { ApplicationsScreen } from "@/components/applications-screen";
 
 export const metadata: Metadata = {
@@ -10,6 +10,7 @@ export const metadata: Metadata = {
 export default function ApplicationsPage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
+      <AppNav current="/applications" />
       <div className="space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight">
           Your applications
@@ -17,14 +18,6 @@ export default function ApplicationsPage() {
         <p className="text-muted-foreground">
           Everything you tailored, approved or submitted, and where it stands.
         </p>
-        <div className="flex gap-4 text-sm">
-          <Link href="/feed" className="underline underline-offset-4">
-            Back to your feed
-          </Link>
-          <Link href="/analytics" className="underline underline-offset-4">
-            See your analytics
-          </Link>
-        </div>
       </div>
       <ApplicationsScreen />
     </main>

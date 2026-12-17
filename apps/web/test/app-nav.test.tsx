@@ -8,7 +8,7 @@ import { AppNav } from "../src/components/app-nav";
 afterEach(cleanup);
 
 describe("FR-APR-2 main navigation", () => {
-  test("FR-APR-2 links the feed, applications, profile and laptop pairing", () => {
+  test("FR-APR-2 links every main screen, analytics, projects and filters included", () => {
     render(<AppNav current="/feed" />);
     const nav = within(screen.getByRole("navigation", { name: "Main" }));
     expect(
@@ -18,7 +18,10 @@ describe("FR-APR-2 main navigation", () => {
     ).toEqual([
       ["Feed", "/feed"],
       ["Applications", "/applications"],
+      ["Analytics", "/analytics"],
       ["Profile", "/profile"],
+      ["Projects", "/projects"],
+      ["Filters", "/filters"],
       ["Laptop", "/pair"],
     ]);
   });
