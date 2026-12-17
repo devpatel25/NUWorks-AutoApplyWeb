@@ -287,11 +287,20 @@ class StorageUploader:
 Generate = Callable[
     [Mapping[str, Any], list[Any], Mapping[str, Any], str | None], dict[str, Any]
 ]
-Render = Callable[[dict[str, Any]], bytes]
+# (content, target job title) -> (pdf, the trimmed content the pdf shows)
+Render = Callable[[dict[str, Any], str], tuple[bytes, dict[str, Any]]]
 
 
 def _resume(app: App) -> dict[str, Any] | None:
     return next((d for d in app["documents"] if d.get("doc_type") == "resume"), None)
+
+
+def _job_title(nw: Any, app: App) -> str:
+    """Cosmetic headline only: any failure just omits it."""
+    try:
+        return _plain(nw.job_detail(app["nuworks_job_id"]).get("job_title"), 500)
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def make_tailor(
@@ -305,6 +314,7 @@ def make_tailor(
         pending = cur.get("pending_request") if cur else None
         if pending == "edit" and isinstance(cur and cur.get("content_json"), dict):
             content = cur["content_json"]  # type: ignore[index]
+            title = _job_title(nw, app)
         else:
             d = nw.job_detail(app["nuworks_job_id"])
             emp = d.get("job_emp")
@@ -315,11 +325,13 @@ def make_tailor(
                 ),
                 "description": _plain(d.get("job_desc"), 50000),
             }
+            title = job["title"]
             note = cur.get("redo_note") if cur and pending == "redo" else None
             content = generate(
                 normalize_profile(cfg["profile"]), cfg.get("projects", []), job, note
             )
-        path = uploader.upload_pdf(app["id"], render(content))
+        pdf, content = render(content, title)  # store what the PDF shows
+        path = uploader.upload_pdf(app["id"], pdf)
         version = int(cur["version"]) + 1 if cur else 1
         client.register_document(
             app["id"],
@@ -353,7 +365,7 @@ def make_submit(
         fd = os.open(pdf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "wb") as f:  # the approved version, from its content
             os.fchmod(fd, 0o600)  # a pre-existing file keeps its old mode otherwise
-            f.write(render(content))
+            f.write(render(content, _job_title(nw, app))[0])
         inp = SubmitInput(
             application_id=app["id"],
             nuworks_job_id=app["nuworks_job_id"],
@@ -437,6 +449,12 @@ def pdf_renderer(new_page: Callable[[], Any]) -> Iterator[Render]:
     already open for NUworks. Playwright forbids a second sync instance in a thread."""
     page = new_page()
     try:
-        yield lambda content: render_pdf(page, content)
+
+        def render(
+            content: dict[str, Any], title: str = ""
+        ) -> tuple[bytes, dict[str, Any]]:
+            return render_pdf(page, content, title)
+
+        yield render
     finally:
         page.close()
