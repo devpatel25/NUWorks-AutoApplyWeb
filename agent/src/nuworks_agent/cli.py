@@ -91,6 +91,8 @@ def _uninstall(args: argparse.Namespace) -> int:
 def _status(args: argparse.Namespace) -> int:
     if not service.is_macos():
         print("Background job needs macOS (launchd).")
+        print(f"paired: {'yes' if api.load_device() else 'no'}")
+        return 0
     st = service.status_default()
     last = (
         "never"
