@@ -3,6 +3,7 @@
 import { WorkResponse } from "@nuworks/contract";
 import { agentData, type WorkRow } from "../../../../../lib/agent-data";
 import { withDevice } from "../../../../../lib/agent-route";
+import { agentStore } from "../../../../../lib/agent-store";
 
 // Reuse the contract's own datetime rule for `since` (web has no direct zod dep).
 const Since = WorkResponse.shape.applications.element.shape.updated_at;
@@ -40,8 +41,14 @@ export const GET = withDevice({}, async ({ user_id, req }) => {
       { status: 400 },
     );
   try {
-    const rows = await agentData.listWork(user_id, since ? since.data : null);
-    return Response.json({ applications: rows.map(toWork) });
+    const [rows, login_requested_at] = await Promise.all([
+      agentData.listWork(user_id, since ? since.data : null),
+      agentStore.loginRequestedAt(user_id), // FR-AGT-2
+    ]);
+    return Response.json({
+      applications: rows.map(toWork),
+      login_requested_at,
+    });
   } catch {
     // Generic on purpose: the error may carry student data (A09).
     return Response.json({ error: "internal_error" }, { status: 500 });
