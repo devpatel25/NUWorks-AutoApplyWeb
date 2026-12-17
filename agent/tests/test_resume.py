@@ -13,7 +13,9 @@ from nuworks_agent.resume import (
     check_claude,
     claude_cli,
     generate_resume,
+    fit_one_page,
     normalize_profile,
+    pdf_pages,
     render_html,
     render_pdf,
     validate,
@@ -316,3 +318,97 @@ def test_fr_tlr_5_generate_drops_summary_that_has_no_source() -> None:
     got = generate_resume(p, [], JOB, fake_claude(out))
     assert "summary" not in got
     assert got["experience"] == out["experience"]
+
+
+# --- FR-TLR-4/6: layout + one page ---
+
+SAMPLE: dict = {
+    "contact": {"name": "Ada Student", "city": "Boston, MA", "email": "ada@northeastern.edu"},
+    "education": [
+        {"school": "Northeastern University", "degree": "BS", "field": "Computer Science", "start": "2022-09", "end": "2027-05"}
+    ],
+    "experience": [
+        {"employer": "Acme Robotics", "title": "Software Engineer Intern", "start": "2024-07", "bullets": ["a1", "a2", "a3"]}
+    ],
+    "projects": [{"title": "Tracker", "tech": ["Python"], "bullets": ["p1", "p2"]}],
+    "skills": ["Python", "Go"],
+}
+
+
+def test_fr_tlr_4_html_has_inline_style_and_no_external_loads() -> None:
+    html = render_html(SAMPLE)
+    assert "<style>" in html and "Helvetica" in html and "10pt" in html
+    for bad in ("http", "src=", "@import", "url("):
+        assert bad not in html
+
+
+def test_fr_tlr_4_entry_header_is_one_flex_row_with_employer_title_dates() -> None:
+    html = render_html(SAMPLE)
+    assert "justify-content:space-between" in html
+    assert (
+        '<div class="row"><b>Acme Robotics — Software Engineer Intern</b>'
+        "<span>2024-07 – Present</span></div>"
+    ) in html
+    assert (
+        '<div class="row"><b>Northeastern University — BS, Computer Science</b>'
+        "<span>2022-09 – 2027-05</span></div>"
+    ) in html
+
+
+def test_fr_tlr_4_section_order_and_contact_line() -> None:
+    html = render_html(SAMPLE)
+    heads = [html.index(f">{h}<") for h in ("Education", "Skills", "Experience", "Projects")]
+    assert heads == sorted(heads)
+    assert "Boston, MA • ada@northeastern.edu" in html
+
+
+def test_fr_tlr_4_escapes_entry_fields() -> None:
+    bad = {**SAMPLE, "experience": [{"employer": "<script>x</script>", "title": "T", "bullets": ["<b>"]}]}
+    html = render_html(bad)
+    assert "<script>" not in html and "&lt;script&gt;" in html and "&lt;b&gt;" in html
+
+
+def test_fr_tlr_4_pdf_pages_counts_page_objects_not_pages_node() -> None:
+    pdf = b"<</Type /Pages /Count 2>> <</Type /Page>> <</Type /Page>>"
+    assert pdf_pages(pdf) == 2
+
+
+def _bullets(c: dict) -> list[str]:
+    return [b for k in ("experience", "projects") for r in c.get(k, []) for b in r.get("bullets", [])]
+
+
+def test_fr_tlr_4_fit_one_page_drops_bottom_first_until_one_page() -> None:
+    out = fit_one_page(SAMPLE, lambda c: 1 if len(_bullets(c)) <= 4 else 2)
+    assert _bullets(out) == ["a1", "a2", "a3", "p1"]  # project bullet dropped first
+    assert len(_bullets(SAMPLE)) == 5  # input untouched
+
+
+def test_fr_tlr_4_fit_one_page_keeps_two_bullets_per_role_and_stops() -> None:
+    out = fit_one_page(SAMPLE, lambda c: 2)  # never fits
+    assert [r["bullets"] for r in out["experience"]] == [["a1", "a2"]]
+    assert not out.get("projects")
+
+
+def test_fr_tlr_4_fit_one_page_noop_when_already_one_page() -> None:
+    assert fit_one_page(SAMPLE, lambda c: 1) == SAMPLE
+
+
+def test_fr_tlr_4_render_pdf_retries_until_page_count_is_one() -> None:
+    class Page:
+        def set_content(self, html: str) -> None:
+            self.html = html
+
+        def pdf(self, **kw: object) -> bytes:
+            return b"<</Type /Page>>" * (1 if "p2" not in self.html else 2)
+
+    page = Page()
+    assert pdf_pages(render_pdf(page, SAMPLE)) == 1
+    assert "p2" not in page.html and "p1" in page.html
+
+
+def test_fr_tlr_4_generate_orders_skills_matching_job_first() -> None:
+    profile = {**PROFILE, "skills": ["Rust", "Python", "Go"]}
+    out = generate_resume(
+        profile, [], JOB, fake_claude({**GOOD, "skills": ["Rust", "Python", "Go"]})
+    )
+    assert out["skills"] == ["Python", "Rust", "Go"]  # JOB mentions Python
