@@ -89,5 +89,5 @@ export function countdown(expiresAt: string, nowMs: number): Countdown {
 
 /** What the student types on the laptop (agent/src/nuworks_agent/cli.py). */
 export function pairCommand(code: string, origin: string): string {
-  return `agent pair ${code} --api-url ${origin}`;
+  return `uv run agent pair --api-url ${origin} ${code}`;
 }

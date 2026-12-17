@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { PAIR_EXPLAINER, pairInstallSteps } from "@/lib/agent-session";
 import {
   PAIRING_MESSAGES,
   type DeviceItem,
@@ -38,6 +39,7 @@ export function PairingView({ store, origin, navigate }: Props) {
   const [busy, setBusy] = useState(false);
   const [alert, setAlert] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [copy, setCopy] = useState<"idle" | "copied" | "failed">("idle");
 
   const load = useCallback(async () => {
     if (!store) return;
@@ -89,6 +91,7 @@ export function PairingView({ store, origin, navigate }: Props) {
       return;
     }
     if (result.kind === "ok") {
+      setCopy("idle");
       setCode({ code: result.code, expiresAt: result.expiresAt });
       return;
     }
@@ -97,6 +100,14 @@ export function PairingView({ store, origin, navigate }: Props) {
         ? PAIRING_MESSAGES.rateLimited
         : PAIRING_MESSAGES.codeFailed,
     );
+  }
+
+  async function copyCommand(command: string) {
+    const ok = await navigator.clipboard
+      .writeText(command)
+      .then(() => true)
+      .catch(() => false);
+    setCopy(ok ? "copied" : "failed");
   }
 
   async function revoke(deviceId: string) {
@@ -138,9 +149,30 @@ export function PairingView({ store, origin, navigate }: Props) {
             <p className="text-sm text-muted-foreground">
               Expires in {left.text}
             </p>
+            <ol className="list-decimal space-y-1 pl-5 text-sm">
+              {pairInstallSteps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
             <code className="block rounded bg-muted p-2 text-sm break-all">
               {pairCommand(live.code, origin)}
             </code>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void copyCommand(pairCommand(live.code, origin))}
+              >
+                Copy
+              </Button>
+              {copy === "copied" && <span className="text-sm">Copied</span>}
+              {copy === "failed" && (
+                <span className="text-sm">
+                  Couldn&apos;t copy. Select the command and copy it by hand.
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground">{PAIR_EXPLAINER}</p>
           </div>
         ) : (
           code && (
