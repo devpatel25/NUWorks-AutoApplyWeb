@@ -444,17 +444,23 @@ def replay_unsent(client: ReportingClient, state: LocalState) -> None:
 
 
 @contextmanager
-def pdf_renderer(new_page: Callable[[], Any]) -> Iterator[Render]:
+def pdf_renderer(
+    new_page: Callable[[], Any], on_done: Callable[[], object] | None = None
+) -> Iterator[Render]:
     """Turns resume content into a PDF (resume.render_pdf) on a page of the browser
-    already open for NUworks. Playwright forbids a second sync instance in a thread."""
-    page = new_page()
-    try:
+    already open for NUworks. Playwright forbids a second sync instance in a thread.
+    One tab per render, closed right after: a lingering tab leaves the NUworks page in
+    the background, where headless Chromium throttles it. `on_done` refronts NUworks."""
 
-        def render(
-            content: dict[str, Any], title: str = ""
-        ) -> tuple[bytes, dict[str, Any]]:
+    def render(
+        content: dict[str, Any], title: str = ""
+    ) -> tuple[bytes, dict[str, Any]]:
+        page = new_page()
+        try:
             return render_pdf(page, content, title)
+        finally:
+            page.close()
+            if on_done:
+                on_done()
 
-        yield render
-    finally:
-        page.close()
+    yield render

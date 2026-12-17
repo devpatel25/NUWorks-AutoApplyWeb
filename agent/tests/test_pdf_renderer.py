@@ -62,7 +62,16 @@ def test_pdf_renderer_closes_the_page_when_render_raises(
 
     monkeypatch.setattr(wire, "render_pdf", bad)
     page = _Page()
-    with wire.pdf_renderer(lambda: page) as render:  # type: ignore[arg-type]
-        with pytest.raises(RuntimeError):
-            render({})
+    with (
+        wire.pdf_renderer(lambda: page) as render,  # type: ignore[arg-type]
+        pytest.raises(RuntimeError),
+    ):
+        render({})
     assert page.closed
+
+
+def test_nuworks_new_page_opens_in_the_same_context() -> None:
+    nw, page = make()
+    sentinel = object()
+    page.context = type("C", (), {"new_page": lambda self: sentinel})()
+    assert nw.new_page() is sentinel

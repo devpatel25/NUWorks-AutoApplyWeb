@@ -124,7 +124,10 @@ def _work(args: argparse.Namespace) -> int:
     )
     try:
         uploader = StorageUploader(app_client, url, anon)
-        with open_nuworks(dry_run=dry) as nw, pdf_renderer(nw.new_page) as render:
+        with (
+            open_nuworks(dry_run=dry) as nw,
+            pdf_renderer(nw.new_page, nw.bring_to_front) as render,
+        ):
             if dry:
                 print("[dry run] skipping recovery and tailoring; nothing is reported.")
                 tailor: Any = lambda app: print(

@@ -81,6 +81,11 @@ class PlaywrightNuworks:
         """A fresh tab in the same browser (PDF render); caller closes it."""
         return self._page.context.new_page()
 
+    def bring_to_front(self) -> None:
+        """Headless Chromium throttles background tabs; the Apply modal never
+        finishes rendering if a render tab was in front (AGT-5)."""
+        self._page.bring_to_front()
+
     def __repr__(self) -> str:  # never show the header
         return "PlaywrightNuworks()"
 
@@ -152,6 +157,8 @@ class PlaywrightNuworks:
         The modal stays open on success so `upload_resume` can use it."""
         self._modal_open = False
         page = self._page
+        with self._ui("bring to front"):
+            page.bring_to_front()
         with self._ui("open posting"):
             page.goto(f"{BASE}/students/app/jobs/detail/{job_id}")
         if is_login_url(page.url):
@@ -172,6 +179,15 @@ class PlaywrightNuworks:
             page.get_by_role("dialog").wait_for(state="visible", timeout=_UI_TIMEOUT_MS)
         except PlaywrightTimeoutError:
             return False, False
+        # The dialog shell shows first; the form renders ~4 s later.
+        role, name = SELECTORS["resume_picklist"][0], SELECTORS["resume_picklist"][1]
+        form = page.get_by_role("button", name="add a new resume").or_(
+            page.get_by_role(role, name=name)  # type: ignore[arg-type]
+        )
+        try:
+            form.first.wait_for(state="visible", timeout=_UI_TIMEOUT_MS)
+        except PlaywrightTimeoutError:
+            raise NuworksError("Apply form did not load") from None
         self._modal_open = True
         return False, True
 
@@ -181,6 +197,7 @@ class PlaywrightNuworks:
             return
         self._modal_open = False
         with self._ui("cancel"):
+            self._page.bring_to_front()
             self._page.get_by_role("button", name="Cancel").click()
 
     def document_counts(self) -> tuple[int, int]:
@@ -220,6 +237,8 @@ class PlaywrightNuworks:
         before = self._doc_ids()  # so a retry never matches a stale doc by label
         self._found = None
         try:
+            with self._ui("bring to front"):
+                page.bring_to_front()
             with self._ui("add a new resume"):
                 page.get_by_role("button", name="add a new resume").click()
             with self._ui("choose file"):
