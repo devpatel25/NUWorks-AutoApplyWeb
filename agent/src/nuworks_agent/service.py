@@ -35,9 +35,9 @@ def build_plist(
     home: Path, agent_dir: Path, args: list[str], claude_path: str | None
 ) -> dict[str, object]:
     # Only the home dir and PATH: no tokens, keys or URLs (those live in device.json).
-    dirs = [os.path.dirname(args[0])]
-    if claude_path:
-        dirs.append(os.path.dirname(claude_path))
+    # claude's dir first: the uv dir (e.g. /opt/homebrew/bin) may hold an older claude.
+    dirs = [os.path.dirname(claude_path)] if claude_path else []
+    dirs.append(os.path.dirname(args[0]))
     path = ":".join(dict.fromkeys([*dirs, "/usr/local/bin", "/usr/bin", "/bin"]))
     log = str(home / "logs" / "agent.log")
     return {
