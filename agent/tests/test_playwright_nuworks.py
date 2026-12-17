@@ -26,7 +26,13 @@ SECRET = "Basic c2VjcmV0LXRlc3QtdmFsdWU="  # synthetic, never a real header
 DOCS = "/api/v2/student/documents?all=1&json_mode=raw"
 APPLY_BTN = ("role", "button", "apply")
 DIALOG = ("role", "dialog", None)
-ADD_RESUME = ("role", "button", "add a new resume")
+# Real DOM (live diagnostics): <label for=X>Resume *</label><button id=X>add a new
+# resume</button>, so the button's accessible name is "Resume..." and role+name finds
+# nothing; and the upload form leaves two "Save" buttons (strict-mode ambiguity).
+OLD_ADD = ("role", "button", "add a new resume")  # 0 matches in reality
+OLD_SAVE = ("role", "button", "Save")  # 2 matches in reality
+ADD_RESUME = DIALOG + ("role", "button", None, "filter", "add a new resume", None)
+SAVE = DIALOG + ("role", "button", "Save", "filter", None, True)
 CLOSE_BTN = ("role", "button", "Close")
 NOT_ELIGIBLE = ("text", "don't qualify for this job", None)
 
@@ -67,6 +73,16 @@ class FakeLocator:
     @property
     def first(self) -> "FakeLocator":
         return self
+
+    def get_by_role(self, role: str, name: str | None = None) -> "FakeLocator":
+        return FakeLocator(self.page, self.key + ("role", role, name))
+
+    def filter(
+        self, has_text: Any = None, visible: bool | None = None
+    ) -> "FakeLocator":
+        text = getattr(has_text, "pattern", has_text)
+        text = text.lower() if isinstance(text, str) else text
+        return FakeLocator(self.page, self.key + ("filter", text, visible))
 
     def or_(self, other: "FakeLocator") -> FakeOr:
         return FakeOr(self.page, self.key, other.key)
@@ -121,7 +137,7 @@ class FakePage:
         self.modal_content = True
         self.events: list[tuple[str, Any]] = []
         self.waits: list[tuple[Any, ...]] = []
-        self.broken: set[tuple[Any, ...]] = set()
+        self.broken: set[tuple[Any, ...]] = {OLD_ADD, OLD_SAVE}
         self.clicks: list[tuple[Any, ...]] = []
         self.filled: dict[tuple[Any, ...], str] = {}
         self.files: list[str] = []
@@ -352,7 +368,7 @@ def test_upload_uses_ui_reads_chunk_file_id_and_waits_for_conversion(
     )
     assert page.files == [str(pdf)]
     assert page.filled[("role", "textbox", "Label")] == "Agent Resume"
-    assert ("role", "button", "Save") in page.clicks
+    assert SAVE in page.clicks and OLD_SAVE not in page.clicks
     polls = [c for c in page.calls if c["url"].endswith("conversion-status")]
     assert len(polls) == 2
 
@@ -643,10 +659,10 @@ def _pdf(tmp_path: Path) -> Path:
 @pytest.mark.parametrize(
     "step",
     [
-        ("role", "button", "add a new resume"),
+        ADD_RESUME,
         ("css", "input[type=file]", None),
         ("role", "textbox", "Label"),
-        ("role", "button", "Save"),
+        SAVE,
     ],
 )
 def test_ui_step_timeout_becomes_nuworks_error(
@@ -980,7 +996,7 @@ def test_check_refuses_a_non_dry_adapter(tmp_path: Path) -> None:
 
 def test_check_upload_failure_still_tracks_orphan_and_cancels(tmp_path: Path) -> None:
     nw, page, lines, rec = _check_env()
-    page.broken.add(("role", "button", "Save"))
+    page.broken.add(SAVE)
     assert _run_check(nw, lines, rec, _pdf(tmp_path)) == 1
     assert ("role", "button", "Cancel") in page.clicks
 
