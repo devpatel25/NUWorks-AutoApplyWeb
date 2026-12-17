@@ -168,4 +168,15 @@ describe("FR-AGT-2 re-poll", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  test("FR-AGT-2 a failed poll keeps an already visible banner", async () => {
+    const store = fakeStore(beat(0, "expired"));
+    await show(store);
+    store.load.mockResolvedValue({ kind: "error", latest: null });
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(store.load).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
 });
