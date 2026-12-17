@@ -1,4 +1,4 @@
-// FR-AGT-3/4/6 service-role data access for /config, /jobs and /heartbeat.
+// FR-AGT-2/3/4/6 service-role data access for /config, /jobs, /work and /heartbeat.
 // Server code only (CLAUDE.md). Every query carries the user_id the device
 // token mapped to; the request body never supplies one.
 import type { HeartbeatRequest, JobsUploadRequest } from "@nuworks/contract";
@@ -29,6 +29,8 @@ export type AgentStore = {
     device_id: string,
     detail: HeartbeatBody,
   ): Promise<void>;
+  /** FR-AGT-2: profiles.nuworks_login_requested_at for this student (null: none, or a query error). */
+  loginRequestedAt(user_id: string): Promise<string | null>;
 };
 
 const eq = (user_id: string) => `user_id=eq.${encodeURIComponent(user_id)}`;
@@ -40,6 +42,8 @@ const post = (path: string, rows: unknown, prefer: string) =>
     headers: { prefer },
     body: JSON.stringify(rows),
   });
+
+let loginReadFailed = false; // log the soft failure once per server instance
 
 export const agentStore: AgentStore = {
   async config(user_id) {
@@ -75,5 +79,29 @@ export const agentStore: AgentStore = {
       { user_id, device_id, type: "heartbeat", detail },
       "return=minimal",
     );
+    // FR-AGT-2: a live session answers the web's "Log in to NUworks" request.
+    // `expired` keeps it, so the agent opens the login again.
+    if (detail.nuworks_session === "ok")
+      await rest(`profiles?${eq(user_id)}`, {
+        method: "PATCH",
+        headers: { prefer: "return=minimal" },
+        body: JSON.stringify({ nuworks_login_requested_at: null }),
+      });
+  },
+
+  async loginRequestedAt(user_id) {
+    // Fail soft: a missing column or a blip must not turn /work into a 500.
+    try {
+      const rows = await get<{ nuworks_login_requested_at: string | null }>(
+        `profiles?select=nuworks_login_requested_at&limit=1&${eq(user_id)}`,
+      );
+      return rows[0]?.nuworks_login_requested_at ?? null;
+    } catch {
+      if (!loginReadFailed) {
+        loginReadFailed = true;
+        console.error("agent-store: login request read failed"); // no detail (A09)
+      }
+      return null;
+    }
   },
 };

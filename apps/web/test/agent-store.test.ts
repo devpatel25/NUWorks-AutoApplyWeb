@@ -120,3 +120,61 @@ test("FR-AGT-6 recordHeartbeat appends a heartbeat agent_event for the device", 
     detail,
   });
 });
+
+test("FR-AGT-2 loginRequestedAt returns the stored timestamp or null, scoped to the user", async () => {
+  fetchMock.mockResolvedValueOnce(
+    Response.json([
+      { nuworks_login_requested_at: "2026-12-16T10:00:00+00:00" },
+    ]),
+  );
+  expect(await agentStore.loginRequestedAt("user-1")).toBe(
+    "2026-12-16T10:00:00+00:00",
+  );
+  const c = at(0);
+  expect(c.url).toContain("/profiles");
+  expect(c.url).toContain("nuworks_login_requested_at");
+  expect(c.url).toContain("user_id=eq.user-1");
+  fetchMock.mockResolvedValueOnce(
+    Response.json([{ nuworks_login_requested_at: null }]),
+  );
+  expect(await agentStore.loginRequestedAt("user-1")).toBeNull();
+  fetchMock.mockResolvedValueOnce(Response.json([]));
+  expect(await agentStore.loginRequestedAt("user-1")).toBeNull();
+});
+
+test("FR-AGT-2 loginRequestedAt fails soft: null on a query error, logged once without detail", async () => {
+  const err = vi.spyOn(console, "error").mockImplementation(() => {});
+  fetchMock.mockResolvedValue(new Response("secret a@b.edu", { status: 500 }));
+  expect(await agentStore.loginRequestedAt("user-1")).toBeNull();
+  expect(await agentStore.loginRequestedAt("user-1")).toBeNull();
+  expect(err).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(err.mock.calls)).not.toContain("secret");
+  err.mockRestore();
+});
+
+test("FR-AGT-2 heartbeat ok clears nuworks_login_requested_at for the token user only", async () => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+  await agentStore.recordHeartbeat("user-1", "dev-1", {
+    last_scrape_at: null,
+    version: "0.1.0",
+    nuworks_session: "ok",
+  });
+  const patch = calls().find((c) => c.init.method === "PATCH");
+  expect(patch?.url).toContain("/profiles");
+  expect(patch?.url).toContain("user_id=eq.user-1");
+  expect(JSON.parse(String(patch?.init.body))).toEqual({
+    nuworks_login_requested_at: null,
+  });
+  expect(calls().some((c) => c.url.includes("/agent_events"))).toBe(true);
+});
+
+test("FR-AGT-2 heartbeat expired does not clear the login request", async () => {
+  fetchMock.mockResolvedValue(new Response(null, { status: 201 }));
+  await agentStore.recordHeartbeat("user-1", "dev-1", {
+    last_scrape_at: null,
+    version: "0.1.0",
+    nuworks_session: "expired",
+  });
+  expect(calls().some((c) => c.init.method === "PATCH")).toBe(false);
+  expect(calls().some((c) => c.url.includes("/agent_events"))).toBe(true);
+});

@@ -266,6 +266,10 @@ export const JobsUploadResponse = z.looseObject({
   duplicates: z.array(z.string()),
 });
 export const WorkResponse = z.looseObject({
+  // FR-AGT-2: when the student tapped "Log in to NUworks" (null = no request).
+  // A heartbeat with nuworks_session "ok" clears it on the server. The agent
+  // logs in only for a timestamp newer than the last one it handled.
+  login_requested_at: datetime.nullable(),
   applications: z.array(
     z.looseObject({
       id,
