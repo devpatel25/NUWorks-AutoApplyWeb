@@ -92,7 +92,14 @@ def test_pair_refuses_non_https_url(url: str) -> None:
 
 
 def test_pair_allows_http_localhost_for_dev() -> None:
-    t = FakeTransport(body={"device_id": DEVICE_ID, "token": "tok"})
+    t = FakeTransport(
+        body={
+            "device_id": DEVICE_ID,
+            "token": "tok",
+            "supabase_url": SB_URL,
+            "supabase_anon_key": SB_ANON,
+        }
+    )
     api.pair("http://localhost:3000", "ABCD2345", "My laptop", transport=t)
     assert t.calls[0][1] == "http://localhost:3000/api/agent/v1/pair"
 

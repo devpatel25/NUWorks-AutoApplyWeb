@@ -684,7 +684,8 @@ describe("FR-ONB-3 PairResponse carries the Supabase public settings", () => {
     ["non-string anon key", { supabase_anon_key: 1 }],
   ])("rejects %s", (_n, o) => expect(parse(o).success).toBe(false));
   test.each(["supabase_url", "supabase_anon_key"])("requires %s", (k) => {
-    const { [k]: _drop, ...rest } = ok as Record<string, unknown>;
+    const rest: Record<string, unknown> = { ...ok };
+    delete rest[k];
     expect(contract.PairResponse.safeParse(rest).success).toBe(false);
   });
 });

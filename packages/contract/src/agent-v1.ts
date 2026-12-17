@@ -229,6 +229,12 @@ export const HeartbeatRequest = z.strictObject({
 export const PairResponse = z.looseObject({
   device_id: id,
   token: z.string(),
+  // Public NEXT_PUBLIC_* values the agent needs for Realtime/Storage (FR-ONB-3).
+  supabase_url: z
+    .string()
+    .regex(/^https:\/\/[!-~]+$/)
+    .meta({ format: "uri" }),
+  supabase_anon_key: z.string().min(1),
 });
 export const SessionResponse = z.looseObject({
   access_token: z.string(),

@@ -45,6 +45,14 @@ export const makePairRoute =
           },
           { status: 400 },
         );
+      // Check settings before claiming: a misconfig must not burn the one-time code.
+      const supabase_url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const supabase_anon_key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      if (!supabase_url || !supabase_anon_key)
+        return Response.json(
+          { error: "server_misconfigured" },
+          { status: 500 },
+        );
       // Same 401 for unknown, used and expired: no oracle.
       const user_id = await store.claimCode(
         hashDeviceToken(parsed.data.code),
@@ -59,7 +67,12 @@ export const makePairRoute =
         name: parsed.data.device_name,
         token_hash: hashDeviceToken(token),
       });
-      return Response.json({ device_id, token });
+      return Response.json({
+        device_id,
+        token,
+        supabase_url,
+        supabase_anon_key,
+      });
     } catch {
       return Response.json({ error: "internal_error" }, { status: 500 });
     }

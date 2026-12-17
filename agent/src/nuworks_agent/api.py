@@ -56,6 +56,8 @@ class DeviceConfig:
     api_url: str
     token: str = field(repr=False)
     device_id: str
+    supabase_url: str | None = None
+    supabase_anon_key: str | None = field(default=None, repr=False)
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -133,14 +135,26 @@ def _call(
 def save_device(cfg: DeviceConfig) -> None:
     write_private_json(
         DEVICE_FILE,
-        {"api_url": cfg.api_url, "token": cfg.token, "device_id": cfg.device_id},
+        {
+            "api_url": cfg.api_url,
+            "token": cfg.token,
+            "device_id": cfg.device_id,
+            "supabase_url": cfg.supabase_url,
+            "supabase_anon_key": cfg.supabase_anon_key,
+        },
     )
 
 
 def load_device() -> DeviceConfig | None:
     try:
         raw = json.loads((config_dir() / DEVICE_FILE).read_text())
-        return DeviceConfig(raw["api_url"], raw["token"], raw["device_id"])
+        return DeviceConfig(
+            raw["api_url"],
+            raw["token"],
+            raw["device_id"],
+            raw.get("supabase_url"),
+            raw.get("supabase_anon_key"),
+        )
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -159,7 +173,12 @@ def pair(
     token, device_id = out.get("token"), out.get("device_id")
     if not isinstance(token, str) or not isinstance(device_id, str):
         raise ApiError("pair: response has no token")
-    cfg = DeviceConfig(_origin(api_url), token, device_id)
+    sb_url, sb_anon = out.get("supabase_url"), out.get("supabase_anon_key")
+    if not (
+        isinstance(sb_url, str) and sb_url and isinstance(sb_anon, str) and sb_anon
+    ):
+        raise ApiError("pair: response has no supabase settings")
+    cfg = DeviceConfig(_origin(api_url), token, device_id, sb_url, sb_anon)
     save_device(cfg)
     return cfg
 
