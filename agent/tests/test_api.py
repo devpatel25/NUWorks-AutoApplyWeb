@@ -217,7 +217,7 @@ def test_api_url_with_credentials_is_refused() -> None:
 def test_work_status_and_uploads_calls_match_contract() -> None:
     t = FakeTransport(body={"applications": []})
     c = client(t)
-    assert c.work() == {"applications": []}
+    assert c.work() == {"applications": [], "login_requested": False}
     c.report_status(APP_ID, "submitting")
     c.report_status(APP_ID, "failed", "documents changed after approval")
     c.record_uploads(APP_ID, ("d1",), ("d0",))

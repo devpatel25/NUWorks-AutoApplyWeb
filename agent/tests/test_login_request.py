@@ -8,9 +8,13 @@ nuworks_agent/login_request.py; the work loop calls it through
 from typing import Any
 
 import pytest
-from nuworks_agent.login_request import LOGIN_TIMEOUT_S, handle_login_request
 from test_work import FakeClient, never
 
+from nuworks_agent.login_request import (
+    LOGIN_TIMEOUT_S,
+    handle_login_request,
+    reload_session,
+)
 from nuworks_agent.work import work_session
 
 
@@ -215,3 +219,40 @@ def test_fr_agt_2_non_bool_flag_never_triggers_login(bad: Any) -> None:
         login_requested_handler=lambda: calls.append(1) or "ok",
     )
     assert calls == []
+
+
+# --- reload_session: fresh cookies into the running headless browser ----------
+
+
+class FakePage:
+    def __init__(self) -> None:
+        self.cookies: list[Any] = []
+        self.closed = False
+        self.context = self
+
+    def add_cookies(self, c: list[Any]) -> None:
+        self.cookies = c
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_fr_agt_2_reload_session_adds_saved_cookies_and_closes_tab(
+    tmp_path: Any,
+) -> None:
+    f = tmp_path / "state.json"
+    f.write_text('{"cookies": [{"name": "s"}], "origins": []}')
+    p = FakePage()
+    reload_session(lambda: p, f)
+    assert p.cookies == [{"name": "s"}]
+    assert p.closed
+
+
+@pytest.mark.parametrize("text", [None, "not json", "{}", "[]"])
+def test_fr_agt_2_reload_session_ignores_missing_or_torn_state(
+    tmp_path: Any, text: str | None
+) -> None:
+    f = tmp_path / "state.json"
+    if text is not None:
+        f.write_text(text)
+    reload_session(never, f)  # never opens a tab

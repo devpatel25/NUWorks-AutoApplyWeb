@@ -12,6 +12,7 @@ from typing import Any
 
 from nuworks_agent import api, session
 from nuworks_agent.check import nuworks_check
+from nuworks_agent.login_request import handle_login_request, reload_session
 from nuworks_agent.resume import (
     ClaudeUnavailable,
     check_claude,
@@ -164,6 +165,17 @@ def _work(args: argparse.Namespace) -> int:
                     last_scrape_at=last_scrape_at,
                     nuworks_state=session.nuworks_state,
                     record_nuworks_state=session.record_nuworks_state,
+                    # FR-AGT-2: only when the web asks. ponytail: the headless
+                    # browser stays open but idle during the login (nw and the
+                    # renderer hold it); its cookies are refreshed afterwards.
+                    login_requested_handler=lambda: handle_login_request(
+                        close_page=lambda: None,
+                        reopen_page=lambda: reload_session(
+                            nw.new_page, session.state_path()
+                        ),
+                        login=session.login,
+                        record_nuworks_state=session.record_nuworks_state,
+                    ),
                 )
     except api.Unauthorized:
         print(f"This device was revoked or is unknown. {_PAIR_AGAIN}", file=sys.stderr)

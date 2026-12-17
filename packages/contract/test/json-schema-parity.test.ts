@@ -33,9 +33,11 @@ const quietHours = (quiet_hours: unknown) => ({
 });
 const [app] = responseFixtures.WorkResponse.applications;
 const workDoc = (patch: Record<string, unknown>) => ({
+  login_requested: false,
   applications: [{ ...app, documents: [{ ...app.documents[0], ...patch }] }],
 });
 const workApp = (patch: Record<string, unknown>) => ({
+  login_requested: false,
   applications: [{ ...app, ...patch }],
 });
 const doc = requestFixtures.DocumentRegisterRequest;

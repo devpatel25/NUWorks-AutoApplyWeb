@@ -153,7 +153,10 @@ test("FR-APR-4 invalid since returns 400 with field errors", async () => {
 
 test("FR-APR-4 an empty queue returns an empty list", async () => {
   listWork.mockResolvedValue([]);
-  expect(await (await get()).json()).toEqual({ applications: [] });
+  expect(await (await get()).json()).toEqual({
+    applications: [],
+    login_requested: false,
+  });
 });
 
 test("FR-APR-4 logs never carry resume content or ids", async () => {

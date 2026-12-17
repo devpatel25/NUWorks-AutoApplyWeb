@@ -266,6 +266,9 @@ export const JobsUploadResponse = z.looseObject({
   duplicates: z.array(z.string()),
 });
 export const WorkResponse = z.looseObject({
+  // FR-AGT-2: the student tapped "Log in to NUworks"; a heartbeat with
+  // nuworks_session "ok" clears it on the server.
+  login_requested: z.boolean(),
   applications: z.array(
     z.looseObject({
       id,

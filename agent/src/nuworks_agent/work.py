@@ -178,6 +178,7 @@ def work_once(
     tailor: Callable[[App], None],
     submit: Callable[[App], SubmitResult],
     interrupted: list[App] | None = None,
+    on_login_request: Callable[[], str] | None = None,
 ) -> Literal["ok", "session_expired"]:
     """One pass. `interrupted` (the carry) holds apps the server no longer lists:
     submits cut short by an expired session, and finished work whose report failed.
@@ -186,15 +187,19 @@ def work_once(
     `tailoring` and `approved`, so these are kept here and finished first. A restart
     loses the carry itself: ReportingClient keeps unsent submit-phase reports on disk
     (replayed at startup) and `recover_stuck` settles apps left `submitting`.
+
+    FR-AGT-2: when /work says `login_requested` (strictly true), `on_login_request`
+    runs the visible login before any work; "expired" pauses submits this pass.
     """
     carry = interrupted if interrupted is not None else []
     carried = {a["id"] for a in carry}
-    queue = [(a, True) for a in carry] + [
-        (a, False)
-        for a in client.work()["applications"]
-        if _valid(a) and a["id"] not in carried
-    ]
+    work = client.work()
     expired = False
+    if on_login_request is not None and work.get("login_requested") is True:
+        expired = on_login_request() != "ok"
+    queue = [(a, True) for a in carry] + [
+        (a, False) for a in work["applications"] if _valid(a) and a["id"] not in carried
+    ]
     for app, resumed in queue:
         if app.get("_pending"):  # work done, only the report is outstanding
             if _flush(client, app):
@@ -240,6 +245,7 @@ def work_session(
     last_scrape_at: Callable[[], str | None] = lambda: None,
     nuworks_state: Callable[[], str] = lambda: "ok",
     record_nuworks_state: Callable[[str], object] = lambda _: None,
+    login_requested_handler: Callable[[], str] | None = None,
 ) -> None:
     """Poll until `stop()`. A blip in the app must not end a long-running agent.
 
@@ -251,6 +257,10 @@ def work_session(
     "expired", a finished tailor/submit -> "ok". An idle pass never reports "ok"
     over `agent run`'s "expired". A failed heartbeat or an unwritable state file
     never stops the loop.
+
+    FR-AGT-2: `login_requested_handler` (see login_request.handle_login_request)
+    runs only when /work asks for a login; its result is the new session state and
+    is always sent in a heartbeat ("ok" lets the server clear the request).
     """
     rng = rng or random.Random()
     carry: list[App] = []
@@ -273,8 +283,17 @@ def work_session(
         except api.ApiError:
             pass  # a lost heartbeat must not skip the pass
 
+    login_result: str | None = None
+
+    def login() -> str:
+        nonlocal login_result
+        assert login_requested_handler is not None
+        login_result = login_requested_handler()
+        return login_result
+
     while not stop():
         touched = False
+        login_result = None
         try:
             before = nuworks_state()  # read once per pass
             beat(before)
@@ -283,8 +302,9 @@ def work_session(
                 tailor=mark(tailor),
                 submit=mark(submit),
                 interrupted=carry,
+                on_login_request=login if login_requested_handler else None,
             )
-            state = before
+            state = login_result or before
             if res != "ok":
                 state = "expired"
             elif touched:
@@ -295,7 +315,7 @@ def work_session(
                     record_nuworks_state(state)
                 except OSError as e:  # the beat still carries the state
                     print(f"state file not saved ({type(e).__name__})", file=sys.stderr)
-            if changed or touched:
+            if changed or touched or login_result:
                 beat(state)
         except api.Unauthorized:
             raise  # revoked token: the student must pair again

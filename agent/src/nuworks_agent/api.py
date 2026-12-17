@@ -238,6 +238,8 @@ class ApiClient:
         out = self._do("GET", "work")
         if not isinstance(out.get("applications"), list):
             raise ApiError("work: malformed response")
+        # FR-AGT-2: only a JSON `true` asks for a login; an older server sends nothing.
+        out["login_requested"] = out.get("login_requested") is True
         return out
 
     def report_status(

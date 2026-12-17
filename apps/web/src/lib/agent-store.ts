@@ -1,4 +1,4 @@
-// FR-AGT-3/4/6 service-role data access for /config, /jobs and /heartbeat.
+// FR-AGT-2/3/4/6 service-role data access for /config, /jobs, /work and /heartbeat.
 // Server code only (CLAUDE.md). Every query carries the user_id the device
 // token mapped to; the request body never supplies one.
 import type { HeartbeatRequest, JobsUploadRequest } from "@nuworks/contract";
@@ -29,6 +29,8 @@ export type AgentStore = {
     device_id: string,
     detail: HeartbeatBody,
   ): Promise<void>;
+  /** FR-AGT-2: profiles.nuworks_login_requested_at is set for this student. */
+  loginRequested(user_id: string): Promise<boolean>;
 };
 
 const eq = (user_id: string) => `user_id=eq.${encodeURIComponent(user_id)}`;
@@ -75,5 +77,20 @@ export const agentStore: AgentStore = {
       { user_id, device_id, type: "heartbeat", detail },
       "return=minimal",
     );
+    // FR-AGT-2: a live session answers the web's "Log in to NUworks" request.
+    // `expired` keeps it, so the agent opens the login again.
+    if (detail.nuworks_session === "ok")
+      await rest(`profiles?${eq(user_id)}`, {
+        method: "PATCH",
+        headers: { prefer: "return=minimal" },
+        body: JSON.stringify({ nuworks_login_requested_at: null }),
+      });
+  },
+
+  async loginRequested(user_id) {
+    const rows = await get<{ nuworks_login_requested_at: string | null }>(
+      `profiles?select=nuworks_login_requested_at&limit=1&${eq(user_id)}`,
+    );
+    return rows[0]?.nuworks_login_requested_at != null;
   },
 };

@@ -310,6 +310,7 @@ describe("review: optional fields accept null (Python None, Postgres NULL)", () 
     const [doc] = app.documents;
     expect(
       contract.WorkResponse.safeParse({
+        login_requested: false,
         applications: [
           {
             ...app,
@@ -431,6 +432,7 @@ describe("D3: requests are strict, responses are forward-compatible", () => {
     const [app] = responseFixtures.WorkResponse.applications;
     expect(
       contract.WorkResponse.safeParse({
+        login_requested: false,
         applications: [
           { ...app, extra: 1, documents: [{ ...app.documents[0], extra: 1 }] },
         ],
@@ -462,6 +464,7 @@ describe("review: field rules", () => {
     const [app] = responseFixtures.WorkResponse.applications;
     expect(
       contract.WorkResponse.safeParse({
+        login_requested: false,
         applications: [
           {
             ...app,
@@ -631,8 +634,10 @@ describe("review nits: blank device name and deep nesting", () => {
 describe("FR-APR-3 WorkResponse approved_versions", () => {
   const [app] = responseFixtures.WorkResponse.applications;
   const parse = (patch: Record<string, unknown>) =>
-    contract.WorkResponse.safeParse({ applications: [{ ...app, ...patch }] })
-      .success;
+    contract.WorkResponse.safeParse({
+      login_requested: false,
+      applications: [{ ...app, ...patch }],
+    }).success;
 
   test("accepts null before Approve (status tailoring)", () =>
     expect(parse({ status: "tailoring", approved_versions: null })).toBe(true));
@@ -647,7 +652,10 @@ describe("FR-APR-3 WorkResponse approved_versions", () => {
     const rest: Record<string, unknown> = { ...app };
     delete rest.approved_versions;
     expect(
-      contract.WorkResponse.safeParse({ applications: [rest] }).success,
+      contract.WorkResponse.safeParse({
+        login_requested: false,
+        applications: [rest],
+      }).success,
     ).toBe(false);
   });
   test.each([
