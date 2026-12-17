@@ -11,6 +11,7 @@ from collections.abc import Callable
 from typing import Any, Protocol
 
 from nuworks_agent import api
+from nuworks_agent.login_request import is_newer
 from nuworks_agent.runner import next_delay_s
 from nuworks_agent.scrape import TransientScrapeError
 from nuworks_agent.session import SessionExpired
@@ -21,6 +22,33 @@ FALLBACK_INTERVAL_S = 300.0  # the app is down too: try a scrape again in five m
 
 class StartClient(Protocol):
     def config(self) -> dict[str, Any]: ...
+
+
+def make_on_login_request(
+    *,
+    handler: Callable[[], str],
+    beat: Callable[[str], object],
+    handled_at: Callable[[], str | None],
+    record_handled: Callable[[str], object],
+) -> Callable[[str], str | None]:
+    """FR-AGT-2: the `on_login_request` for work_once. Runs the visible login once per
+    newer request (same rule as work_session); None when skipped."""
+    handled = handled_at()
+
+    def on_login_request(ts: str) -> str | None:
+        nonlocal handled
+        if not is_newer(ts, handled):
+            return None
+        beat("expired")  # the web shows "log in" only while the agent says expired
+        result = handler()
+        handled = ts
+        try:
+            record_handled(ts)
+        except OSError as e:  # in memory it still holds for this run
+            print(f"login state not saved ({type(e).__name__})", file=sys.stderr)
+        return result
+
+    return on_login_request
 
 
 def _attempt(name: str, fn: Callable[[], object]) -> bool:

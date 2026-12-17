@@ -33,7 +33,7 @@ from nuworks_agent.resume import (
 from nuworks_agent.runner import last_scrape_at, run_once, run_session, summary
 from nuworks_agent.scrape import TransientScrapeError, playwright_fetch_page
 from nuworks_agent.session import SessionExpired
-from nuworks_agent.start import start_session
+from nuworks_agent.start import make_on_login_request, start_session
 from nuworks_agent.wire import (
     ENV_ANON,
     ENV_URL,
@@ -259,6 +259,30 @@ def _start(args: argparse.Namespace) -> int:
                 tailor = _real_tailor(app_client, nw, render, uploader)
             submit = make_submit(nw=nw, state=state, render=render)
 
+            def beat(state: str) -> None:
+                try:
+                    client.heartbeat(
+                        last_scrape_at=last_scrape_at(), nuworks_session=state
+                    )
+                except api.Unauthorized:
+                    raise
+                except api.ApiError:
+                    pass  # a lost heartbeat must not skip the pass
+
+            on_login_request = make_on_login_request(
+                handler=lambda: handle_login_request(
+                    close_page=lambda: None,
+                    reopen_page=lambda: reload_session(
+                        nw.new_page, session.state_path()
+                    ),
+                    login=session.login,
+                    record_nuworks_state=session.record_nuworks_state,
+                ),
+                beat=beat,
+                handled_at=handled_login_at,
+                record_handled=record_handled_login_at,
+            )
+
             def scrape_pass() -> str:
                 if dry:
                     return "ok"  # a scrape uploads jobs: never in a dry run
@@ -279,7 +303,11 @@ def _start(args: argparse.Namespace) -> int:
             start_session(
                 app_client,
                 work_pass=lambda: work_once(
-                    client, tailor=tailor, submit=submit, interrupted=carry
+                    client,
+                    tailor=tailor,
+                    submit=submit,
+                    interrupted=carry,
+                    on_login_request=on_login_request,  # FR-AGT-2, as in `work`
                 ),
                 scrape_pass=scrape_pass,
                 sleep=interruptible_sleep,
