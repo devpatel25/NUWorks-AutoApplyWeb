@@ -397,8 +397,9 @@ def test_fr_tlr_4_work_experience_entry_title_on_own_italic_line() -> None:
     assert ">Work Experience<" in html and ">Experience<" not in html
 
 
-def test_fr_tlr_4_skills_paragraph_has_bold_label() -> None:
-    assert "<p><b>Skills:</b> Python, Go</p>" in render_html(SAMPLE)
+def test_fr_tlr_4_skills_section_is_heading_plus_plain_list() -> None:
+    html = render_html(SAMPLE)
+    assert "<h2>Skills</h2><p>Python, Go</p>" in html and "Skills:" not in html
 
 
 def test_fr_tlr_4_project_header_bold_title_italic_tech() -> None:

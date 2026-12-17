@@ -286,9 +286,7 @@ def render_html(content: Entry, title: str = "") -> str:
                 f"<i>GPA: {e(r['gpa'])}</i>" if r.get("gpa") else "",
             )
     if content.get("skills"):
-        out.append(
-            f"<h2>Skills</h2><p><b>Skills:</b> {e(', '.join(content['skills']))}</p>"
-        )
+        out.append(f"<h2>Skills</h2><p>{e(', '.join(content['skills']))}</p>")
     if content.get("experience"):
         out.append("<h2>Work Experience</h2>")
         for r in content["experience"]:
