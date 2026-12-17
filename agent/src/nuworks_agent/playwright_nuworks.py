@@ -86,6 +86,25 @@ class PlaywrightNuworks:
         finishes rendering if a render tab was in front (AGT-5)."""
         self._page.bring_to_front()
 
+    def _dialog(self) -> Any:
+        return self._page.get_by_role("dialog")
+
+    def _add_resume_button(self) -> Any:
+        # By text, not role+name: the "Resume *" <label for> names this button
+        # "Resume...", so get_by_role(name="add a new resume") matches nothing.
+        return (
+            self._dialog()
+            .get_by_role("button")
+            .filter(has_text=re.compile(r"add a new resume", re.IGNORECASE))
+            .first
+        )
+
+    def _save_button(self) -> Any:
+        # The upload form leaves two Save buttons; only one is visible.
+        return (
+            self._dialog().get_by_role("button", name="Save").filter(visible=True).first
+        )
+
     def __repr__(self) -> str:  # never show the header
         return "PlaywrightNuworks()"
 
@@ -181,7 +200,7 @@ class PlaywrightNuworks:
             return False, False
         # The dialog shell shows first; the form renders ~4 s later.
         role, name = SELECTORS["resume_picklist"][0], SELECTORS["resume_picklist"][1]
-        form = page.get_by_role("button", name="add a new resume").or_(
+        form = self._add_resume_button().or_(
             page.get_by_role(role, name=name)  # type: ignore[arg-type]
         )
         try:
@@ -240,7 +259,7 @@ class PlaywrightNuworks:
             with self._ui("bring to front"):
                 page.bring_to_front()
             with self._ui("add a new resume"):
-                page.get_by_role("button", name="add a new resume").click()
+                self._add_resume_button().click()
             with self._ui("choose file"):
                 page.locator("input[type=file]").set_input_files(str(pdf))
             with self._ui("label"):
@@ -250,7 +269,7 @@ class PlaywrightNuworks:
                 return bool(urlparse(resp.url).path == CHUNK_PATH)
 
             with self._ui("save"), page.expect_response(is_chunk) as info:
-                page.get_by_role("button", name="Save").click()
+                self._save_button().click()
             chunk = info.value
             try:
                 file_id = chunk.json().get("file_id") if chunk.status == 200 else None
