@@ -324,3 +324,29 @@ def test_urllib_transport_reads_retry_after_seconds(
         srv.shutdown()
         srv.server_close()
     assert e.value.retry_after == expected
+
+
+@pytest.mark.parametrize(
+    ("body", "want"),
+    [
+        ({"applications": [], "login_requested": True}, True),
+        ({"applications": [], "login_requested": False}, False),
+        ({"applications": []}, False),
+        ({"applications": [], "login_requested": "yes"}, False),
+        ({"applications": [], "login_requested": 1}, False),
+        ({"applications": [], "login_requested": None}, False),
+    ],
+)
+def test_fr_agt_2_work_login_requested_is_a_strict_bool(
+    body: dict[str, Any], want: bool
+) -> None:
+    out = client(FakeTransport(body=body)).work()
+    assert out["login_requested"] is want
+    assert out["applications"] == []
+
+
+def test_fr_agt_2_work_ignores_unknown_keys_and_response_matches_schema() -> None:
+    body = {"applications": [], "login_requested": True, "future_key": 1}
+    out = client(FakeTransport(body=body)).work()
+    assert out["login_requested"] is True
+    validate("WorkResponse", {"applications": [], "login_requested": True})
