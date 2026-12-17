@@ -14,7 +14,7 @@ read -rs SOME_SECRET && export SOME_SECRET   # example pattern
 
 ## 0. Before you start
 
-- Supabase CLI installed (`supabase --version`; 3.x tested locally), logged in: `supabase login` (opens a browser).
+- Supabase CLI installed (`supabase --version`; 3.x tested locally). Run `supabase login` (opens a browser) **before** step 2: `link` and `db push` fail without it.
 - `pnpm install` done in this repo, on an up-to-date `main`.
 - `cd agent && uv sync` done, for step 11.
 - `claude -p "hi"` works on your account (the agent checks this at startup, FR-AGT-7).
@@ -25,7 +25,7 @@ read -rs SOME_SECRET && export SOME_SECRET   # example pattern
 2. Wait until the project is healthy (about 2 minutes).
 3. Write down (not in the repo) the **project ref**: the subdomain in `https://<ref>.supabase.co`, also shown under **Project Settings → General**.
 
-Staging is skipped today. This one project is the hosted stack and is **not seeded** (step 6). Only Dev's own account signs in to it: no other real students until custom SMTP and a clean prod project exist.
+Staging is skipped today. This one project is the hosted stack and is **not seeded** (step 6). It holds Dev's real account; a clean prod project for other students is future work.
 
 ## 1b. JWT check (do this before anything else)
 
@@ -48,7 +48,7 @@ supabase link --project-ref <ref>
 It asks for the database password from step 1. Then:
 
 ```bash
-supabase db push --dry-run
+supabase db push --remote --dry-run
 ```
 
 Expect exactly these four migrations, in order:
@@ -61,8 +61,10 @@ Expect exactly these four migrations, in order:
 Then:
 
 ```bash
-supabase db push
+supabase db push --remote
 ```
+
+Pass `--remote` both times: without it the CLI targets the local stack, not the linked project.
 
 Do **not** run `supabase config push`. `config.jsonc` holds local values (`site_url` `http://127.0.0.1:3000`, local SMTP), and pushing them would overwrite the hosted Auth settings. Steps 3, 4 and 8 set Auth in the dashboard instead.
 
@@ -82,19 +84,16 @@ Check (after step 8): signing in with a non-`@northeastern.edu` address fails, e
 
 ## 4. Email OTP: template and sender
 
-**4a. Template (required).** The app signs in with a 6-digit code (`verifyOtp`), but the hosted default emails send a link. Without this step, nobody gets a code.
+**4a. Sender: custom SMTP (required, first).** The built-in sender only mails Supabase team members, about 2 emails an hour, and the dashboard locks the templates (4b) while it is in use. **Authentication → Emails → SMTP Settings** → enable custom SMTP. Tested: Gmail (`smtp.gmail.com`, **port 465**; port 587 timed out), with a Google app password and the sender address of that Gmail account. Gmail needs 2-step verification for an app password and caps sends at a few hundred a day. Credentials live only in the dashboard, never in the repo.
+
+**4b. Template and code length (required).** The app signs in with a 6-digit code (`verifyOtp`), but the hosted default emails send a link. Without this step, nobody gets a code.
 
 1. **Authentication → Emails → Templates**.
 2. **Magic Link**: subject `Your sign-in code`, body = the contents of `supabase/templates/otp_code.html` (it uses `{{ .Token }}`). Save.
 3. **Confirm signup**: same subject and body. Save. (A first-time user gets this one; a returning user gets Magic Link.)
+4. **Authentication → Providers → Email**: set **Email OTP Length** to `6`. The hosted default is 8, and the app's code field takes 6 digits.
 
-**4b. Sender (decide).**
-
-- **Precondition (check before step 9):** the built-in sender only mails Supabase team-member addresses, 2 per hour. Confirm the email of your Supabase account (dashboard → Account Preferences) is the same @northeastern.edu address you will sign in with. Dev confirmed it is.
-- **Today (default): built-in sender.** It only delivers to members of the Supabase organization, at about 2 emails an hour. It works for Dev's real @northeastern.edu address because that is the Supabase account's team email; classmates and the partner do not receive codes.
-- **Later: custom SMTP** (needed before anyone else signs in, PRD section 3). **Authentication → Emails → SMTP Settings** → enable custom SMTP with a free sender's host, port, user, password and a sender address. Credentials live only in the dashboard. Domain verification can take longer than today's cap, so it is out of scope for today.
-
-**4c. Rate limit.** **Authentication → Rate Limits** shows the email limit. With the built-in sender it is fixed; with custom SMTP, raise it from the default only temporarily if testers hit it, then reset it to the default (a higher limit weakens brute-force and abuse protection).
+**4c. Rate limit.** **Authentication → Rate Limits** shows the email limit. Raise it from the default only temporarily if testers hit it, then reset it to the default (a higher limit weakens brute-force and abuse protection).
 
 ## 5. Storage bucket
 
@@ -140,12 +139,12 @@ Sign-in uses the 6-digit code, so it does not depend on redirects. This only sto
 | # | Check | Pass |
 | --- | --- | --- |
 | V1 | Open `https://<project>.vercel.app/sign-in`, enter a gmail address | UI refuses before any code is sent |
-| V2 | Sign in with Dev's real @northeastern.edu address (the Supabase account's team email) | Code arrives as "Your sign-in code", app opens (new user, empty feed). This proves the hook, the template and the sender |
+| V2 | Sign in with a real @northeastern.edu address | A 6-digit code arrives as "Your sign-in code", app opens (new user, empty feed). This proves the hook, the template, the OTP length and the sender |
 | V3 | `/pair` → generate code; then pair as in step 11 | Device listed on `/pair`. The agent's `api._origin` accepts `https://` on any host, including `*.vercel.app`; plain `http://` only for localhost |
 
 V4 (agent connectivity) runs after step 11, because `agent work` needs the pairing, the NUworks login and `claude -p` first.
 
-**Sign-in on hosted.** Sign in on `https://<project>.vercel.app/sign-in` with your real @northeastern.edu email. The built-in sender delivers it because that address is the Supabase account's team email; the limit is 2 codes per hour, so do not retry in a loop. **If V2 fails** (no code arrives), the address you used is probably not the Supabase account's team email, because the built-in sender mails nobody else. Do not keep retrying, since each try spends one of the 2 codes per hour: check the email under Account Preferences, or set up custom SMTP (step 4b). Do not use the service role key to mint codes.
+**If V2 fails** (no code arrives): check **Authentication → Emails → SMTP Settings** (host, port 465, app password) and the Auth logs. If the code has 8 digits, step 4b.4 was skipped. Do not retry in a loop (OTP rate limits), and do not use the service role key to mint codes.
 
 ## 10. Fill in the hosted account
 
@@ -184,4 +183,4 @@ Drop `--dry-run` only when you mean to submit: **every Approve on hosted is a re
 
 ## Out of scope today
 
-Staging project and preview env, a clean prod project, other students signing in, custom SMTP, Vercel Cron (outcome nudges, PDF cleanup), Web Push VAPID keys, CI deploy and migrations on merge. Each needs its own ticket.
+Staging project and preview env, a clean prod project, Vercel Cron (outcome nudges, PDF cleanup), Web Push VAPID keys, CI deploy and migrations on merge. Each needs its own ticket.
