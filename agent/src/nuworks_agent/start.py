@@ -60,6 +60,7 @@ def start_session(
     heartbeat: Callable[[], object] = lambda: None,
 ) -> None:
     next_scrape: float | None = None  # None: no scrape yet, so one is due
+    was_expired = False
     while not stop():
         # FR-AGT-6: beat each cycle, so the app shows the agent online between scrapes.
         # ponytail: one beat before the passes, not work_session's extra beat after a
@@ -74,4 +75,10 @@ def start_session(
                 record_nuworks_state("expired")
             except OSError as e:  # the next heartbeat still carries the state
                 print(f"state file not saved ({type(e).__name__})", file=sys.stderr)
+        elif was_expired:  # re-logged in: say so now, not after the next full scrape
+            try:
+                record_nuworks_state("ok")
+            except OSError as e:
+                print(f"state file not saved ({type(e).__name__})", file=sys.stderr)
+        was_expired = expired
         sleep(POLL_S * rng.uniform(1, 1 + _JITTER))
