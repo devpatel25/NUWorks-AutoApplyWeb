@@ -18,6 +18,17 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NUWORKS_AGENT_HOME", str(tmp_path / "home"))
 
 
+@pytest.fixture(autouse=True)
+def no_real_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pair now logs in and installs launchd; never reach the real browser or launchctl."""
+    from nuworks_agent import service
+
+    monkeypatch.setattr(cli, "_login", lambda: 0)
+    monkeypatch.setattr(service, "is_macos", lambda: True)
+    monkeypatch.setattr(service, "install_default", lambda: None)
+    monkeypatch.setattr(service, "uninstall_default", lambda: True)
+
+
 def test_pair_stores_device_and_never_prints_the_token(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -252,3 +263,128 @@ def test_nuworks_check_default_label_is_neutral_and_unique_per_run(
     assert labels[0].startswith("Resume check ") and labels[0] != labels[1]
     assert labels[2] == "Mine"
     assert not any("Patel" in x for x in labels)
+
+
+# --- FR-AGT-1: pair installs the launchd job; uninstall; status ---------------------
+
+
+class Spy:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, login_rc: int = 0) -> None:
+        from nuworks_agent import service
+
+        self.events: list[str] = []
+        self.login_rc = login_rc
+        monkeypatch.setattr(api, "pair", lambda *a, **k: self._pair())
+        monkeypatch.setattr(cli, "_login", self._login)
+        monkeypatch.setattr(service, "is_macos", lambda: True)
+        monkeypatch.setattr(service, "install_default", self._install)
+        monkeypatch.setattr(service, "uninstall_default", self._uninstall)
+
+    def _pair(self) -> api.DeviceConfig:
+        self.events.append("pair")
+        return DEVICE
+
+    def _login(self) -> int:
+        self.events.append("login")
+        if self.login_rc == -1:
+            raise TimeoutError
+        return self.login_rc
+
+    def _install(self) -> None:
+        self.events.append("install")
+
+    def _uninstall(self) -> bool:
+        self.events.append("uninstall")
+        return True
+
+
+PAIR = ["pair", "ABCD2345", "--api-url", "https://app.example.com"]
+
+
+def test_fr_agt_1_pair_order_is_pair_login_install(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spy = Spy(monkeypatch)
+    assert cli.main(PAIR) == 0
+    assert spy.events == ["pair", "login", "install"]
+
+
+@pytest.mark.parametrize("login_rc", [1, -1])
+def test_fr_agt_1_login_failure_still_installs_and_returns_zero(
+    monkeypatch: pytest.MonkeyPatch, login_rc: int
+) -> None:
+    spy = Spy(monkeypatch, login_rc)
+    assert cli.main(PAIR) == 0
+    assert spy.events == ["pair", "login", "install"]
+
+
+def test_fr_agt_1_pair_failure_installs_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spy = Spy(monkeypatch)
+
+    def bad(*a: Any, **k: Any) -> api.DeviceConfig:
+        raise api.ApiError("pair failed (400)")
+
+    monkeypatch.setattr(api, "pair", bad)
+    assert cli.main(PAIR) == 1
+    assert spy.events == []
+
+
+def test_fr_agt_1_no_service_skips_login_and_install(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spy = Spy(monkeypatch)
+    assert cli.main([*PAIR, "--no-service"]) == 0
+    assert spy.events == ["pair"]
+
+
+def test_fr_agt_1_non_macos_skips_install_and_login_with_message(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from nuworks_agent import service
+
+    spy = Spy(monkeypatch)
+    monkeypatch.setattr(service, "is_macos", lambda: False)
+    assert cli.main(PAIR) == 0
+    assert spy.events == ["pair"]
+    out = capsys.readouterr()
+    assert "macOS" in out.out + out.err
+
+
+def test_fr_agt_1_uninstall_command_and_non_macos_message(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from nuworks_agent import service
+
+    spy = Spy(monkeypatch)
+    assert cli.main(["uninstall"]) == 0
+    assert spy.events == ["uninstall"]
+    monkeypatch.setattr(service, "is_macos", lambda: False)
+    assert cli.main(["uninstall"]) == 0
+    assert spy.events == ["uninstall"]  # not called again
+    out = capsys.readouterr()
+    assert "macOS" in out.out + out.err
+
+
+def test_fr_agt_1_status_prints_state_without_secrets(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from nuworks_agent import service
+
+    api.save_device(DEVICE)
+    monkeypatch.setattr(service, "is_macos", lambda: True)
+    monkeypatch.setattr(
+        service, "status_default", lambda: service.Status(True, True, None)
+    )
+    assert cli.main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "not loaded" not in out and "loaded" in out
+    assert "paired: yes" in out and "never" in out
+    assert "secret-token" not in out
+    monkeypatch.setattr(
+        service, "status_default", lambda: service.Status(False, False, 1_700_000_000)
+    )
+    assert cli.main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "not loaded" in out and "paired: no" in out and "never" not in out
