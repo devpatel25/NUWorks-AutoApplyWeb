@@ -388,3 +388,20 @@ def test_fr_agt_1_status_prints_state_without_secrets(
     assert cli.main(["status"]) == 0
     out = capsys.readouterr().out
     assert "not loaded" in out and "paired: no" in out and "never" not in out
+
+
+def test_fr_agt_1_status_on_non_macos_never_calls_launchctl(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from nuworks_agent import service
+
+    def boom() -> service.Status:
+        raise AssertionError("launchctl must not run off macOS")
+
+    api.save_device(DEVICE)
+    monkeypatch.setattr(service, "is_macos", lambda: False)
+    monkeypatch.setattr(service, "status_default", boom)
+    assert cli.main(["status"]) == 0
+    out = capsys.readouterr().out
+    assert "macOS" in out and "paired: yes" in out
+    assert "secret-token" not in out
