@@ -80,6 +80,7 @@ export const responseFixtures = {
   },
   JobsUploadResponse: { created: [ID], duplicates: [] },
   WorkResponse: {
+    login_requested_at: null,
     applications: [
       {
         id: ID,
