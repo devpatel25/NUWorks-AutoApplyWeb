@@ -12,6 +12,7 @@ from nuworks_agent.resume import (
     build_prompt,
     check_claude,
     claude_cli,
+    cap_bullets,
     fit_one_page,
     generate_resume,
     normalize_profile,
@@ -320,32 +321,18 @@ def test_fr_tlr_5_generate_drops_summary_that_has_no_source() -> None:
     assert got["experience"] == out["experience"]
 
 
-# --- FR-TLR-4/6: layout + one page ---
+# --- FR-TLR-4/6: layout + caps + one page ---
 
 SAMPLE: dict = {
-    "contact": {
-        "name": "Ada Student",
-        "city": "Boston, MA",
-        "email": "ada@northeastern.edu",
-    },
+    "contact": {"name": "Ada Student", "city": "Boston, MA", "email": "ada@northeastern.edu"},
     "education": [
-        {
-            "school": "Northeastern University",
-            "degree": "BS",
-            "field": "Computer Science",
-            "start": "2022-09",
-            "end": "2027-05",
-        }
+        {"school": "Northeastern University", "degree": "BS", "field": "Computer Science",
+         "start": "2022-09", "end": "2027-05", "gpa": "3.9"}
     ],
     "experience": [
-        {
-            "employer": "Acme Robotics",
-            "title": "Software Engineer Intern",
-            "start": "2024-07",
-            "bullets": ["a1", "a2", "a3"],
-        }
+        {"employer": "Acme Robotics", "title": "Software Engineer Intern", "start": "2024-07", "bullets": ["a1", "a2", "a3"]}
     ],
-    "projects": [{"title": "Tracker", "tech": ["Python"], "bullets": ["p1", "p2"]}],
+    "projects": [{"title": "Tracker", "tech": ["Python", "Go"], "bullets": ["p1", "p2"]}],
     "skills": ["Python", "Go"],
 }
 
@@ -353,41 +340,69 @@ SAMPLE: dict = {
 def test_fr_tlr_4_html_has_inline_style_and_no_external_loads() -> None:
     html = render_html(SAMPLE)
     assert "<style>" in html and "Helvetica" in html and "10pt" in html
+    assert "18pt" in html and "13pt" in html
     for bad in ("http", "src=", "@import", "url("):
         assert bad not in html
 
 
-def test_fr_tlr_4_entry_header_is_one_flex_row_with_employer_title_dates() -> None:
-    html = render_html(SAMPLE)
-    assert "justify-content:space-between" in html
-    assert (
-        '<div class="row"><b>Acme Robotics — Software Engineer Intern</b>'
-        "<span>2024-07 – Present</span></div>"
-    ) in html
-    assert (
-        '<div class="row"><b>Northeastern University — BS, Computer Science</b>'
-        "<span>2022-09 – 2027-05</span></div>"
-    ) in html
+def test_fr_tlr_4_headline_is_the_target_job_title_and_omitted_when_empty() -> None:
+    assert '<p class="headline">Backend Intern</p>' in render_html(SAMPLE, "Backend Intern")
+    assert "headline" not in render_html(SAMPLE).replace(".headline{", "")
+    assert "<script>" not in render_html(SAMPLE, "<script>x</script>")
 
 
-def test_fr_tlr_4_section_order_and_contact_line() -> None:
+def test_fr_tlr_4_contact_line_uses_pipes() -> None:
+    assert "Boston, MA | ada@northeastern.edu" in render_html(SAMPLE)
+
+
+def test_fr_tlr_4_education_two_lines_with_gpa() -> None:
     html = render_html(SAMPLE)
-    heads = [
-        html.index(f">{h}<") for h in ("Education", "Skills", "Experience", "Projects")
-    ]
+    assert (
+        '<div class="row"><b>Northeastern University</b>'
+        "<span>September 2022 – May 2027</span></div>"
+        '<div class="row"><span>BS in Computer Science</span><i>GPA: 3.9</i></div>'
+    ) in html
+    no_gpa = {**SAMPLE, "education": [{"school": "NEU", "degree": "BS", "start": "2022-09"}]}
+    assert "GPA" not in render_html(no_gpa)
+
+
+def test_fr_tlr_4_work_experience_entry_title_on_own_italic_line() -> None:
+    html = render_html(SAMPLE)
+    assert (
+        '<div class="row"><b>Acme Robotics</b><span>July 2024 – Present</span></div>'
+        "<div><i>Software Engineer Intern</i></div>"
+    ) in html
+    assert ">Work Experience<" in html and ">Experience<" not in html
+
+
+def test_fr_tlr_4_skills_paragraph_has_bold_label() -> None:
+    assert "<p><b>Skills:</b> Python, Go</p>" in render_html(SAMPLE)
+
+
+def test_fr_tlr_4_project_header_bold_title_italic_tech() -> None:
+    assert "<div><b>Tracker</b> – <i>Python, Go</i></div>" in render_html(SAMPLE)
+    only_summary = {**SAMPLE, "projects": [{"title": "T", "summary": "A thing", "bullets": ["x"]}]}
+    assert "<div><b>T</b> – <i>A thing</i></div>" in render_html(only_summary)
+
+
+def test_fr_tlr_4_section_order() -> None:
+    html = render_html(SAMPLE)
+    heads = [html.index(f">{h}<") for h in ("Education", "Skills", "Work Experience", "Projects")]
     assert heads == sorted(heads)
-    assert "Boston, MA • ada@northeastern.edu" in html
+
+
+def test_fr_tlr_4_dates_use_month_names_and_leave_odd_strings() -> None:
+    odd = {**SAMPLE, "experience": [{"employer": "E", "title": "T", "start": "Fall 2025", "end": "2025-13"}]}
+    html = render_html(odd)
+    assert "Fall 2025 – 2025-13" in html
+    assert "December 2025" in render_html({**SAMPLE, "projects": [{"title": "P", "start": "2025-12", "end": "2026-01"}]})
 
 
 def test_fr_tlr_4_escapes_entry_fields() -> None:
-    bad = {
-        **SAMPLE,
-        "experience": [
-            {"employer": "<script>x</script>", "title": "T", "bullets": ["<b>"]}
-        ],
-    }
+    bad = {**SAMPLE, "experience": [{"employer": "<script>x</script>", "title": "<i>", "bullets": ["<b>"]}]}
     html = render_html(bad)
-    assert "<script>" not in html and "&lt;script&gt;" in html and "&lt;b&gt;" in html
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    assert "&lt;b&gt;" in html and "&lt;i&gt;" in html
 
 
 def test_fr_tlr_4_pdf_pages_counts_page_objects_not_pages_node() -> None:
@@ -396,23 +411,55 @@ def test_fr_tlr_4_pdf_pages_counts_page_objects_not_pages_node() -> None:
 
 
 def _bullets(c: dict) -> list[str]:
-    return [
-        b
-        for k in ("experience", "projects")
-        for r in c.get(k, [])
-        for b in r.get("bullets", [])
-    ]
+    return [b for k in ("experience", "projects") for r in c.get(k, []) for b in r.get("bullets", [])]
 
 
-def test_fr_tlr_4_fit_one_page_drops_bottom_first_until_one_page() -> None:
-    out = fit_one_page(SAMPLE, lambda c: 1 if len(_bullets(c)) <= 4 else 2)
-    assert _bullets(out) == ["a1", "a2", "a3", "p1"]  # project bullet dropped first
-    assert len(_bullets(SAMPLE)) == 5  # input untouched
+BIG: dict = {
+    **SAMPLE,
+    "experience": [{"employer": "E", "title": "T", "bullets": ["e1", "e2", "e3", "e4"]}],
+    "projects": [
+        {"title": "P0", "bullets": ["x1", "x2", "x3"]},
+        {"title": "P1", "bullets": ["y1", "y2", "y3"]},
+    ],
+}
 
 
-def test_fr_tlr_4_fit_one_page_keeps_two_bullets_per_role_and_stops() -> None:
-    out = fit_one_page(SAMPLE, lambda c: 2)  # never fits
-    assert [r["bullets"] for r in out["experience"]] == [["a1", "a2"]]
+def test_fr_tlr_4_cap_bullets_keeps_first_four_per_role_and_three_per_project() -> None:
+    c = {
+        **SAMPLE,
+        "experience": [{"employer": "E", "title": "T", "bullets": list("abcdef")}],
+        "projects": [{"title": "P", "bullets": list("abcdef")}],
+    }
+    out = cap_bullets(c)
+    assert out["experience"][0]["bullets"] == list("abcd")
+    assert out["projects"][0]["bullets"] == list("abc")
+    assert len(c["experience"][0]["bullets"]) == 6  # input untouched
+
+
+def test_fr_tlr_4_prompt_asks_for_three_to_four_bullets_per_role() -> None:
+    assert "3-4 bullets per role" in build_prompt(PROFILE, [], JOB)
+
+
+def test_fr_tlr_4_generate_caps_bullets() -> None:
+    profile = {**PROFILE, "experience": [{**PROFILE["experience"][0], "bullets": list("abcde")}]}
+    out = generate_resume(profile, [], JOB, fake_claude({**GOOD, "experience": [{**GOOD["experience"][0], "bullets": list("abcde")}]}))
+    assert out["experience"][0]["bullets"] == list("abcd")
+
+
+def test_fr_tlr_4_fit_one_page_drops_project_bullets_bottom_first() -> None:
+    out = fit_one_page(BIG, lambda c: 1 if len(_bullets(c)) <= 8 else 2)
+    assert _bullets(out) == ["e1", "e2", "e3", "e4", "x1", "x2", "y1", "y2"]
+    assert len(_bullets(BIG)) == 10  # input untouched
+
+
+def test_fr_tlr_4_fit_one_page_trims_roles_to_three_after_projects_reach_two() -> None:
+    out = fit_one_page(BIG, lambda c: 1 if len(_bullets(c)) <= 7 else 2)
+    assert _bullets(out) == ["e1", "e2", "e3", "x1", "x2", "y1", "y2"]
+
+
+def test_fr_tlr_4_fit_one_page_drops_whole_projects_last_and_stops() -> None:
+    out = fit_one_page(BIG, lambda c: 2)  # never fits
+    assert [r["bullets"] for r in out["experience"]] == [["e1", "e2", "e3"]]
     assert not out.get("projects")
 
 
@@ -420,17 +467,17 @@ def test_fr_tlr_4_fit_one_page_noop_when_already_one_page() -> None:
     assert fit_one_page(SAMPLE, lambda c: 1) == SAMPLE
 
 
-def test_fr_tlr_4_render_pdf_retries_until_page_count_is_one() -> None:
+def test_fr_tlr_4_render_pdf_retries_with_title_until_one_page() -> None:
     class Page:
         def set_content(self, html: str) -> None:
             self.html = html
 
         def pdf(self, **kw: object) -> bytes:
-            return b"<</Type /Page>>" * (1 if "p2" not in self.html else 2)
+            return b"<</Type /Page>>" * (1 if "y3" not in self.html else 2)
 
     page = Page()
-    assert pdf_pages(render_pdf(page, SAMPLE)) == 1
-    assert "p2" not in page.html and "p1" in page.html
+    assert pdf_pages(render_pdf(page, BIG, "Backend Intern")) == 1
+    assert "y3" not in page.html and "y2" in page.html and "Backend Intern" in page.html
 
 
 def test_fr_tlr_4_generate_orders_skills_matching_job_first() -> None:
