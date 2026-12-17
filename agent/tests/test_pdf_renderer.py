@@ -25,11 +25,11 @@ def test_pdf_renderer_renders_on_factory_page_and_never_starts_playwright(
     monkeypatch.setattr("playwright.sync_api.sync_playwright", boom)
     rendered: list[tuple[Any, Any]] = []
     monkeypatch.setattr(
-        wire, "render_pdf", lambda page, c, t="": rendered.append((page, c)) or b"%PDF"
+        wire, "render_pdf", lambda page, c, t="": rendered.append((page, c)) or (b"%PDF", c)
     )
     page = _Page()
     with wire.pdf_renderer(lambda: page) as render:  # type: ignore[arg-type]
-        assert render({"x": 1}) == b"%PDF"
+        assert render({"x": 1}) == (b"%PDF", {"x": 1})
         assert not page.closed
     assert rendered == [(page, {"x": 1})]
     assert page.closed

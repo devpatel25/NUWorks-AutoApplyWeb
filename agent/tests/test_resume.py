@@ -112,10 +112,10 @@ def test_render_pdf_uses_page() -> None:
             self.html = html
 
         def pdf(self, **kw: object) -> bytes:
-            return b"%PDF-fake"
+            return b"<</Type /Page>>"
 
     page = Page()
-    assert render_pdf(page, GOOD) == b"%PDF-fake"
+    assert render_pdf(page, GOOD) == (b"<</Type /Page>>", GOOD)
     assert "Ada Student" in page.html
 
 
@@ -541,7 +541,9 @@ def test_fr_tlr_4_render_pdf_retries_with_title_until_one_page() -> None:
             return b"<</Type /Page>>" * (1 if "y3" not in self.html else 2)
 
     page = Page()
-    assert pdf_pages(render_pdf(page, BIG, "Backend Intern")) == 1
+    pdf, trimmed = render_pdf(page, BIG, "Backend Intern")
+    assert pdf_pages(pdf) == 1
+    assert _bullets(trimmed) == [b for b in _bullets(BIG) if b != "y3"]
     assert "y3" not in page.html and "y2" in page.html and "Backend Intern" in page.html
 
 
@@ -551,3 +553,39 @@ def test_fr_tlr_4_generate_orders_skills_matching_job_first() -> None:
         profile, [], JOB, fake_claude({**GOOD, "skills": ["Rust", "Python", "Go"]})
     )
     assert out["skills"] == ["Python", "Rust", "Go"]  # JOB mentions Python
+
+
+def test_fr_tlr_4_pdf_pages_raises_when_no_page_found() -> None:
+    with pytest.raises(ValueError):
+        pdf_pages(b"%PDF-1.4 nothing")
+
+
+def test_fr_tlr_4_missing_end_shows_start_only_never_present() -> None:
+    row = {"employer": "E", "title": "T", "start": "2024-07"}
+    html = render_html({**SAMPLE, "experience": [row]})
+    assert "<span>July 2024</span>" in html and "Present" not in html
+
+
+def test_fr_tlr_4_edited_content_is_not_capped_when_it_fits_one_page() -> None:
+    edited = {
+        **SAMPLE,
+        "experience": [{"employer": "E", "title": "T", "bullets": list("abcdef")}],
+    }
+    assert _bullets(fit_one_page(edited, lambda c: 1)) == list("abcdef")
+
+
+def _gen_with_end(profile_end: dict, row_end: dict) -> dict:
+    exp = {"employer": "Acme Robotics", "title": "Software Engineer Intern", "start": "2024-07"}
+    profile = {**PROFILE, "experience": [{**exp, **profile_end, "bullets": ["Built a Python service handling 2000 requests per minute"]}]}
+    row = {**exp, **row_end, "bullets": ["Built a Python service handling 2000 requests per minute"]}
+    return generate_resume(profile, [], JOB, fake_claude({**GOOD, "experience": [row]}))["experience"][0]
+
+
+def test_fr_tlr_4_generate_marks_present_only_for_a_current_profile_role() -> None:
+    assert _gen_with_end({}, {})["end"] == "Present"  # profile role has no end
+
+
+def test_fr_tlr_4_generate_never_invents_present_for_an_ended_role() -> None:
+    assert "end" not in _gen_with_end({"end": "2024-12"}, {})
+    assert "end" not in _gen_with_end({"end": "2024-12"}, {"end": "Present"})
+    assert _gen_with_end({"end": "2024-12"}, {"end": "2024-12"})["end"] == "2024-12"
