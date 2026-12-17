@@ -219,12 +219,14 @@ test.each([
   },
 );
 
-test("FR-ONB-3 a local dev stack on http loopback still pairs", async () => {
-  const { route } = setup();
+// PR review: the response must satisfy PairResponse, so no loopback http exception;
+// local dev overrides with the agent env vars.
+test("FR-ONB-3 http loopback is refused like any non-https url", async () => {
+  const { route, store } = setup();
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
   const res = await post(route, ok);
-  expect(res.status).toBe(200);
-  expect((await res.json()).supabase_url).toBe("http://127.0.0.1:54321");
+  expect(res.status).toBe(500);
+  expect(store.claimCode).not.toHaveBeenCalled();
 });
 
 // Next.js bakes static `process.env.NEXT_PUBLIC_*` reads into server chunks at build time;
