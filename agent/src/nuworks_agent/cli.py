@@ -268,6 +268,10 @@ def _start(args: argparse.Namespace) -> int:
                 rng=rng,
                 clock=time.monotonic,
                 record_nuworks_state=session.record_nuworks_state,
+                heartbeat=lambda: client.heartbeat(
+                    last_scrape_at=last_scrape_at(),
+                    nuworks_session=session.nuworks_state(),
+                ),
             )
     except api.Unauthorized:
         print(f"This device was revoked or is unknown. {_PAIR_AGAIN}", file=sys.stderr)

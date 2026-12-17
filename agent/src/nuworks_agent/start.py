@@ -57,9 +57,14 @@ def start_session(
     rng: random.Random,
     clock: Callable[[], float],
     record_nuworks_state: Callable[[str], object],
+    heartbeat: Callable[[], object] = lambda: None,
 ) -> None:
     next_scrape: float | None = None  # None: no scrape yet, so one is due
     while not stop():
+        # FR-AGT-6: beat each cycle, so the app shows the agent online between scrapes.
+        # ponytail: one beat before the passes, not work_session's extra beat after a
+        # busy pass; add it if a long tailor makes the app flag the agent offline.
+        _attempt("heartbeat", heartbeat)
         expired = _attempt("work", work_pass)
         if not expired and (next_scrape is None or clock() >= next_scrape):
             expired = _attempt("scrape", scrape_pass)
