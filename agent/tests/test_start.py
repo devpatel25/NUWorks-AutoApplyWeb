@@ -261,3 +261,16 @@ def test_fr_agt_6_start_failed_heartbeat_does_not_skip_the_passes() -> None:
         heartbeat=beat,
     )
     assert log == ["work", "scrape"]
+
+
+def test_fr_agt_8_relogin_clears_expired_state_once_work_succeeds() -> None:
+    states: list[str] = []
+    calls = 0
+
+    def work() -> str:
+        nonlocal calls
+        calls += 1
+        return "session_expired" if calls == 1 else "ok"
+
+    run(work=work, scrape=lambda: "ok", cycles=3, record=states.append)
+    assert states == ["expired", "ok"]  # "ok" once, not every healthy cycle
