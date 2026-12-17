@@ -6,7 +6,7 @@ Every route takes `Authorization: Bearer <device token>` (except `/pair`). The s
 
 | Method and route | Request | Response | Key fields |
 | --- | --- | --- | --- |
-| `POST /pair` | `PairRequest` | `PairResponse` | `code` (8 chars), `device_name` (not blank) → `device_id`, `token` (shown once) |
+| `POST /pair` | `PairRequest` | `PairResponse` | `code` (8 chars), `device_name` (not blank) → `device_id`, `token` (shown once), `supabase_url` (https origin: host only, no port, userinfo or path), `supabase_anon_key` (public values from `NEXT_PUBLIC_*`) |
 | `POST /session` | — | `SessionResponse` | `access_token` (agent JWT, below), `expires_at` |
 | `GET /config` | — | `ConfigResponse` | `search_config` (`quiet_hours` `start`/`end` are `00:00`–`23:59`), `profile`, `profile_version`, `projects[]` (ticked only), `transcript_added` |
 | `POST /filters` | `FiltersUploadRequest` | `OkResponse` | `definitions` (object), `fetched_at` |

@@ -1,6 +1,7 @@
 // FR-ONB-3 POST /api/agent/v1/pair and POST /session handlers (no network).
 import { createHash } from "node:crypto";
-import { afterEach, expect, test, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { PairResponse, SessionResponse } from "@nuworks/contract";
 import { makePairRoute } from "../src/lib/pair-route";
 import { makeSessionHandler } from "../src/lib/session-route";
@@ -32,7 +33,16 @@ const post = (route: (r: Request) => Promise<Response>, body: unknown) =>
   );
 const ok = { code: "ABCD2345", device_name: "My laptop" };
 
-afterEach(() => vi.restoreAllMocks());
+const SB_URL = "https://abc.supabase.co";
+const SB_ANON = "anon-public-key";
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", SB_URL);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", SB_ANON);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 test("FR-ONB-3 valid code -> 200, 43-char token, only hashes stored", async () => {
   const { store, route } = setup();
@@ -140,4 +150,91 @@ test("FR-ONB-3 /session returns a 15-minute agent JWT", async () => {
 
 test("FR-ONB-3 /session without SUPABASE_JWT_SECRET -> generic 500", async () => {
   expect((await session(undefined)).status).toBe(500);
+});
+
+test("FR-ONB-3 success body has exactly device_id, token, supabase_url, supabase_anon_key", async () => {
+  const { route } = setup();
+  const body = await (await post(route, ok)).json();
+  expect(Object.keys(body).sort()).toEqual([
+    "device_id",
+    "supabase_anon_key",
+    "supabase_url",
+    "token",
+  ]);
+  expect(body.supabase_url).toBe(SB_URL);
+  expect(body.supabase_anon_key).toBe(SB_ANON);
+});
+
+test("FR-ONB-3 env is read at request time, not at import", async () => {
+  const { route } = setup();
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://other.supabase.co");
+  const body = await (await post(route, ok)).json();
+  expect(body.supabase_url).toBe("https://other.supabase.co");
+});
+
+test.each([
+  ["URL", "NEXT_PUBLIC_SUPABASE_URL"],
+  ["anon key", "NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+])(
+  "FR-ONB-3 missing or empty %s -> 500, never empty, code not burned",
+  async (_n, name) => {
+    for (const value of [undefined, ""]) {
+      const { store, route } = setup();
+      vi.stubEnv(name, value as string);
+      if (value === undefined) delete process.env[name];
+      const res = await post(route, ok);
+      expect(res.status).toBe(500);
+      const text = await res.text();
+      expect(JSON.parse(text)).toEqual({ error: expect.any(String) });
+      expect(text).not.toContain("token");
+      expect(store.claimCode).not.toHaveBeenCalled();
+      expect(store.createDevice).not.toHaveBeenCalled();
+    }
+  },
+);
+
+test("FR-ONB-3 response never carries a service role key or JWT secret", async () => {
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-secret-value");
+  vi.stubEnv("SUPABASE_JWT_SECRET", "jwt-secret-value");
+  const { route } = setup();
+  const text = await (await post(route, ok)).text();
+  expect(text).not.toContain("service-role-secret-value");
+  expect(text).not.toContain("jwt-secret-value");
+});
+
+test.each([
+  "https://[",
+  "https:///",
+  "ftp://abc.supabase.co",
+  "http://abc.supabase.co",
+  "https://abc.supabase.co/rest",
+])(
+  "FR-ONB-3 malformed NEXT_PUBLIC_SUPABASE_URL %s -> 500, code not burned",
+  async (url) => {
+    const { store, route } = setup();
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", url);
+    const res = await post(route, ok);
+    expect(res.status).toBe(500);
+    expect(store.claimCode).not.toHaveBeenCalled();
+  },
+);
+
+// PR review: the response must satisfy PairResponse, so no loopback http exception;
+// local dev overrides with the agent env vars.
+test("FR-ONB-3 http loopback is refused like any non-https url", async () => {
+  const { route, store } = setup();
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+  const res = await post(route, ok);
+  expect(res.status).toBe(500);
+  expect(store.claimCode).not.toHaveBeenCalled();
+});
+
+// Next.js bakes static `process.env.NEXT_PUBLIC_*` reads into server chunks at build time;
+// the route must read them at runtime so a changed or removed value is seen.
+test("FR-ONB-3 pair route has no build-time-inlined NEXT_PUBLIC_ read", () => {
+  const src = readFileSync(
+    new URL("../src/lib/pair-route.ts", import.meta.url),
+    "utf8",
+  );
+  expect(src).not.toMatch(/\.NEXT_PUBLIC_/);
 });
