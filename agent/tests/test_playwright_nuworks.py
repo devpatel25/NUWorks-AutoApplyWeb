@@ -26,6 +26,14 @@ SECRET = "Basic c2VjcmV0LXRlc3QtdmFsdWU="  # synthetic, never a real header
 DOCS = "/api/v2/student/documents?all=1&json_mode=raw"
 APPLY_BTN = ("role", "button", "apply")
 DIALOG = ("role", "dialog", None)
+# Real DOM (live diagnostics): <label for=X>Resume *</label><button id=X>add a new
+# resume</button>, so the button's accessible name is "Resume..." and role+name finds
+# nothing; and the upload form leaves two "Save" buttons (strict-mode ambiguity).
+OLD_ADD = ("role", "button", "add a new resume")  # 0 matches in reality
+OLD_SAVE = ("role", "button", "Save")  # 2 matches in reality
+ADD_RESUME = DIALOG + ("role", "button", None, "filter", "add a new resume", None)
+SAVE = DIALOG + ("role", "button", "Save", "filter", None, True)
+CLOSE_BTN = ("role", "button", "Close")
 NOT_ELIGIBLE = ("text", "don't qualify for this job", None)
 
 
@@ -42,6 +50,22 @@ class FakeResp:
         return self._data
 
 
+class FakeOr:
+    """locator.or_(other): visible when either side is."""
+
+    def __init__(self, page: "FakePage", *keys: tuple[Any, ...]) -> None:
+        self.page, self.keys = page, keys
+
+    @property
+    def first(self) -> "FakeOr":
+        return self
+
+    def wait_for(self, state: str = "visible", timeout: float | None = None) -> None:
+        self.page.waits.append(self.keys)
+        if not any(k in self.page.present for k in self.keys):
+            raise PlaywrightTimeoutError(f"timeout waiting for {self.keys}")
+
+
 class FakeLocator:
     def __init__(self, page: "FakePage", key: tuple[Any, ...]) -> None:
         self.page, self.key = page, key
@@ -49,6 +73,19 @@ class FakeLocator:
     @property
     def first(self) -> "FakeLocator":
         return self
+
+    def get_by_role(self, role: str, name: str | None = None) -> "FakeLocator":
+        return FakeLocator(self.page, self.key + ("role", role, name))
+
+    def filter(
+        self, has_text: Any = None, visible: bool | None = None
+    ) -> "FakeLocator":
+        text = getattr(has_text, "pattern", has_text)
+        text = text.lower() if isinstance(text, str) else text
+        return FakeLocator(self.page, self.key + ("filter", text, visible))
+
+    def or_(self, other: "FakeLocator") -> FakeOr:
+        return FakeOr(self.page, self.key, other.key)
 
     def count(self) -> int:
         return 1 if self.key in self.page.present else 0
@@ -64,8 +101,12 @@ class FakeLocator:
     def click(self) -> None:
         self._maybe_timeout()
         self.page.clicks.append(self.key)
+        self.page.events.append(("click", self.key))
         if self.key == APPLY_BTN and self.page.modal_opens:
             self.page.present.add(DIALOG)
+            self.page.present.add(CLOSE_BTN)
+            if self.page.modal_content:  # the Angular form renders late in real life
+                self.page.present.add(ADD_RESUME)
 
     def fill(self, value: str) -> None:
         self._maybe_timeout()
@@ -93,7 +134,10 @@ class FakePage:
         self.url = f"https://{HOST}/students/app/jobs/search"
         self.present: set[tuple[Any, ...]] = {APPLY_BTN}
         self.modal_opens = True
-        self.broken: set[tuple[Any, ...]] = set()
+        self.modal_content = True
+        self.events: list[tuple[str, Any]] = []
+        self.waits: list[tuple[Any, ...]] = []
+        self.broken: set[tuple[Any, ...]] = {OLD_ADD, OLD_SAVE}
         self.clicks: list[tuple[Any, ...]] = []
         self.filled: dict[tuple[Any, ...], str] = {}
         self.files: list[str] = []
@@ -107,6 +151,9 @@ class FakePage:
     def on(self, event: str, cb: Callable[[Any], None]) -> None:
         assert event == "request"
         self._on_request = cb
+
+    def bring_to_front(self) -> None:
+        self.events.append(("front", None))
 
     def goto(self, url: str) -> None:
         self.visited.append(url)
@@ -239,6 +286,35 @@ def test_can_apply_false_on_qualification_block_without_clicking() -> None:
     assert page.clicks == []
 
 
+def test_can_apply_waits_for_the_real_apply_form_not_just_the_dialog() -> None:
+    nw, page = make()
+    assert nw.can_apply(JOB) is True
+    assert any(ADD_RESUME in w for w in page.waits)
+
+
+def test_dialog_with_only_close_is_not_an_open_apply_modal() -> None:
+    nw, page = make()
+    page.modal_content = False  # shell rendered, form never did
+    with pytest.raises(NuworksError, match="Apply form did not load"):
+        nw.can_apply(JOB)
+    with pytest.raises(NuworksError, match="not open"):
+        nw.upload_resume(Path("x.pdf"), "L")
+
+
+def test_nuworks_tab_is_fronted_before_ui_steps(tmp_path: Path) -> None:
+    pdf = tmp_path / "resume.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    nw, page = make()
+    nw.can_apply(JOB)
+    _upload_ready(page, [(200, '"complete"')])
+    nw.upload_resume(pdf, "Agent Resume")
+    ev = page.events
+    assert ev[0] == ("front", None)  # probe_apply: before the Apply click
+    assert ev.index(("click", APPLY_BTN)) > 0
+    second = ev.index(("front", None), 1)  # upload_resume: before Add a new resume
+    assert second < ev.index(("click", ADD_RESUME))
+
+
 def test_can_apply_false_when_modal_does_not_open() -> None:
     nw, page = make()
     page.modal_opens = False
@@ -292,7 +368,7 @@ def test_upload_uses_ui_reads_chunk_file_id_and_waits_for_conversion(
     )
     assert page.files == [str(pdf)]
     assert page.filled[("role", "textbox", "Label")] == "Agent Resume"
-    assert ("role", "button", "Save") in page.clicks
+    assert SAVE in page.clicks and OLD_SAVE not in page.clicks
     polls = [c for c in page.calls if c["url"].endswith("conversion-status")]
     assert len(polls) == 2
 
@@ -583,10 +659,10 @@ def _pdf(tmp_path: Path) -> Path:
 @pytest.mark.parametrize(
     "step",
     [
-        ("role", "button", "add a new resume"),
+        ADD_RESUME,
         ("css", "input[type=file]", None),
         ("role", "textbox", "Label"),
-        ("role", "button", "Save"),
+        SAVE,
     ],
 )
 def test_ui_step_timeout_becomes_nuworks_error(
@@ -920,7 +996,7 @@ def test_check_refuses_a_non_dry_adapter(tmp_path: Path) -> None:
 
 def test_check_upload_failure_still_tracks_orphan_and_cancels(tmp_path: Path) -> None:
     nw, page, lines, rec = _check_env()
-    page.broken.add(("role", "button", "Save"))
+    page.broken.add(SAVE)
     assert _run_check(nw, lines, rec, _pdf(tmp_path)) == 1
     assert ("role", "button", "Cancel") in page.clicks
 

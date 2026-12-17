@@ -81,6 +81,30 @@ class PlaywrightNuworks:
         """A fresh tab in the same browser (PDF render); caller closes it."""
         return self._page.context.new_page()
 
+    def bring_to_front(self) -> None:
+        """Headless Chromium throttles background tabs; the Apply modal never
+        finishes rendering if a render tab was in front (AGT-5)."""
+        self._page.bring_to_front()
+
+    def _dialog(self) -> Any:
+        return self._page.get_by_role("dialog")
+
+    def _add_resume_button(self) -> Any:
+        # By text, not role+name: the "Resume *" <label for> names this button
+        # "Resume...", so get_by_role(name="add a new resume") matches nothing.
+        return (
+            self._dialog()
+            .get_by_role("button")
+            .filter(has_text=re.compile(r"add a new resume", re.IGNORECASE))
+            .first
+        )
+
+    def _save_button(self) -> Any:
+        # The upload form leaves two Save buttons; only one is visible.
+        return (
+            self._dialog().get_by_role("button", name="Save").filter(visible=True).first
+        )
+
     def __repr__(self) -> str:  # never show the header
         return "PlaywrightNuworks()"
 
@@ -152,6 +176,8 @@ class PlaywrightNuworks:
         The modal stays open on success so `upload_resume` can use it."""
         self._modal_open = False
         page = self._page
+        with self._ui("bring to front"):
+            page.bring_to_front()
         with self._ui("open posting"):
             page.goto(f"{BASE}/students/app/jobs/detail/{job_id}")
         if is_login_url(page.url):
@@ -172,6 +198,15 @@ class PlaywrightNuworks:
             page.get_by_role("dialog").wait_for(state="visible", timeout=_UI_TIMEOUT_MS)
         except PlaywrightTimeoutError:
             return False, False
+        # The dialog shell shows first; the form renders ~4 s later.
+        role, name = SELECTORS["resume_picklist"][0], SELECTORS["resume_picklist"][1]
+        form = self._add_resume_button().or_(
+            page.get_by_role(role, name=name)  # type: ignore[arg-type]
+        )
+        try:
+            form.first.wait_for(state="visible", timeout=_UI_TIMEOUT_MS)
+        except PlaywrightTimeoutError:
+            raise NuworksError("Apply form did not load") from None
         self._modal_open = True
         return False, True
 
@@ -181,6 +216,7 @@ class PlaywrightNuworks:
             return
         self._modal_open = False
         with self._ui("cancel"):
+            self._page.bring_to_front()
             self._page.get_by_role("button", name="Cancel").click()
 
     def document_counts(self) -> tuple[int, int]:
@@ -220,8 +256,10 @@ class PlaywrightNuworks:
         before = self._doc_ids()  # so a retry never matches a stale doc by label
         self._found = None
         try:
+            with self._ui("bring to front"):
+                page.bring_to_front()
             with self._ui("add a new resume"):
-                page.get_by_role("button", name="add a new resume").click()
+                self._add_resume_button().click()
             with self._ui("choose file"):
                 page.locator("input[type=file]").set_input_files(str(pdf))
             with self._ui("label"):
@@ -231,7 +269,7 @@ class PlaywrightNuworks:
                 return bool(urlparse(resp.url).path == CHUNK_PATH)
 
             with self._ui("save"), page.expect_response(is_chunk) as info:
-                page.get_by_role("button", name="Save").click()
+                self._save_button().click()
             chunk = info.value
             try:
                 file_id = chunk.json().get("file_id") if chunk.status == 200 else None
