@@ -123,7 +123,9 @@ test("FR-AGT-6 recordHeartbeat appends a heartbeat agent_event for the device", 
 
 test("FR-AGT-2 loginRequestedAt returns the stored timestamp or null, scoped to the user", async () => {
   fetchMock.mockResolvedValueOnce(
-    Response.json([{ nuworks_login_requested_at: "2026-12-16T10:00:00+00:00" }]),
+    Response.json([
+      { nuworks_login_requested_at: "2026-12-16T10:00:00+00:00" },
+    ]),
   );
   expect(await agentStore.loginRequestedAt("user-1")).toBe(
     "2026-12-16T10:00:00+00:00",

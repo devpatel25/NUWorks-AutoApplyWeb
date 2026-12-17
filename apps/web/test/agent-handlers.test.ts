@@ -25,7 +25,7 @@ const store = (over: Partial<AgentStore> = {}): AgentStore => ({
   config: async () => ({ search_config: null, profile: null, projects: [] }),
   insertNewJobs: async () => [],
   recordHeartbeat: async () => {},
-  loginRequested: async () => false,
+  loginRequestedAt: async () => null,
   ...over,
 });
 

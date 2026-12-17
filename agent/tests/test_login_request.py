@@ -8,9 +8,8 @@ nuworks_agent/login_request.py; the work loop calls it through
 from typing import Any
 
 import pytest
-from test_work import FakeClient, never
-
 from playwright.sync_api import Error as PlaywrightError
+from test_work import FakeClient, never
 
 from nuworks_agent.login_request import (
     LOGIN_TIMEOUT_S,
@@ -213,7 +212,7 @@ def test_fr_agt_2_success_sends_ok_heartbeat_and_loop_continues() -> None:
 def test_fr_agt_2_timeout_sends_expired_heartbeat_and_loop_continues() -> None:
     c, _ = run_loop([T1, None], lambda: "expired")
     assert c.i == 2
-    assert c.beats[-1][1] == "expired"
+    assert [b[1] for b in c.beats].count("expired") >= 2  # before and after the window
 
 
 def test_fr_agt_2_heartbeat_expired_right_before_the_window_opens() -> None:

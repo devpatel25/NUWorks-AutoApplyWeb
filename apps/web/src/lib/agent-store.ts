@@ -29,8 +29,8 @@ export type AgentStore = {
     device_id: string,
     detail: HeartbeatBody,
   ): Promise<void>;
-  /** FR-AGT-2: profiles.nuworks_login_requested_at is set for this student. */
-  loginRequested(user_id: string): Promise<boolean>;
+  /** FR-AGT-2: profiles.nuworks_login_requested_at for this student (null: none, or a query error). */
+  loginRequestedAt(user_id: string): Promise<string | null>;
 };
 
 const eq = (user_id: string) => `user_id=eq.${encodeURIComponent(user_id)}`;
@@ -42,6 +42,8 @@ const post = (path: string, rows: unknown, prefer: string) =>
     headers: { prefer },
     body: JSON.stringify(rows),
   });
+
+let loginReadFailed = false; // log the soft failure once per server instance
 
 export const agentStore: AgentStore = {
   async config(user_id) {
@@ -87,10 +89,19 @@ export const agentStore: AgentStore = {
       });
   },
 
-  async loginRequested(user_id) {
-    const rows = await get<{ nuworks_login_requested_at: string | null }>(
-      `profiles?select=nuworks_login_requested_at&limit=1&${eq(user_id)}`,
-    );
-    return rows[0]?.nuworks_login_requested_at != null;
+  async loginRequestedAt(user_id) {
+    // Fail soft: a missing column or a blip must not turn /work into a 500.
+    try {
+      const rows = await get<{ nuworks_login_requested_at: string | null }>(
+        `profiles?select=nuworks_login_requested_at&limit=1&${eq(user_id)}`,
+      );
+      return rows[0]?.nuworks_login_requested_at ?? null;
+    } catch {
+      if (!loginReadFailed) {
+        loginReadFailed = true;
+        console.error("agent-store: login request read failed"); // no detail (A09)
+      }
+      return null;
+    }
   },
 };

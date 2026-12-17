@@ -11,6 +11,7 @@ from collections.abc import Callable
 from typing import Any, Literal, Protocol
 
 from nuworks_agent import api
+from nuworks_agent.login_request import is_newer
 from nuworks_agent.resume import ClaudeUnavailable, FabricationBlocked, InvalidOutput
 from nuworks_agent.session import SessionExpired
 from nuworks_agent.submit import NuworksError, SubmitResult
@@ -178,7 +179,8 @@ def work_once(
     tailor: Callable[[App], None],
     submit: Callable[[App], SubmitResult],
     interrupted: list[App] | None = None,
-    on_login_request: Callable[[], str] | None = None,
+    on_login_request: Callable[[str], str | None] | None = None,
+    work: dict[str, Any] | None = None,
 ) -> Literal["ok", "session_expired"]:
     """One pass. `interrupted` (the carry) holds apps the server no longer lists:
     submits cut short by an expired session, and finished work whose report failed.
@@ -188,15 +190,18 @@ def work_once(
     loses the carry itself: ReportingClient keeps unsent submit-phase reports on disk
     (replayed at startup) and `recover_stuck` settles apps left `submitting`.
 
-    FR-AGT-2: when /work says `login_requested` (strictly true), `on_login_request`
-    runs the visible login before any work; "expired" pauses submits this pass.
+    FR-AGT-2: when /work carries a `login_requested_at` string, `on_login_request(ts)`
+    decides (newer than the last handled?) and runs the visible login before any
+    work; it returns None when it skipped, "expired" pauses submits this pass.
+    `work` is a /work answer the caller already fetched.
     """
     carry = interrupted if interrupted is not None else []
     carried = {a["id"] for a in carry}
-    work = client.work()
+    work = work if work is not None else client.work()
     expired = False
-    if on_login_request is not None and work.get("login_requested") is True:
-        expired = on_login_request() != "ok"
+    ts = work.get("login_requested_at")
+    if on_login_request is not None and isinstance(ts, str):
+        expired = on_login_request(ts) not in (None, "ok")
     queue = [(a, True) for a in carry] + [
         (a, False) for a in work["applications"] if _valid(a) and a["id"] not in carried
     ]
@@ -246,6 +251,8 @@ def work_session(
     nuworks_state: Callable[[], str] = lambda: "ok",
     record_nuworks_state: Callable[[str], object] = lambda _: None,
     login_requested_handler: Callable[[], str] | None = None,
+    handled_login_at: Callable[[], str | None] = lambda: None,
+    record_handled_login_at: Callable[[str], object] = lambda _: None,
 ) -> None:
     """Poll until `stop()`. A blip in the app must not end a long-running agent.
 
@@ -259,8 +266,12 @@ def work_session(
     never stops the loop.
 
     FR-AGT-2: `login_requested_handler` (see login_request.handle_login_request)
-    runs only when /work asks for a login; its result is the new session state and
-    is always sent in a heartbeat ("ok" lets the server clear the request).
+    runs only for a /work `login_requested_at` newer than the last handled one
+    (kept via `handled_login_at` / `record_handled_login_at`), which is recorded when
+    the attempt ends, so a timeout never reopens the window every poll. "expired" is
+    heartbeated just before the window opens; the result is heartbeated after ("ok"
+    lets the server clear the request). /work is read before the pre-pass heartbeat
+    so a fresh request is seen before an "ok" beat could clear it.
     """
     rng = rng or random.Random()
     carry: list[App] = []
@@ -285,10 +296,20 @@ def work_session(
 
     login_result: str | None = None
 
-    def login() -> str:
-        nonlocal login_result
+    handled = handled_login_at()
+
+    def login(ts: str) -> str | None:
+        nonlocal login_result, handled
         assert login_requested_handler is not None
+        if not is_newer(ts, handled):
+            return None
+        beat("expired")  # the web shows "log in" only while the agent says expired
         login_result = login_requested_handler()
+        handled = ts
+        try:
+            record_handled_login_at(ts)
+        except OSError as e:  # in memory it still holds for this run
+            print(f"login state not saved ({type(e).__name__})", file=sys.stderr)
         return login_result
 
     while not stop():
@@ -296,12 +317,18 @@ def work_session(
         login_result = None
         try:
             before = nuworks_state()  # read once per pass
+            try:
+                work = client.work()  # before any beat: see a fresh request first
+            except api.ApiError:
+                beat(before)
+                raise
             beat(before)
             res = work_once(
                 client,
                 tailor=mark(tailor),
                 submit=mark(submit),
                 interrupted=carry,
+                work=work,
                 on_login_request=login if login_requested_handler else None,
             )
             state = login_result or before

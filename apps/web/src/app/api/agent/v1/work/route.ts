@@ -41,11 +41,14 @@ export const GET = withDevice({}, async ({ user_id, req }) => {
       { status: 400 },
     );
   try {
-    const [rows, login_requested] = await Promise.all([
+    const [rows, login_requested_at] = await Promise.all([
       agentData.listWork(user_id, since ? since.data : null),
-      agentStore.loginRequested(user_id), // FR-AGT-2
+      agentStore.loginRequestedAt(user_id), // FR-AGT-2
     ]);
-    return Response.json({ applications: rows.map(toWork), login_requested });
+    return Response.json({
+      applications: rows.map(toWork),
+      login_requested_at,
+    });
   } catch {
     // Generic on purpose: the error may carry student data (A09).
     return Response.json({ error: "internal_error" }, { status: 500 });
