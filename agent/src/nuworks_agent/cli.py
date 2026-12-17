@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from nuworks_agent import api, session
+from nuworks_agent import api, service, session
 from nuworks_agent.check import nuworks_check
 from nuworks_agent.login_request import (
     handle_login_request,
@@ -73,6 +73,49 @@ def _pair(args: argparse.Namespace) -> int:
         print(f"Pairing failed: {e}", file=sys.stderr)
         return 1
     print("Paired. The device token is stored on this laptop only.")
+    if args.no_service:
+        return 0
+    if not service.is_macos():
+        print("Background job skipped: it needs macOS (launchd).")
+        return 0
+    try:
+        login_rc = _login()
+    except TimeoutError:
+        login_rc = 1
+    if login_rc != 0:
+        print("NUworks login did not finish; run `agent login` later.", file=sys.stderr)
+    try:
+        service.install_default()
+    except (OSError, RuntimeError) as e:
+        print(f"Could not install the background job: {e}", file=sys.stderr)
+        return 1
+    print("Background job installed (edu.nuworks.agent).")
+    return 0
+
+
+def _uninstall(args: argparse.Namespace) -> int:
+    if not service.is_macos():
+        print("No background job: it needs macOS (launchd).")
+        return 0
+    removed = service.uninstall_default()
+    print("Background job removed." if removed else "Background job was not installed.")
+    return 0
+
+
+def _status(args: argparse.Namespace) -> int:
+    if not service.is_macos():
+        print("Background job needs macOS (launchd).")
+        print(f"paired: {'yes' if api.load_device() else 'no'}")
+        return 0
+    st = service.status_default()
+    last = (
+        "never"
+        if st.last_log_time is None
+        else time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(st.last_log_time))
+    )
+    print(f"service: {'loaded' if st.loaded else 'not loaded'}")
+    print(f"paired: {'yes' if st.paired else 'no'}")
+    print(f"last log: {last}")
     return 0
 
 
@@ -371,6 +414,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("code", help="8-character one-time code from the web app")
     p.add_argument("--api-url", default=os.environ.get("NUWORKS_AGENT_API_URL"))
     p.add_argument("--device-name", default="My laptop")
+    p.add_argument(
+        "--no-service", action="store_true", help="skip NUworks login and launchd job"
+    )
+    sub.add_parser("uninstall", help="remove the background launchd job")
+    sub.add_parser("status", help="show background job state")
     r = sub.add_parser("run", help="check NUworks and upload new matches")
     r.add_argument("--once", action="store_true", help="one pass, then exit")
     w = sub.add_parser("work", help="tailor and submit applications you approved")
@@ -401,6 +449,8 @@ def main(argv: list[str] | None = None) -> int:
     return {
         "login": lambda a: _login(),
         "pair": _pair,
+        "uninstall": _uninstall,
+        "status": _status,
         "run": _run,
         "work": _work,
         "start": _start,
