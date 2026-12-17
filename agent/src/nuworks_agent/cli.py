@@ -67,9 +67,11 @@ def _pair(args: argparse.Namespace) -> int:
         print("Background job skipped: it needs macOS (launchd).")
         return 0
     try:
-        _login()
+        login_rc = _login()
     except TimeoutError:
-        print("NUworks login timed out.", file=sys.stderr)
+        login_rc = 1
+    if login_rc != 0:
+        print("NUworks login did not finish; run `agent login` later.", file=sys.stderr)
     try:
         service.install_default()
     except (OSError, RuntimeError) as e:
