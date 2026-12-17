@@ -13,6 +13,7 @@ from nuworks_agent.resume import (
     check_claude,
     claude_cli,
     generate_resume,
+    normalize_profile,
     render_html,
     render_pdf,
     validate,
@@ -220,3 +221,71 @@ def test_claude_cli_maps_process_errors_to_claude_unavailable(
     monkeypatch.setattr(subprocess, "run", boom)
     with pytest.raises(ClaudeUnavailable):
         claude_cli("prompt")
+
+
+CONTRACT_PROFILE: dict = {
+    "contact": {"full_name": "Ada Student", "email": "ada@northeastern.edu"},
+    "experience": [
+        {
+            "company": "Acme Robotics",
+            "title": "Software Engineer Intern",
+            "start_date": "2024-07",
+            "end_date": None,
+            "location": "Boston",
+            "bullets": ["Built a Python service handling 2000 requests per minute"],
+        }
+    ],
+    "education": [
+        {
+            "school": "Northeastern University",
+            "degree": "BS",
+            "field_of_study": "Computer Science",
+            "start_date": "2022-09",
+            "end_date": "2027-05",
+            "gpa": None,
+            "coursework": [],
+        }
+    ],
+    "skills": ["Python"],
+    "links": [{"url": "https://example.com", "label": "Site"}],
+}
+
+
+def test_fr_tlr_4_normalize_profile_maps_contract_names_to_agent_names() -> None:
+    out = normalize_profile(CONTRACT_PROFILE)
+    assert out["contact"] == {"name": "Ada Student", "email": "ada@northeastern.edu"}
+    assert out["experience"] == [
+        {
+            "employer": "Acme Robotics",
+            "title": "Software Engineer Intern",
+            "start": "2024-07",
+            "location": "Boston",
+            "bullets": ["Built a Python service handling 2000 requests per minute"],
+        }
+    ]
+    assert out["education"] == [
+        {
+            "school": "Northeastern University",
+            "degree": "BS",
+            "field": "Computer Science",
+            "start": "2022-09",
+            "end": "2027-05",
+        }
+    ]
+    assert out["skills"] == ["Python"] and "links" not in out
+
+
+def test_fr_tlr_4_normalize_profile_keeps_agent_named_profiles_unchanged() -> None:
+    assert normalize_profile(PROFILE) == PROFILE
+
+
+def test_fr_tlr_4_5_contract_profile_generates_a_passing_resume() -> None:
+    p = normalize_profile(CONTRACT_PROFILE)
+    out = {
+        "contact": p["contact"],
+        "experience": [
+            {k: v for k, v in p["experience"][0].items() if k != "location"}
+        ],
+        "skills": ["Python"],
+    }
+    assert generate_resume(p, [], JOB, fake_claude(out)) == out
