@@ -84,18 +84,16 @@ Check (after step 8): signing in with a non-`@northeastern.edu` address fails, e
 
 ## 4. Email OTP: template and sender
 
-Do 4b (custom SMTP) first: the dashboard does not let you edit email templates while the built-in sender is in use.
+**4a. Sender: custom SMTP (required, first).** The built-in sender only mails Supabase team members, about 2 emails an hour, and the dashboard locks the templates (4b) while it is in use. **Authentication → Emails → SMTP Settings** → enable custom SMTP. Tested: Gmail (`smtp.gmail.com`, **port 465**; port 587 timed out), with a Google app password and the sender address of that Gmail account. Gmail needs 2-step verification for an app password and caps sends at a few hundred a day. Credentials live only in the dashboard, never in the repo.
 
-**4a. Template (required).** The app signs in with a 6-digit code (`verifyOtp`), but the hosted default emails send a link. Without this step, nobody gets a code.
+**4b. Template and code length (required).** The app signs in with a 6-digit code (`verifyOtp`), but the hosted default emails send a link. Without this step, nobody gets a code.
 
 1. **Authentication → Emails → Templates**.
 2. **Magic Link**: subject `Your sign-in code`, body = the contents of `supabase/templates/otp_code.html` (it uses `{{ .Token }}`). Save.
 3. **Confirm signup**: same subject and body. Save. (A first-time user gets this one; a returning user gets Magic Link.)
 4. **Authentication → Providers → Email**: set **Email OTP Length** to `6`. The hosted default is 8, and the app's code field takes 6 digits.
 
-**4b. Sender: custom SMTP (required, do before 4a).** The built-in sender only mails Supabase team members, about 2 emails an hour, and it locks the templates. **Authentication → Emails → SMTP Settings** → enable custom SMTP. Tested: Gmail (`smtp.gmail.com`, **port 465**; port 587 timed out), with a Google app password and the sender address of that Gmail account. Credentials live only in the dashboard, never in the repo.
-
-**4c. Rate limit.** **Authentication → Rate Limits** shows the email limit. With the built-in sender it is fixed; with custom SMTP, raise it from the default only temporarily if testers hit it, then reset it to the default (a higher limit weakens brute-force and abuse protection).
+**4c. Rate limit.** **Authentication → Rate Limits** shows the email limit. Raise it from the default only temporarily if testers hit it, then reset it to the default (a higher limit weakens brute-force and abuse protection).
 
 ## 5. Storage bucket
 
@@ -146,7 +144,7 @@ Sign-in uses the 6-digit code, so it does not depend on redirects. This only sto
 
 V4 (agent connectivity) runs after step 11, because `agent work` needs the pairing, the NUworks login and `claude -p` first.
 
-**If V2 fails** (no code arrives): check **Authentication → Emails → SMTP Settings** (host, port 465, app password) and the Auth logs. If the code has 8 digits, step 4a.4 was skipped. Do not retry in a loop (OTP rate limits), and do not use the service role key to mint codes.
+**If V2 fails** (no code arrives): check **Authentication → Emails → SMTP Settings** (host, port 465, app password) and the Auth logs. If the code has 8 digits, step 4b.4 was skipped. Do not retry in a loop (OTP rate limits), and do not use the service role key to mint codes.
 
 ## 10. Fill in the hosted account
 
